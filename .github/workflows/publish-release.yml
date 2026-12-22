@@ -20,9 +20,9 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  JAVA_VERSION: '21'
+  JAVA_VERSION: '25'
   JAVA_DISTRIBUTION: 'temurin'
-  GRADLE_VERSION: '8.11.1'
+  GRADLE_VERSION: '9.9.4'
 
 jobs:
   build-android-release:

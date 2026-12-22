@@ -6,7 +6,7 @@
   ],
   "prConcurrentLimit": 0,
   "prHourlyLimit": 0,
-  "automerge": true,
+  "automerge": false,
   "automergeType": "pr",
   "automergeStrategy": "squash",
   "semanticCommits": "enabled",
@@ -15,9 +15,59 @@
   "vulnerabilityAlerts": {
     "enabled": true
   },
+  "lockFileMaintenance": {
+    "enabled": true,
+    "automerge": true
+  },
   "packageRules": [
     {
-      "description": "Group non-major GitHub Actions updates",
+      "description": "Auto-merge bugfix (patch), pin, and digest Cargo updates",
+      "groupName": "cargo-patch",
+      "matchManagers": [
+        "cargo"
+      ],
+      "matchUpdateTypes": [
+        "patch",
+        "pin",
+        "digest"
+      ],
+      "automerge": true
+    },
+    {
+      "description": "Group minor Cargo updates for manual review",
+      "groupName": "cargo-minor",
+      "matchManagers": [
+        "cargo"
+      ],
+      "matchUpdateTypes": [
+        "minor"
+      ],
+      "automerge": false
+    },
+    {
+      "description": "Auto-merge bugfix (patch) Android Gradle updates",
+      "groupName": "gradle-patch",
+      "matchManagers": [
+        "gradle"
+      ],
+      "matchUpdateTypes": [
+        "patch"
+      ],
+      "automerge": true
+    },
+    {
+      "description": "Group minor Android Gradle updates for manual review",
+      "groupName": "gradle-minor",
+      "matchManagers": [
+        "gradle"
+      ],
+      "matchUpdateTypes": [
+        "minor"
+      ],
+      "automerge": false
+    },
+    {
+      "description": "Group and auto-merge non-major GitHub Actions updates",
       "groupName": "github-actions",
       "matchManagers": [
         "github-actions"
@@ -27,29 +77,8 @@
         "patch",
         "pin",
         "digest"
-      ]
-    },
-    {
-      "description": "Group non-major Cargo dependency updates",
-      "groupName": "cargo-non-major",
-      "matchManagers": [
-        "cargo"
       ],
-      "matchUpdateTypes": [
-        "minor",
-        "patch"
-      ]
-    },
-    {
-      "description": "Group non-major Android Gradle dependency updates",
-      "groupName": "gradle-non-major",
-      "matchManagers": [
-        "gradle"
-      ],
-      "matchUpdateTypes": [
-        "minor",
-        "patch"
-      ]
+      "automerge": true
     }
   ]
 }
