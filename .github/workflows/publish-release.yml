@@ -43,12 +43,12 @@ jobs:
           ref: ${{ inputs.sha || inputs.tag || github.event.release.tag_name }}
 
       - name: Setup Rust Android target
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           targets: aarch64-linux-android
 
       - name: Cache Cargo dependencies
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
 
       - name: Set up JDK
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
@@ -63,7 +63,7 @@ jobs:
           cache-cleanup: on-success
 
       - name: Install cargo-ndk
-        uses: taiki-e/install-action@v2
+        uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2
         with:
           tool: cargo-binstall
 
@@ -158,11 +158,11 @@ jobs:
         with:
           ref: ${{ inputs.sha || inputs.tag || github.event.release.tag_name }}
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           targets: ${{ matrix.target == 'webgpu' && 'wasm32-unknown-unknown' || '' }}
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
 
       - name: Build Linux & Flatpak Release
         if: matrix.target == 'linux'
@@ -191,7 +191,7 @@ jobs:
 
       - name: Install Trunk
         if: matrix.target == 'webgpu'
-        uses: taiki-e/install-action@v2
+        uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2
         with:
           tool: trunk
 
