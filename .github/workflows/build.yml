@@ -176,7 +176,7 @@ jobs:
           fi
 
       - name: Upload Android artifacts (APK + AAB)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: tuxfighter-android
           path: dist/android/*
@@ -211,7 +211,7 @@ jobs:
           flatpak install --user -y flathub org.freedesktop.Platform//24.08 org.freedesktop.Sdk//24.08
           flatpak-builder --user --force-clean --repo=flatpak-repo flatpak-build-dir platforms/linux/flatpak/org.friesoft.tuxfighter.yml
           flatpak build-bundle flatpak-repo dist/tuxfighter-x86_64.flatpak org.friesoft.tuxfighter
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: tuxfighter-linux
           path: |
@@ -237,7 +237,7 @@ jobs:
           Copy-Item target/release/tuxfighter.exe dist/win/tuxfighter/
           Copy-Item -Recurse assets dist/win/tuxfighter/assets
           Compress-Archive -Path dist/win/tuxfighter -DestinationPath dist/tuxfighter-windows-x86_64.zip -Force
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: tuxfighter-windows
           path: dist/tuxfighter-windows-x86_64.zip
@@ -266,7 +266,7 @@ jobs:
         run: |
           mkdir -p dist
           tar -czf dist/tuxfighter-webgpu.tar.gz -C platforms/web/dist .
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: tuxfighter-webgpu
           path: dist/tuxfighter-webgpu.tar.gz
@@ -289,7 +289,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Download all build artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           path: artifacts
 
