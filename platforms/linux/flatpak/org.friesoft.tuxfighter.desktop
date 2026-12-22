@@ -2,7 +2,9 @@
 Type=Application
 Name=TuxFighter
 GenericName=Open-Source 3D Arcade Swarm Game
+GenericName[de]=Open-Source 3D Arcade Swarm-Spiel
 Comment=Linux, Tux, and Open-Source themed 3D arcade swarm-siege game built with Rust and Bevy
+Comment[de]=Linux-, Tux- und Open-Source-3D-Arcade-Swarm-Siege-Spiel gebaut mit Rust und Bevy
 Exec=tuxfighter-launcher
 Icon=org.friesoft.tuxfighter
 Terminal=false

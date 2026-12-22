@@ -4,7 +4,7 @@ plugins {
 
 android {
     namespace = "org.friesoft.tuxfighter"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "org.friesoft.tuxfighter"
@@ -92,5 +92,6 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.1")
     implementation("androidx.games:games-activity:3.0.5")
     implementation("androidx.window:window:1.5.1")
+    implementation("com.google.android.gms:play-services-games-v2:22.1.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
 }

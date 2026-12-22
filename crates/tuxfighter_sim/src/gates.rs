@@ -6,6 +6,7 @@ use crate::components::{
     Gate, GateKind, MatchStats, SimConfig, SimFeedback, SimPosition, SimVelocity, SwarmUnit, Team,
     UnitKind,
 };
+use crate::endless::{EndlessRunState, StageMutator};
 
 #[derive(Resource)]
 pub struct SimRng(pub ChaCha8Rng);
@@ -44,6 +45,7 @@ pub fn update_gates(
 pub fn process_gate_crossings(
     mut commands: Commands,
     config: Res<SimConfig>,
+    mut endless: ResMut<EndlessRunState>,
     mut rng: ResMut<SimRng>,
     mut gates_q: Query<(&mut Gate, &SimPosition)>,
     mut units_q: Query<(Entity, &mut SwarmUnit, &SimPosition)>,
@@ -54,6 +56,8 @@ pub fn process_gate_crossings(
         .iter()
         .filter(|(_, u, _)| u.team == Team::Friendly)
         .count();
+    let bonus_clones = endless.bonus_gate_clones();
+    let mirror_gates = endless.has_mutator(StageMutator::MirrorGates);
 
     let mut pending_spawns: Vec<(SwarmUnit, Vec2, Vec2)> = Vec::new();
     let mut despawns: Vec<Entity> = Vec::new();
@@ -78,6 +82,7 @@ pub fn process_gate_crossings(
 
             unit.passed_gates |= gate_bit;
             gate.pulse_timer = 0.18;
+            gate.trigger_count = gate.trigger_count.saturating_add(1);
 
             let effective_kind = if repainted {
                 match gate.kind {
@@ -91,7 +96,7 @@ pub fn process_gate_crossings(
 
             match effective_kind {
                 GateKind::Multiply(mult) if mult > 1 => {
-                    let extras = (mult - 1) as usize;
+                    let extras = (mult - 1) as usize + bonus_clones;
                     spawn_or_merge_copies(
                         &mut unit,
                         unit_pos.current,
@@ -110,7 +115,7 @@ pub fn process_gate_crossings(
                 }
                 GateKind::Add(add_n) if add_n > 0 => {
                     // Add gates grant bonus clones for the triggering unit (scaled cleanly).
-                    let extras = add_n.min(8) as usize;
+                    let extras = (add_n.min(8) as usize) + bonus_clones;
                     spawn_or_merge_copies(
                         &mut unit,
                         unit_pos.current,
@@ -168,7 +173,7 @@ pub fn process_gate_crossings(
                     cleansed,
                 } => {
                     if cleansed || unit.hardened {
-                        let extras = disguised_mult.saturating_sub(1) as usize;
+                        let extras = disguised_mult.saturating_sub(1) as usize + bonus_clones;
                         spawn_or_merge_copies(
                             &mut unit,
                             unit_pos.current,
@@ -179,6 +184,19 @@ pub fn process_gate_crossings(
                             &mut pending_spawns,
                             &mut stats,
                         );
+                    } else if endless.ebpf_shields_remaining > 0 {
+                        endless.ebpf_shields_remaining -= 1;
+                        gate.kind = GateKind::TrojanXz {
+                            disguised_mult,
+                            cleansed: true,
+                        };
+                        stats.cves_neutralized += 1;
+                        stats.last_advisory =
+                            Some("eBPF Auto-Patch cleansed XZ Backdoor gate!".to_string());
+                        stats.advisory_timer = 2.6;
+                        feedback.write(SimFeedback::CveNeutralized {
+                            pos: gate_pos.current,
+                        });
                     } else {
                         // Spawn a disguised Backdoor enemy behind the player's unit!
                         let backdoor = SwarmUnit::spawn_stats(
@@ -204,6 +222,16 @@ pub fn process_gate_crossings(
                     }
                 }
                 _ => {}
+            }
+
+            if mirror_gates && gate.trigger_count.is_multiple_of(8) {
+                gate.kind = match gate.kind {
+                    GateKind::Multiply(n) => GateKind::Divide(n.clamp(2, 3)),
+                    GateKind::Divide(n) => GateKind::Multiply(n.clamp(2, 3)),
+                    GateKind::Add(n) => GateKind::Subtract(n.clamp(1, 4)),
+                    GateKind::Subtract(n) => GateKind::Add(n.clamp(2, 5)),
+                    other => other,
+                };
             }
         }
     }

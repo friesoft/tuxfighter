@@ -3,6 +3,7 @@ use bevy::prelude::*;
 use bevy::window::WindowFocused;
 use tuxfighter_sim::components::{MatchState, SimFeedback};
 
+use crate::achievements::AchievementToastQueue;
 use crate::settings::AppSettings;
 
 /// Procedural FOSS WAV sound effects synthesized in pure Rust at startup so audio works
@@ -82,6 +83,7 @@ pub fn play_sim_feedback_audio(
     time: Res<Time>,
     settings: Res<AppSettings>,
     mut sfx: ResMut<ProceduralSfx>,
+    mut toasts: ResMut<AchievementToastQueue>,
     mut feedback: MessageReader<SimFeedback>,
 ) {
     let dt = time.delta_secs();
@@ -89,11 +91,17 @@ pub fn play_sim_feedback_audio(
     sfx.gate_throttle = (sfx.gate_throttle - dt).max(0.0);
 
     if !sfx.window_focused || settings.master_volume <= 0.01 {
+        toasts.chime_requested = false;
         feedback.clear();
         return;
     }
 
     let vol = settings.master_volume.clamp(0.0, 1.0);
+    if toasts.chime_requested {
+        toasts.chime_requested = false;
+        spawn_sfx(&mut commands, sfx.powerup_chime.clone(), vol * 0.9);
+    }
+
     for ev in feedback.read() {
         match ev {
             SimFeedback::UnitFired { .. } => {
@@ -113,7 +121,9 @@ pub fn play_sim_feedback_audio(
                     spawn_sfx(&mut commands, handle, vol * 0.65);
                 }
             }
-            SimFeedback::PowerUpActivated { .. } | SimFeedback::RelayCaptured { .. } => {
+            SimFeedback::PowerUpActivated { .. }
+            | SimFeedback::RelayCaptured { .. }
+            | SimFeedback::CveNeutralized { .. } => {
                 spawn_sfx(&mut commands, sfx.powerup_chime.clone(), vol * 0.85);
             }
             SimFeedback::TeamUpUnleashed { .. } => {

@@ -3,8 +3,11 @@ use tuxfighter_sim::components::{
     CaptureRelay, CronGear, EnemyBase, Gate, GateKind, HeroId, LaneObstacle, PowerUpCrate,
     SimConfig, SimPosition, SpeedPad, SwarmUnit, Team, UnitKind,
 };
+use tuxfighter_sim::endless::{ArenaBiome, EndlessRunState};
 use tuxfighter_sim::heroes::HeroLoadout;
+use tuxfighter_sim::seasons::{ActiveSeason, SeasonId};
 
+use crate::camera::MainBattleCamera;
 use crate::interpolation::LauncherVisual;
 
 /// Shared smooth high-segment PBR meshes & materials so hundreds of units batch/instance cleanly
@@ -15,12 +18,19 @@ pub struct BattleRenderAssets {
     pub unit_belly_mesh: Handle<Mesh>,
     pub unit_beak_mesh: Handle<Mesh>,
     pub unit_eye_mesh: Handle<Mesh>,
+    pub hat_cone_mesh: Handle<Mesh>,
+    pub bunny_ear_mesh: Handle<Mesh>,
     pub enemy_sphere_mesh: Handle<Mesh>,
     pub enemy_cube_mesh: Handle<Mesh>,
     pub crate_mesh: Handle<Mesh>,
+    pub mat_deck: Handle<StandardMaterial>,
+    pub mat_rail: Handle<StandardMaterial>,
     pub mat_tux_dark: Handle<StandardMaterial>,
     pub mat_tux_belly: Handle<StandardMaterial>,
     pub mat_tux_beak: Handle<StandardMaterial>,
+    pub mat_santa_red: Handle<StandardMaterial>,
+    pub mat_bunny_pink: Handle<StandardMaterial>,
+    pub mat_witch_purple: Handle<StandardMaterial>,
     pub mat_ferris: Handle<StandardMaterial>,
     pub mat_hardened_halo: Handle<StandardMaterial>,
     pub mat_enemy_drone: Handle<StandardMaterial>,
@@ -45,6 +55,9 @@ pub struct BattleRenderAssets {
 
 #[derive(Component)]
 pub struct BattleSceneVisual;
+
+#[derive(Component)]
+pub struct LauncherHatAnchor;
 
 #[derive(Component)]
 pub struct GatePaneVisual;
@@ -79,6 +92,7 @@ pub struct BaseVisualAttached;
 pub fn setup_render_assets_and_arena(
     mut commands: Commands,
     config: Res<SimConfig>,
+    season: Res<ActiveSeason>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
@@ -86,6 +100,13 @@ pub fn setup_render_assets_and_arena(
     let unit_belly_mesh = meshes.add(Sphere::new(0.28).mesh().uv(24, 16));
     let unit_beak_mesh = meshes.add(Cone::new(0.11, 0.22).mesh().resolution(20));
     let unit_eye_mesh = meshes.add(Sphere::new(0.06).mesh().uv(16, 12));
+    let hat_cone_mesh = meshes.add(Cone::new(0.24, 0.44).mesh().resolution(20));
+    let bunny_ear_mesh = meshes.add(
+        Capsule3d::new(0.065, 0.30)
+            .mesh()
+            .latitudes(10)
+            .longitudes(16),
+    );
     let enemy_sphere_mesh = meshes.add(Sphere::new(0.38).mesh().uv(28, 18));
     let enemy_cube_mesh = meshes.add(
         Capsule3d::new(0.32, 0.42)
@@ -95,14 +116,32 @@ pub fn setup_render_assets_and_arena(
     );
     let crate_mesh = meshes.add(Sphere::new(0.68).mesh().uv(28, 20));
 
+    let deck_mat = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.11, 0.14, 0.21),
+        metallic: 0.22,
+        perceptual_roughness: 0.42,
+        ..default()
+    });
+    let rail_mat = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.16, 0.78, 0.98),
+        emissive: LinearRgba::rgb(0.30, 1.45, 2.2),
+        metallic: 0.6,
+        perceptual_roughness: 0.2,
+        ..default()
+    });
+
     let assets = BattleRenderAssets {
         unit_body_mesh,
         unit_belly_mesh,
         unit_beak_mesh,
         unit_eye_mesh,
+        hat_cone_mesh,
+        bunny_ear_mesh,
         enemy_sphere_mesh,
         enemy_cube_mesh,
         crate_mesh,
+        mat_deck: deck_mat.clone(),
+        mat_rail: rail_mat.clone(),
         mat_tux_dark: materials.add(StandardMaterial {
             base_color: Color::srgb(0.08, 0.10, 0.14),
             perceptual_roughness: 0.28,
@@ -117,6 +156,24 @@ pub fn setup_render_assets_and_arena(
         mat_tux_beak: materials.add(StandardMaterial {
             base_color: Color::srgb(1.0, 0.62, 0.10),
             perceptual_roughness: 0.25,
+            ..default()
+        }),
+        mat_santa_red: materials.add(StandardMaterial {
+            base_color: Color::srgb(0.90, 0.12, 0.16),
+            emissive: LinearRgba::rgb(0.35, 0.03, 0.04),
+            perceptual_roughness: 0.35,
+            ..default()
+        }),
+        mat_bunny_pink: materials.add(StandardMaterial {
+            base_color: Color::srgb(1.0, 0.68, 0.84),
+            emissive: LinearRgba::rgb(0.45, 0.18, 0.30),
+            perceptual_roughness: 0.32,
+            ..default()
+        }),
+        mat_witch_purple: materials.add(StandardMaterial {
+            base_color: Color::srgb(0.42, 0.14, 0.68),
+            emissive: LinearRgba::rgb(0.60, 0.15, 1.10),
+            perceptual_roughness: 0.30,
             ..default()
         }),
         mat_ferris: materials.add(StandardMaterial {
@@ -258,19 +315,6 @@ pub fn setup_render_assets_and_arena(
     let lane_len = (config.player_z - config.enemy_base_z) + 6.0;
     let lane_center_z = (config.player_z + config.enemy_base_z) * 0.5;
 
-    let deck_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.11, 0.14, 0.21),
-        metallic: 0.22,
-        perceptual_roughness: 0.42,
-        ..default()
-    });
-    let rail_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.16, 0.78, 0.98),
-        emissive: LinearRgba::rgb(0.30, 1.45, 2.2),
-        metallic: 0.6,
-        perceptual_roughness: 0.2,
-        ..default()
-    });
     let danger_line_mat = materials.add(StandardMaterial {
         base_color: Color::srgb(1.0, 0.30, 0.24),
         emissive: LinearRgba::rgb(2.2, 0.35, 0.25),
@@ -349,7 +393,23 @@ pub fn setup_render_assets_and_arena(
                 Transform::from_xyz(0.0, 0.18, -0.75)
                     .with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
             ));
-            spawn_cute_tux_parts(parent, &assets, Vec3::new(0.0, 0.88, 0.15), 1.35, true);
+            spawn_cute_tux_parts(
+                parent,
+                &assets,
+                Vec3::new(0.0, 0.88, 0.15),
+                1.35,
+                true,
+                SeasonId::None,
+            );
+            parent
+                .spawn((
+                    LauncherHatAnchor,
+                    Transform::from_translation(Vec3::new(0.0, 0.88, 0.15)),
+                    Visibility::default(),
+                ))
+                .with_children(|hat_parent| {
+                    spawn_seasonal_tux_hat(hat_parent, &assets, Vec3::ZERO, 1.35, season.season);
+                });
             parent.spawn((
                 Mesh3d(assets.unit_body_mesh.clone()),
                 MeshMaterial3d(assets.mat_ferris.clone()),
@@ -360,12 +420,107 @@ pub fn setup_render_assets_and_arena(
     commands.insert_resource(assets);
 }
 
+fn spawn_seasonal_tux_hat(
+    parent: &mut ChildSpawnerCommands,
+    assets: &BattleRenderAssets,
+    offset: Vec3,
+    scale: f32,
+    season: SeasonId,
+) {
+    match season {
+        SeasonId::Christmas => {
+            // Red Santa hat cone + white fur brim + pom-pom!
+            parent.spawn((
+                Mesh3d(assets.hat_cone_mesh.clone()),
+                MeshMaterial3d(assets.mat_santa_red.clone()),
+                Transform::from_translation(offset + Vec3::new(0.0, 0.56, 0.02) * scale)
+                    .with_rotation(Quat::from_rotation_z(-0.18))
+                    .with_scale(Vec3::splat(scale)),
+            ));
+            parent.spawn((
+                Mesh3d(assets.unit_belly_mesh.clone()),
+                MeshMaterial3d(assets.mat_tux_belly.clone()),
+                Transform::from_translation(offset + Vec3::new(0.0, 0.39, 0.0) * scale)
+                    .with_scale(Vec3::new(0.92, 0.24, 0.92) * scale),
+            ));
+            parent.spawn((
+                Mesh3d(assets.unit_eye_mesh.clone()),
+                MeshMaterial3d(assets.mat_tux_belly.clone()),
+                Transform::from_translation(offset + Vec3::new(0.07, 0.78, 0.02) * scale)
+                    .with_scale(Vec3::splat(1.3 * scale)),
+            ));
+        }
+        SeasonId::Easter => {
+            // Cute pink & white 3D Bunny Ears!
+            for side in [-1.0_f32, 1.0] {
+                parent.spawn((
+                    Mesh3d(assets.bunny_ear_mesh.clone()),
+                    MeshMaterial3d(assets.mat_tux_belly.clone()),
+                    Transform::from_translation(offset + Vec3::new(side * 0.14, 0.58, 0.0) * scale)
+                        .with_rotation(Quat::from_rotation_z(-side * 0.16))
+                        .with_scale(Vec3::splat(scale)),
+                ));
+                parent.spawn((
+                    Mesh3d(assets.bunny_ear_mesh.clone()),
+                    MeshMaterial3d(assets.mat_bunny_pink.clone()),
+                    Transform::from_translation(
+                        offset + Vec3::new(side * 0.14, 0.58, -0.04) * scale,
+                    )
+                    .with_rotation(Quat::from_rotation_z(-side * 0.16))
+                    .with_scale(Vec3::new(0.65, 0.80, 0.65) * scale),
+                ));
+            }
+        }
+        SeasonId::NewYear => {
+            // Golden New Year party hat + glowing topper!
+            parent.spawn((
+                Mesh3d(assets.hat_cone_mesh.clone()),
+                MeshMaterial3d(assets.mat_hardened_halo.clone()),
+                Transform::from_translation(offset + Vec3::new(0.0, 0.56, 0.0) * scale)
+                    .with_scale(Vec3::new(0.85, 1.05, 0.85) * scale),
+            ));
+            parent.spawn((
+                Mesh3d(assets.unit_eye_mesh.clone()),
+                MeshMaterial3d(assets.mat_tux_belly.clone()),
+                Transform::from_translation(offset + Vec3::new(0.0, 0.80, 0.0) * scale)
+                    .with_scale(Vec3::splat(1.25 * scale)),
+            ));
+        }
+        SeasonId::Halloween => {
+            // Spooky purple Witch Hat + orange brim!
+            parent.spawn((
+                Mesh3d(assets.hat_cone_mesh.clone()),
+                MeshMaterial3d(assets.mat_witch_purple.clone()),
+                Transform::from_translation(offset + Vec3::new(0.0, 0.58, 0.0) * scale)
+                    .with_scale(Vec3::new(0.95, 1.15, 0.95) * scale),
+            ));
+            parent.spawn((
+                Mesh3d(assets.unit_belly_mesh.clone()),
+                MeshMaterial3d(assets.mat_tux_beak.clone()),
+                Transform::from_translation(offset + Vec3::new(0.0, 0.39, 0.0) * scale)
+                    .with_scale(Vec3::new(1.35, 0.14, 1.35) * scale),
+            ));
+        }
+        SeasonId::KernelDay => {
+            // Golden Linux Birthday Crown!
+            parent.spawn((
+                Mesh3d(assets.unit_belly_mesh.clone()),
+                MeshMaterial3d(assets.mat_hardened_halo.clone()),
+                Transform::from_translation(offset + Vec3::new(0.0, 0.44, 0.0) * scale)
+                    .with_scale(Vec3::new(0.88, 0.34, 0.88) * scale),
+            ));
+        }
+        SeasonId::None => {}
+    }
+}
+
 fn spawn_cute_tux_parts(
     parent: &mut ChildSpawnerCommands,
     assets: &BattleRenderAssets,
     offset: Vec3,
     scale: f32,
     include_scarf: bool,
+    season: SeasonId,
 ) {
     parent.spawn((
         Mesh3d(assets.unit_body_mesh.clone()),
@@ -401,6 +556,7 @@ fn spawn_cute_tux_parts(
                 .with_scale(Vec3::new(1.18, 0.22, 1.12) * scale),
         ));
     }
+    spawn_seasonal_tux_hat(parent, assets, offset, scale, season);
 }
 
 /// Attaches smooth PBR 3D meshes to newly spawned simulation entities.
@@ -409,6 +565,7 @@ pub fn attach_sim_visuals(
     mut commands: Commands,
     assets: Res<BattleRenderAssets>,
     loadout: Res<HeroLoadout>,
+    season: Res<ActiveSeason>,
     mut meshes: ResMut<Assets<Mesh>>,
     new_units: Query<(Entity, &SwarmUnit, &SimPosition), Without<UnitVisualAttached>>,
     new_gates: Query<(Entity, &Gate, &SimPosition), Without<GateVisualAttached>>,
@@ -447,7 +604,14 @@ pub fn attach_sim_visuals(
                         ));
                     }
                     _ => {
-                        spawn_cute_tux_parts(parent, &assets, Vec3::ZERO, 1.0, unit.hardened);
+                        spawn_cute_tux_parts(
+                            parent,
+                            &assets,
+                            Vec3::ZERO,
+                            1.0,
+                            unit.hardened,
+                            season.season,
+                        );
                     }
                 }
             } else {
@@ -696,5 +860,137 @@ pub fn sync_dynamic_materials(
                 mat.0 = desired.clone();
             }
         }
+    }
+}
+
+/// Dynamically updates the PBR arena deck, glowing rails, crate colors, camera sky clear color,
+/// and launcher Cute Tux hat whenever the active Season or Distro Biome changes.
+#[allow(clippy::too_many_arguments)]
+pub fn sync_arena_theme(
+    mut commands: Commands,
+    season: Res<ActiveSeason>,
+    endless: Res<EndlessRunState>,
+    assets: Res<BattleRenderAssets>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut cam_q: Query<&mut Camera, With<MainBattleCamera>>,
+    hat_anchor_q: Query<(Entity, Option<&Children>), With<LauncherHatAnchor>>,
+) {
+    if !season.is_changed() && !endless.is_changed() {
+        return;
+    }
+
+    let (deck_rgb, rail_rgb, rail_emissive, sky_rgb) = match season.season {
+        SeasonId::Christmas => (
+            Color::srgb(0.68, 0.78, 0.90),
+            Color::srgb(0.95, 0.16, 0.22),
+            LinearRgba::rgb(2.2, 0.25, 0.35),
+            Color::srgb(0.04, 0.08, 0.16),
+        ),
+        SeasonId::NewYear => (
+            Color::srgb(0.08, 0.09, 0.18),
+            Color::srgb(1.0, 0.84, 0.24),
+            LinearRgba::rgb(2.8, 2.0, 0.30),
+            Color::srgb(0.03, 0.03, 0.10),
+        ),
+        SeasonId::Easter => (
+            Color::srgb(0.20, 0.38, 0.26),
+            Color::srgb(1.0, 0.72, 0.86),
+            LinearRgba::rgb(1.8, 0.85, 1.35),
+            Color::srgb(0.08, 0.14, 0.20),
+        ),
+        SeasonId::Halloween => (
+            Color::srgb(0.13, 0.09, 0.18),
+            Color::srgb(1.0, 0.44, 0.10),
+            LinearRgba::rgb(2.6, 0.85, 0.12),
+            Color::srgb(0.05, 0.02, 0.09),
+        ),
+        SeasonId::KernelDay => (
+            Color::srgb(0.12, 0.16, 0.25),
+            Color::srgb(1.0, 0.82, 0.18),
+            LinearRgba::rgb(2.4, 1.85, 0.25),
+            Color::srgb(0.04, 0.07, 0.14),
+        ),
+        SeasonId::None => match endless.biome {
+            ArenaBiome::KernelForge => (
+                Color::srgb(0.11, 0.14, 0.21),
+                Color::srgb(0.16, 0.78, 0.98),
+                LinearRgba::rgb(0.30, 1.45, 2.2),
+                Color::srgb(0.04, 0.06, 0.11),
+            ),
+            ArenaBiome::ArcticGlacier => (
+                Color::srgb(0.18, 0.28, 0.38),
+                Color::srgb(0.45, 0.95, 1.0),
+                LinearRgba::rgb(0.65, 2.2, 2.8),
+                Color::srgb(0.05, 0.10, 0.18),
+            ),
+            ArenaBiome::NeonWayland => (
+                Color::srgb(0.12, 0.09, 0.22),
+                Color::srgb(0.92, 0.24, 0.96),
+                LinearRgba::rgb(2.4, 0.35, 2.6),
+                Color::srgb(0.05, 0.03, 0.12),
+            ),
+            ArenaBiome::ContainerDock => (
+                Color::srgb(0.14, 0.16, 0.18),
+                Color::srgb(1.0, 0.62, 0.14),
+                LinearRgba::rgb(2.2, 1.15, 0.18),
+                Color::srgb(0.05, 0.07, 0.09),
+            ),
+            ArenaBiome::MainframeCitadel => (
+                Color::srgb(0.14, 0.10, 0.14),
+                Color::srgb(1.0, 0.22, 0.34),
+                LinearRgba::rgb(2.6, 0.30, 0.45),
+                Color::srgb(0.07, 0.03, 0.06),
+            ),
+        },
+    };
+
+    if let Some(mut mat) = materials.get_mut(&assets.mat_deck) {
+        mat.base_color = deck_rgb;
+    }
+    if let Some(mut mat) = materials.get_mut(&assets.mat_rail) {
+        mat.base_color = rail_rgb;
+        mat.emissive = rail_emissive;
+    }
+    if let Some(mut mat) = materials.get_mut(&assets.mat_crate) {
+        let (crate_rgb, crate_emissive) = match season.season {
+            SeasonId::Christmas => (
+                Color::srgb(0.95, 0.16, 0.22),
+                LinearRgba::rgb(2.4, 0.30, 0.35),
+            ),
+            SeasonId::Easter => (
+                Color::srgb(1.0, 0.84, 0.25),
+                LinearRgba::rgb(2.8, 2.0, 0.35),
+            ),
+            SeasonId::Halloween => (
+                Color::srgb(1.0, 0.46, 0.10),
+                LinearRgba::rgb(2.6, 0.95, 0.12),
+            ),
+            SeasonId::NewYear | SeasonId::KernelDay => (
+                Color::srgb(1.0, 0.85, 0.28),
+                LinearRgba::rgb(2.6, 1.9, 0.35),
+            ),
+            SeasonId::None => (
+                Color::srgb(0.20, 0.92, 0.68),
+                LinearRgba::rgb(0.35, 2.2, 1.4),
+            ),
+        };
+        mat.base_color = crate_rgb;
+        mat.emissive = crate_emissive;
+    }
+    if let Ok(mut cam) = cam_q.single_mut() {
+        cam.clear_color = ClearColorConfig::Custom(sky_rgb);
+    }
+
+    if season.is_changed()
+        && let Ok((anchor, children)) = hat_anchor_q.single()
+    {
+        if let Some(children) = children {
+            for child in children.iter() {
+                commands.entity(child).despawn();
+            }
+        }
+        commands.entity(anchor).with_children(|parent| {
+            spawn_seasonal_tux_hat(parent, &assets, Vec3::ZERO, 1.35, season.season);
+        });
     }
 }

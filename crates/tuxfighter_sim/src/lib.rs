@@ -1,11 +1,14 @@
+pub mod achievements;
 pub mod combat;
 pub mod components;
 pub mod crowd;
 pub mod cve;
+pub mod endless;
 pub mod gates;
 pub mod heroes;
 pub mod level;
 pub mod powerups;
+pub mod seasons;
 pub mod spatial_hash;
 pub mod waves;
 
@@ -14,10 +17,12 @@ use bevy::prelude::*;
 use crate::components::{
     MatchState, MatchStats, PlayerInputState, RepositoryUpgrades, SimConfig, SimFeedback,
 };
+use crate::endless::EndlessRunState;
 use crate::gates::SimRng;
 use crate::heroes::HeroLoadout;
 use crate::level::CampaignCatalog;
 use crate::powerups::ActivePowerUps;
+use crate::seasons::ActiveSeason;
 use crate::spatial_hash::SpatialHashGrid;
 
 /// Headless simulation plugin. Can be tested with `MinimalPlugins` without any window or GPU.
@@ -32,6 +37,8 @@ impl Plugin for TuxFighterSimPlugin {
             .insert_resource(config)
             .insert_resource(Time::<Fixed>::from_hz(fixed_hz))
             .init_resource::<CampaignCatalog>()
+            .init_resource::<ActiveSeason>()
+            .init_resource::<EndlessRunState>()
             .init_resource::<PlayerInputState>()
             .init_resource::<HeroLoadout>()
             .init_resource::<RepositoryUpgrades>()
@@ -126,6 +133,7 @@ mod tests {
                 phase: 0.0,
                 repainted_timer: 0.0,
                 pulse_timer: 0.0,
+                trigger_count: 0,
             },
             SimPosition::new(Vec2::new(0.0, 0.0)),
         ));
@@ -205,6 +213,7 @@ mod tests {
                 phase: 0.0,
                 repainted_timer: 0.0,
                 pulse_timer: 0.0,
+                trigger_count: 0,
             },
             SimPosition::new(Vec2::new(0.0, 0.0)),
         ));
@@ -259,6 +268,7 @@ mod tests {
                     phase: 0.0,
                     repainted_timer: 0.0,
                     pulse_timer: 0.0,
+                    trigger_count: 0,
                 },
                 SimPosition::new(Vec2::new(0.0, 0.0)),
             ))
@@ -464,5 +474,134 @@ mod tests {
             *app.world().resource::<State<MatchState>>().get(),
             MatchState::Victory
         );
+    }
+
+    #[test]
+    fn seasonal_calendar_and_gregorian_easter_computus_are_exact() {
+        use crate::seasons::{SeasonId, easter_sunday, ymd_from_unix_secs};
+
+        assert_eq!(easter_sunday(2024), (3, 31));
+        assert_eq!(easter_sunday(2025), (4, 20));
+        assert_eq!(easter_sunday(2026), (4, 5));
+        assert_eq!(easter_sunday(2027), (3, 28));
+        assert_eq!(easter_sunday(2028), (4, 16));
+
+        assert_eq!(SeasonId::for_date(2026, 12, 24), SeasonId::Christmas);
+        assert_eq!(SeasonId::for_date(2026, 12, 31), SeasonId::NewYear);
+        assert_eq!(SeasonId::for_date(2027, 1, 2), SeasonId::NewYear);
+        assert_eq!(SeasonId::for_date(2026, 4, 5), SeasonId::Easter);
+        assert_eq!(SeasonId::for_date(2026, 3, 29), SeasonId::Easter);
+        assert_eq!(SeasonId::for_date(2026, 8, 25), SeasonId::KernelDay);
+        assert_eq!(SeasonId::for_date(2026, 10, 31), SeasonId::Halloween);
+        assert_eq!(SeasonId::for_date(2026, 6, 15), SeasonId::None);
+
+        // 2026-12-22T00:00:00Z = 1797897600
+        assert_eq!(ymd_from_unix_secs(1_797_897_600), (2026, 12, 22));
+    }
+
+    #[test]
+    fn endless_generator_scales_deterministically_and_drafts_kernel_modules() {
+        use crate::endless::{ArenaBiome, EndlessRunState, KernelModule, generate_endless_stage};
+        use crate::seasons::SeasonId;
+
+        let s11_a = generate_endless_stage(11, 20261222, true, SeasonId::None);
+        let s11_b = generate_endless_stage(11, 20261222, true, SeasonId::None);
+        assert_eq!(s11_a.level.name, s11_b.level.name);
+        assert_eq!(s11_a.mutators, s11_b.mutators);
+        assert!(!s11_a.is_milestone_boss);
+        assert_eq!(s11_a.biome, ArenaBiome::KernelForge);
+
+        let s15 = generate_endless_stage(15, 20261222, false, SeasonId::Easter);
+        assert!(s15.is_milestone_boss);
+        assert_eq!(s15.level.boss_modifier, BossModifier::MultiCveCitadel);
+        assert!(s15.level.base_hp > s11_a.level.base_hp);
+        // Easter spawns an extra Golden Egg Power-Up crate!
+        assert_eq!(s15.level.crates.len(), 3);
+
+        let mut run = EndlessRunState::default();
+        run.start_run(42, false);
+        let picks = run.roll_module_draft();
+        assert_ne!(picks[0], picks[1]);
+        assert_ne!(picks[1], picks[2]);
+        let picked = run.accept_draft_choice(1).expect("should accept draft");
+        assert_eq!(picked, picks[1]);
+        assert!(run.pending_draft.is_none());
+        assert_eq!(run.loaded_modules.len(), 1);
+
+        // Verify eBPF Auto-Patch absorbs a Root2Shell hijack in simulation.
+        let mut app = test_app();
+        {
+            let mut er = app.world_mut().resource_mut::<EndlessRunState>();
+            er.start_run(7, false);
+            er.loaded_modules.push(KernelModule::EbpfShield);
+            er.refresh_stage_shields();
+            assert_eq!(er.ebpf_shields_remaining, 2);
+        }
+        let mut elite = SwarmUnit::spawn_stats(Team::Enemy, UnitKind::Root2ShellElite, false, 0.0);
+        elite.special_cooldown = 0.0;
+        app.world_mut()
+            .spawn((elite, SimPosition::new(Vec2::ZERO), SimVelocity(Vec2::ZERO)));
+        let tux = app
+            .world_mut()
+            .spawn((
+                SwarmUnit::spawn_stats(Team::Friendly, UnitKind::MiniTux, false, 0.0),
+                SimPosition::new(Vec2::new(1.0, 0.0)),
+                SimVelocity(Vec2::ZERO),
+            ))
+            .id();
+
+        step_fixed(&mut app);
+        assert_eq!(
+            app.world().get::<SwarmUnit>(tux).unwrap().team,
+            Team::Friendly
+        );
+        assert_eq!(
+            app.world()
+                .resource::<EndlessRunState>()
+                .ebpf_shields_remaining,
+            1
+        );
+        assert_eq!(app.world().resource::<MatchStats>().root2shell_hijacks, 0);
+    }
+
+    #[test]
+    fn achievements_track_one_shot_incremental_and_distinct_teamups() {
+        use crate::achievements::{AchievementId, AchievementProgress};
+
+        let mut progress = AchievementProgress::default();
+        let u1 = progress.unlock(AchievementId::FirstBoot).unwrap();
+        assert!(u1.newly_unlocked);
+        // Second unlock is idempotent.
+        assert!(progress.unlock(AchievementId::FirstBoot).is_none());
+
+        let inc1 = progress
+            .increment(AchievementId::Root2ShellSurvivor, 4)
+            .unwrap();
+        assert!(!inc1.newly_unlocked);
+        assert_eq!(progress.count(AchievementId::Root2ShellSurvivor), 4);
+
+        let inc2 = progress
+            .increment(AchievementId::Root2ShellSurvivor, 8)
+            .unwrap();
+        assert!(inc2.newly_unlocked);
+        assert_eq!(inc2.delta_applied, 6);
+        assert!(progress.is_unlocked(AchievementId::Root2ShellSurvivor));
+
+        assert!(
+            progress
+                .record_teamup(TeamUpKind::RustInTheKernel)
+                .is_some()
+        );
+        assert!(
+            progress
+                .record_teamup(TeamUpKind::RustInTheKernel)
+                .is_none()
+        );
+        assert!(progress.record_teamup(TeamUpKind::OpenCanvas).is_some());
+        let dream = progress
+            .record_teamup(TeamUpKind::GoroutineForkBomb)
+            .unwrap();
+        assert!(dream.newly_unlocked);
+        assert!(progress.is_unlocked(AchievementId::DreamTeam));
     }
 }

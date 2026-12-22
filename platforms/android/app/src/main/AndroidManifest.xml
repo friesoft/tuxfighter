@@ -10,6 +10,11 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.AppCompat.NoActionBar">
 
+        <!-- Google Play Games Services v2 Project ID (dormant until gpgs_enabled=true in games-ids.xml). -->
+        <meta-data
+            android:name="com.google.android.gms.games.APP_ID"
+            android:value="@string/game_services_project_id" />
+
         <!-- Unlocked orientation + full foldable/multi-window configChanges so folding,
              unfolding, rotating, or entering split-screen never restarts GameActivity. -->
         <activity

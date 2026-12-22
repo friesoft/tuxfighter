@@ -1,9 +1,11 @@
 use bevy::prelude::*;
 
 use crate::components::{
-    MatchStats, PowerUpCrate, PowerUpKind, RepositoryUpgrades, SimFeedback, SimPosition, SwarmUnit,
-    Team,
+    MatchStats, PlayerLauncher, PowerUpCrate, PowerUpKind, RepositoryUpgrades, SimFeedback,
+    SimPosition, SwarmUnit, Team,
 };
+use crate::endless::EndlessRunState;
+use crate::seasons::ActiveSeason;
 
 /// Active timed mid-match power-up buffs.
 #[derive(Resource, Debug, Default, Clone)]
@@ -46,14 +48,18 @@ pub fn resolve_powerup_crates(
     mut commands: Commands,
     time: Res<Time<Fixed>>,
     upgrades: Res<RepositoryUpgrades>,
+    endless: Res<EndlessRunState>,
+    season: Res<ActiveSeason>,
     mut active: ResMut<ActivePowerUps>,
+    mut launcher_q: Query<&mut PlayerLauncher>,
     mut crates_q: Query<(Entity, &mut PowerUpCrate, &SimPosition)>,
     mut units_q: Query<(&mut SwarmUnit, &SimPosition)>,
     mut stats: ResMut<MatchStats>,
     mut feedback: MessageWriter<SimFeedback>,
 ) {
     let dt = time.delta_secs();
-    let dur_mult = upgrades.powerup_duration_mult();
+    let dur_mult = upgrades.powerup_duration_mult() * endless.powerup_duration_mult();
+    let golden_egg = season.modifiers().golden_egg_bonus;
     let mut triggered: Vec<(PowerUpKind, Vec2)> = Vec::new();
 
     for (crate_entity, mut crate_comp, crate_pos) in &mut crates_q {
@@ -75,6 +81,7 @@ pub fn resolve_powerup_crates(
     }
 
     for (kind, pos) in triggered {
+        stats.crates_opened += 1;
         match kind {
             PowerUpKind::NiceOverclock => active.overclock_secs = 6.0 * dur_mult,
             PowerUpKind::TeeTwinStream => active.twin_stream_secs = 7.0 * dur_mult,
@@ -116,7 +123,16 @@ pub fn resolve_powerup_crates(
             }
         }
 
-        stats.last_advisory = Some(format!("POWER-UP: {}", kind.label()));
+        if golden_egg {
+            stats.commits_earned += 45;
+            if let Ok(mut launcher) = launcher_q.single_mut() {
+                launcher.ultimate_charge =
+                    (launcher.ultimate_charge + 35.0).min(launcher.ultimate_max);
+            }
+            stats.last_advisory = Some(format!("GOLDEN EGG BONUS! +45 Commits & {}", kind.label()));
+        } else {
+            stats.last_advisory = Some(format!("POWER-UP: {}", kind.label()));
+        }
         stats.advisory_timer = 2.6;
         feedback.write(SimFeedback::PowerUpActivated { kind, pos });
     }

@@ -1,5 +1,6 @@
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
+use tuxfighter_sim::achievements::AchievementProgress;
 use tuxfighter_sim::components::{HeroId, RepositoryUpgrades};
 
 use crate::settings::AppSettings;
@@ -10,25 +11,37 @@ pub struct SaveProfile {
     pub total_commits: u32,
     pub current_stage: usize,
     pub highest_unlocked_stage: usize,
+    #[serde(default)]
+    pub highest_endless_stage: usize,
+    #[serde(default)]
+    pub daily_best_date: String,
+    #[serde(default)]
+    pub daily_best_depth: u32,
     pub unlocked_heroes: Vec<HeroId>,
     pub primary_hero: HeroId,
     pub partner_hero: Option<HeroId>,
     #[serde(default)]
     pub upgrades: RepositoryUpgrades,
+    #[serde(default)]
+    pub achievements: AchievementProgress,
     pub settings: AppSettings,
 }
 
 impl Default for SaveProfile {
     fn default() -> Self {
         Self {
-            schema_version: 2,
+            schema_version: 3,
             total_commits: 0,
             current_stage: 0,
             highest_unlocked_stage: 0,
+            highest_endless_stage: 10,
+            daily_best_date: String::new(),
+            daily_best_depth: 0,
             unlocked_heroes: vec![HeroId::CuteTux, HeroId::Ferris],
             primary_hero: HeroId::CuteTux,
             partner_hero: Some(HeroId::Ferris),
             upgrades: RepositoryUpgrades::default(),
+            achievements: AchievementProgress::default(),
             settings: AppSettings::default(),
         }
     }

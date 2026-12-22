@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Google Play Games Services v2 configuration (prepared, disabled by default).
+  When you create the TuxFighter app in Google Play Console:
+    1. Set `gpgs_enabled` to `true`.
+    2. Replace `game_services_project_id` with your Play Games Services numeric Project ID.
+    3. Replace each `achievement_*` value with the `CgkI...` ID generated in Play Console.
+-->
+<resources>
+    <bool name="gpgs_enabled">false</bool>
+    <string name="game_services_project_id" translatable="false">000000000000</string>
+
+    <string name="achievement_first_boot" translatable="false">REPLACE_WITH_PLAY_CONSOLE_ID</string>
+    <string name="achievement_kernel_maintainer" translatable="false">REPLACE_WITH_PLAY_CONSOLE_ID</string>
+    <string name="achievement_rolling_release_15" translatable="false">REPLACE_WITH_PLAY_CONSOLE_ID</string>
+    <string name="achievement_rolling_release_25" translatable="false">REPLACE_WITH_PLAY_CONSOLE_ID</string>
+    <string name="achievement_daily_builder" translatable="false">REPLACE_WITH_PLAY_CONSOLE_ID</string>
+    <string name="achievement_zero_day_responder" translatable="false">REPLACE_WITH_PLAY_CONSOLE_ID</string>
+    <string name="achievement_root2shell_survivor" translatable="false">REPLACE_WITH_PLAY_CONSOLE_ID</string>
+    <string name="achievement_clean_audit" translatable="false">REPLACE_WITH_PLAY_CONSOLE_ID</string>
+    <string name="achievement_fork_bomb" translatable="false">REPLACE_WITH_PLAY_CONSOLE_ID</string>
+    <string name="achievement_dream_team" translatable="false">REPLACE_WITH_PLAY_CONSOLE_ID</string>
+    <string name="achievement_relay_hijacker" translatable="false">REPLACE_WITH_PLAY_CONSOLE_ID</string>
+    <string name="achievement_package_collector" translatable="false">REPLACE_WITH_PLAY_CONSOLE_ID</string>
+    <string name="achievement_memory_safe" translatable="false">REPLACE_WITH_PLAY_CONSOLE_ID</string>
+    <string name="achievement_kernel_modder" translatable="false">REPLACE_WITH_PLAY_CONSOLE_ID</string>
+    <string name="achievement_santas_kernel" translatable="false">REPLACE_WITH_PLAY_CONSOLE_ID</string>
+    <string name="achievement_happy_new_epoch" translatable="false">REPLACE_WITH_PLAY_CONSOLE_ID</string>
+    <string name="achievement_easter_egg_hunter" translatable="false">REPLACE_WITH_PLAY_CONSOLE_ID</string>
+    <string name="achievement_spooky_daemon" translatable="false">REPLACE_WITH_PLAY_CONSOLE_ID</string>
+    <string name="achievement_happy_birthday_linux" translatable="false">REPLACE_WITH_PLAY_CONSOLE_ID</string>
+    <string name="achievement_high_refresh_enthusiast" translatable="false">REPLACE_WITH_PLAY_CONSOLE_ID</string>
+    <string name="achievement_foldable_flex" translatable="false">REPLACE_WITH_PLAY_CONSOLE_ID</string>
+</resources>

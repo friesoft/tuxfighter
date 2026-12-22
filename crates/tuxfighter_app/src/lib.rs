@@ -1,5 +1,7 @@
+pub mod achievements;
 pub mod audio;
 pub mod camera;
+pub mod i18n;
 pub mod input;
 pub mod interpolation;
 pub mod render;
@@ -16,13 +18,17 @@ use tuxfighter_sim::components::{
     CaptureRelay, CronGear, EnemyBase, Gate, LaneObstacle, MatchState, MatchStats, PlayerLauncher,
     PowerUpCrate, SimConfig, SpeedPad, SwarmUnit,
 };
+use tuxfighter_sim::endless::{EndlessRunState, generate_endless_stage};
 use tuxfighter_sim::heroes::HeroLoadout;
 use tuxfighter_sim::level::{CampaignCatalog, spawn_level};
 use tuxfighter_sim::powerups::ActivePowerUps;
+use tuxfighter_sim::seasons::ActiveSeason;
 
+use crate::achievements::{AchievementToastQueue, evaluate_victory_achievements};
+use crate::i18n::ActiveLanguage;
 use crate::save::{SaveProfile, save_profile};
-use crate::settings::DisplayLayoutInfo;
-use crate::ui::{RepositoryMenuOpen, StageActionQueue};
+use crate::settings::{DisplayLayoutInfo, current_calendar_ymd};
+use crate::ui::{RepositoryAchievementsTab, RepositoryMenuOpen, StageActionQueue};
 use crate::vfx::CameraShake;
 
 pub struct TuxFighterAppPlugin;
@@ -30,8 +36,14 @@ pub struct TuxFighterAppPlugin;
 impl Plugin for TuxFighterAppPlugin {
     fn build(&self, app: &mut App) {
         let profile = save::load_profile();
+        let (year, month, day) = current_calendar_ymd();
+        let active_season =
+            ActiveSeason::from_ymd(year, month, day, profile.settings.season_preference);
+        let active_lang = ActiveLanguage::from_preference(profile.settings.language);
 
         app.add_plugins((TuxFighterSimPlugin, FrameTimeDiagnosticsPlugin::default()))
+            .insert_resource(active_season)
+            .insert_resource(active_lang)
             .insert_resource(profile.settings.clone())
             .insert_resource(profile.upgrades.clone())
             .insert_resource(HeroLoadout {
@@ -43,6 +55,8 @@ impl Plugin for TuxFighterAppPlugin {
             .init_resource::<DisplayLayoutInfo>()
             .init_resource::<StageActionQueue>()
             .init_resource::<RepositoryMenuOpen>()
+            .init_resource::<RepositoryAchievementsTab>()
+            .init_resource::<AchievementToastQueue>()
             .init_resource::<CameraShake>()
             .add_systems(
                 Startup,
@@ -74,13 +88,23 @@ impl Plugin for TuxFighterAppPlugin {
                     input::gather_player_input,
                     render::attach_sim_visuals,
                     render::sync_dynamic_materials,
+                    render::sync_arena_theme,
                     interpolation::interpolate_battle_transforms,
                     vfx::spawn_feedback_vfx,
                     vfx::tick_vfx_and_shake,
+                ),
+            )
+            .add_systems(
+                Update,
+                (
                     audio::track_audio_focus,
                     audio::play_sim_feedback_audio,
+                    achievements::track_live_achievements,
+                    ui::sync_localized_labels,
                     ui::update_hud_status,
-                    ui::update_hud_controls,
+                    ui::update_ultimate_button,
+                    ui::update_repository_drawer,
+                    ui::update_overlay_and_toasts,
                     handle_stage_and_menu_actions,
                 ),
             );
@@ -92,12 +116,14 @@ fn start_current_stage(
     profile: Res<SaveProfile>,
     catalog: Res<CampaignCatalog>,
     config: Res<SimConfig>,
+    mut endless: ResMut<EndlessRunState>,
     mut stats: ResMut<MatchStats>,
     mut powerups: ResMut<ActivePowerUps>,
 ) {
     let idx = profile
         .current_stage
         .min(catalog.levels.len().saturating_sub(1));
+    endless.reset_campaign(idx + 1);
     let level = catalog.stage(idx);
     spawn_level(
         &mut commands,
@@ -109,16 +135,47 @@ fn start_current_stage(
     );
 }
 
+#[allow(clippy::too_many_arguments)]
 fn award_victory_progression(
     stats: Res<MatchStats>,
     catalog: Res<CampaignCatalog>,
+    loadout: Res<HeroLoadout>,
+    season: Res<ActiveSeason>,
+    mut endless: ResMut<EndlessRunState>,
     mut profile: ResMut<SaveProfile>,
+    mut toasts: ResMut<AchievementToastQueue>,
 ) {
     profile.total_commits = profile.total_commits.saturating_add(stats.commits_earned);
-    let next = (profile.current_stage + 1).min(catalog.levels.len().saturating_sub(1));
-    if next > profile.highest_unlocked_stage {
-        profile.highest_unlocked_stage = next;
+
+    if endless.active {
+        if stats.level_index > profile.highest_endless_stage {
+            profile.highest_endless_stage = stats.level_index;
+        }
+        if endless.daily_mode {
+            let today = season.date_string();
+            if profile.daily_best_date != today {
+                profile.daily_best_date = today;
+                profile.daily_best_depth = endless.depth;
+            } else if endless.depth > profile.daily_best_depth {
+                profile.daily_best_depth = endless.depth;
+            }
+        }
+        endless.roll_module_draft();
+    } else {
+        let next = (profile.current_stage + 1).min(catalog.levels.len());
+        if next > profile.highest_unlocked_stage {
+            profile.highest_unlocked_stage = next;
+        }
     }
+
+    evaluate_victory_achievements(
+        &stats,
+        &loadout,
+        &endless,
+        &season,
+        &mut profile,
+        &mut toasts,
+    );
     save_profile(&profile);
 }
 
@@ -128,8 +185,11 @@ fn handle_stage_and_menu_actions(
     keys: Res<ButtonInput<KeyCode>>,
     mut queue: ResMut<StageActionQueue>,
     mut repo_open: ResMut<RepositoryMenuOpen>,
+    mut ach_tab: ResMut<RepositoryAchievementsTab>,
     mut profile: ResMut<SaveProfile>,
     catalog: Res<CampaignCatalog>,
+    season: Res<ActiveSeason>,
+    mut endless: ResMut<EndlessRunState>,
     state: Res<State<MatchState>>,
     mut next_state: ResMut<NextState<MatchState>>,
     config: Res<SimConfig>,
@@ -153,6 +213,9 @@ fn handle_stage_and_menu_actions(
     if keys.just_pressed(KeyCode::Tab) || queue.toggle_repository {
         queue.toggle_repository = false;
         repo_open.0 = !repo_open.0;
+        if !repo_open.0 {
+            ach_tab.0 = false;
+        }
         if repo_open.0 && *state.get() == MatchState::Playing {
             next_state.set(MatchState::Paused);
         } else if !repo_open.0 && *state.get() == MatchState::Paused {
@@ -160,19 +223,82 @@ fn handle_stage_and_menu_actions(
         }
     }
 
-    let mut target_stage = queue.load_stage.take();
+    // Check Endless / Daily / Module Draft transitions first.
+    let mut spawn_endless_now = false;
+    if queue.start_endless {
+        queue.start_endless = false;
+        let run_seed = season
+            .date_key()
+            .wrapping_mul(0x9E37_79B9)
+            .wrapping_add(profile.total_commits as u64 + stats.enemies_defeated as u64 + 17);
+        endless.start_run(run_seed, false);
+        spawn_endless_now = true;
+    } else if queue.start_daily {
+        queue.start_daily = false;
+        endless.start_run(season.date_key(), true);
+        spawn_endless_now = true;
+    } else if let Some(choice_idx) = queue.pick_draft_module.take()
+        && endless.active
+    {
+        let _ = endless.accept_draft_choice(choice_idx);
+        endless.depth = endless.depth.saturating_add(1);
+        endless.refresh_stage_shields();
+        spawn_endless_now = true;
+    }
+
     if queue.restart_current
         || (keys.just_pressed(KeyCode::KeyR) && *state.get() != MatchState::Playing)
     {
         queue.restart_current = false;
-        target_stage = Some(profile.current_stage);
+        if endless.active {
+            let daily = endless.daily_mode;
+            let new_seed = if daily {
+                season.date_key()
+            } else {
+                endless.seed.wrapping_add(1)
+            };
+            endless.start_run(new_seed, daily);
+            spawn_endless_now = true;
+        } else {
+            queue.load_stage = Some(profile.current_stage);
+        }
     }
 
-    if let Some(stage_idx) = target_stage {
+    if spawn_endless_now {
+        repo_open.0 = false;
+        ach_tab.0 = false;
+        for entity in &cleanup_q {
+            commands.entity(entity).despawn();
+        }
+        let stage_1based = 10 + endless.depth as usize;
+        let generated = generate_endless_stage(
+            stage_1based,
+            endless.seed,
+            endless.daily_mode,
+            season.season,
+        );
+        endless.biome = generated.biome;
+        endless.mutators = generated.mutators;
+        endless.refresh_stage_shields();
+        spawn_level(
+            &mut commands,
+            stage_1based,
+            &generated.level,
+            &config,
+            &mut stats,
+            &mut powerups,
+        );
+        next_state.set(MatchState::Playing);
+        return;
+    }
+
+    if let Some(stage_idx) = queue.load_stage.take() {
         let clamped = stage_idx.min(catalog.levels.len().saturating_sub(1));
         profile.current_stage = clamped;
         save_profile(&profile);
         repo_open.0 = false;
+        ach_tab.0 = false;
+        endless.reset_campaign(clamped + 1);
 
         for entity in &cleanup_q {
             commands.entity(entity).despawn();
@@ -205,6 +331,8 @@ pub fn build_app() -> App {
                 primary_window: Some(Window {
                     title: "TuxFighter — Open-Source Swarm Siege".to_string(),
                     present_mode: settings.frame_rate_mode.to_present_mode(),
+                    #[cfg(target_arch = "wasm32")]
+                    canvas: Some("#tuxfighter-canvas".to_string()),
                     fit_canvas_to_parent: true,
                     prevent_default_event_handling: true,
                     ..default()

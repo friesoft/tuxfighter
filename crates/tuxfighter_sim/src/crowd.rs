@@ -4,8 +4,10 @@ use crate::components::{
     CronGear, LaneObstacle, MatchStats, PlayerInputState, PlayerLauncher, RepositoryUpgrades,
     SimConfig, SimFeedback, SimPosition, SimVelocity, SpeedPad, SwarmUnit, Team,
 };
+use crate::endless::{EndlessRunState, KernelModule, StageMutator};
 use crate::heroes::HeroLoadout;
 use crate::powerups::ActivePowerUps;
+use crate::seasons::ActiveSeason;
 use crate::spatial_hash::SpatialHashGrid;
 
 /// Moves the player's Cute Hero launcher and fires streams of friendly units while held.
@@ -18,6 +20,8 @@ pub fn update_launcher(
     loadout: Res<HeroLoadout>,
     upgrades: Res<RepositoryUpgrades>,
     powerups: Res<ActivePowerUps>,
+    endless: Res<EndlessRunState>,
+    season: Res<ActiveSeason>,
     mut launcher_q: Query<&mut PlayerLauncher>,
     units_q: Query<&SwarmUnit>,
     mut stats: ResMut<MatchStats>,
@@ -47,19 +51,23 @@ pub fn update_launcher(
     }
 
     let mods = loadout.modifiers();
+    let season_mods = season.modifiers();
     let effective_rate = launcher.base_fire_rate
         * upgrades.fire_rate_mult()
         * mods.fire_rate_mult
-        * powerups.fire_rate_multiplier();
+        * powerups.fire_rate_multiplier()
+        * endless.fire_rate_mult();
     launcher.fire_cooldown = 1.0 / effective_rate.max(0.5);
     launcher.recoil = 0.45;
-    launcher.ultimate_charge =
-        (launcher.ultimate_charge + 3.2 * mods.charge_mult).min(launcher.ultimate_max);
+    launcher.ultimate_charge = (launcher.ultimate_charge
+        + 3.2 * mods.charge_mult * endless.charge_mult() * season_mods.charge_mult)
+        .min(launcher.ultimate_max);
 
     let friendly_count = units_q.iter().filter(|u| u.team == Team::Friendly).count();
 
     let base_offsets = upgrades.selected_launcher.volley_offsets();
-    let mut spawn_offsets: Vec<f32> = Vec::with_capacity(base_offsets.len() * 2);
+    let extra_fork = endless.extra_volley_projectiles();
+    let mut spawn_offsets: Vec<f32> = Vec::with_capacity(base_offsets.len() * 2 + extra_fork);
     if powerups.is_twin_stream() {
         for &ox in base_offsets {
             spawn_offsets.push(ox - 0.55);
@@ -68,24 +76,34 @@ pub fn update_launcher(
     } else {
         spawn_offsets.extend_from_slice(base_offsets);
     }
+    for i in 0..extra_fork {
+        let sign = if i % 2 == 0 { 1.0 } else { -1.0 };
+        spawn_offsets.push(sign * (0.48 + (i as f32) * 0.24));
+    }
 
     let unit_kind = loadout.swarm_unit_kind();
-    let hp_mult = upgrades.unit_hp_mult();
+    let hp_mult = upgrades.unit_hp_mult() * endless.hp_mult();
+    let dps_mult = endless.dps_mult();
+    let speed_mult = mods.speed_mult * endless.speed_mult();
+    let hot_livepatch = endless.module_count(KernelModule::LivepatchKernel) > 0;
     let mut fired_any = false;
 
     for (idx, ox) in spawn_offsets.into_iter().enumerate() {
         if friendly_count + idx >= config.max_units_per_team {
             break;
         }
+        let hardened = mods.spawn_hardened
+            || (hot_livepatch && (stats.friendly_spawned + 1).is_multiple_of(3));
         let mut unit = SwarmUnit::spawn_stats(
             Team::Friendly,
             unit_kind,
-            mods.spawn_hardened,
+            hardened,
             (stats.friendly_spawned as f32 * 0.73) % std::f32::consts::TAU,
         );
-        unit.speed *= mods.speed_mult;
+        unit.speed *= speed_mult;
         unit.max_hp *= hp_mult;
         unit.hp *= hp_mult;
+        unit.dps *= dps_mult;
         if powerups.is_giant_swarm() {
             unit.max_hp *= 1.35;
             unit.hp *= 1.35;
@@ -139,6 +157,7 @@ pub fn step_crowd_physics(
     time: Res<Time<Fixed>>,
     config: Res<SimConfig>,
     powerups: Res<ActivePowerUps>,
+    endless: Res<EndlessRunState>,
     mut grid: ResMut<SpatialHashGrid>,
     obstacles_q: Query<(&LaneObstacle, &SimPosition), Without<SwarmUnit>>,
     gears_q: Query<(&CronGear, &SimPosition), (Without<SwarmUnit>, Without<LaneObstacle>)>,
@@ -150,6 +169,16 @@ pub fn step_crowd_physics(
 ) {
     let dt = time.delta_secs();
     let frozen_enemies = powerups.is_enemies_frozen();
+    let enemy_overclock_mult = if endless.has_mutator(StageMutator::Overclock) {
+        1.22
+    } else {
+        1.0
+    };
+    let pad_boost_duration = if endless.module_count(KernelModule::ZeroCopyCache) > 0 {
+        3.2
+    } else {
+        1.6
+    };
 
     grid.clear();
     let mut snapshot: Vec<(Entity, Vec2, Team, f32)> = Vec::with_capacity(units_q.iter().len());
@@ -211,7 +240,7 @@ pub fn step_crowd_physics(
                 if (pos.current.x - pad_center.x).abs() <= pad_half.x
                     && (pos.current.y - pad_center.y).abs() <= pad_half.y
                 {
-                    unit.speed_boost_timer = 1.6;
+                    unit.speed_boost_timer = pad_boost_duration;
                     speed_mult = speed_mult.max(boost);
                 }
             }
@@ -222,7 +251,7 @@ pub fn step_crowd_physics(
         } else if frozen_enemies {
             0.0
         } else {
-            unit.speed
+            unit.speed * enemy_overclock_mult
         };
 
         let funnel_x = if unit.team == Team::Friendly && pos.current.y < config.enemy_base_z + 5.5 {

@@ -5523,6 +5523,7 @@ dependencies = [
  "bevy",
  "console_error_panic_hook",
  "directories",
+ "js-sys",
  "serde",
  "serde_json",
  "tuxfighter_sim",

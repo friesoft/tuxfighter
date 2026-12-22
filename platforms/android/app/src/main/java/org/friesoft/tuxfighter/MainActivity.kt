@@ -22,10 +22,14 @@ class MainActivity : GameActivity() {
         }
     }
 
+    private lateinit var playGames: PlayGamesBridge
+
     private var lastInsetTop = 0f
     private var lastInsetBottom = 0f
     private var lastInsetLeft = 0f
     private var lastInsetRight = 0f
+
+    private external fun nativeRegisterActivityBridge(localeLanguage: String)
 
     private external fun nativeUpdateFoldableLayout(
         postureCode: Int,
@@ -40,8 +44,36 @@ class MainActivity : GameActivity() {
         insetRight: Float,
     )
 
+    @Suppress("unused")
+    fun onRustIsPlayGamesAvailable(): Boolean = ::playGames.isInitialized && playGames.isAvailable()
+
+    @Suppress("unused")
+    fun onRustUnlockAchievement(key: String) {
+        if (::playGames.isInitialized) {
+            playGames.unlockAchievement(key)
+        }
+    }
+
+    @Suppress("unused")
+    fun onRustIncrementAchievement(key: String, delta: Int) {
+        if (::playGames.isInitialized) {
+            playGames.incrementAchievement(key, delta)
+        }
+    }
+
+    @Suppress("unused")
+    fun onRustShowAchievementsUi() {
+        if (::playGames.isInitialized) {
+            playGames.showAchievementsUi()
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        playGames = PlayGamesBridge(this)
+        playGames.initialize()
+        nativeRegisterActivityBridge(java.util.Locale.getDefault().language)
 
         // Edge-to-edge immersive display while respecting display cutouts via safe insets.
         WindowCompat.setDecorFitsSystemWindows(window, false)

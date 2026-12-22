@@ -49,11 +49,19 @@ impl FrameRateMode {
     }
 }
 
+use tuxfighter_sim::seasons::SeasonPreference;
+
+use crate::i18n::LanguagePreference;
+
 #[derive(Resource, Debug, Clone, Serialize, Deserialize)]
 pub struct AppSettings {
     pub quality: GraphicsQuality,
     pub frame_rate_mode: FrameRateMode,
     pub master_volume: f32,
+    #[serde(default)]
+    pub season_preference: SeasonPreference,
+    #[serde(default)]
+    pub language: LanguagePreference,
 }
 
 impl Default for AppSettings {
@@ -62,8 +70,30 @@ impl Default for AppSettings {
             quality: GraphicsQuality::High,
             frame_rate_mode: FrameRateMode::AutoVsync,
             master_volume: 0.8,
+            season_preference: SeasonPreference::Auto,
+            language: LanguagePreference::Auto,
         }
     }
+}
+
+/// Returns the current calendar `(year, month, day)` on Native (SystemTime) and Web (JS Date).
+#[cfg(target_arch = "wasm32")]
+pub fn current_calendar_ymd() -> (i32, u32, u32) {
+    let now = js_sys::Date::new_0();
+    (
+        now.get_full_year() as i32,
+        now.get_month() + 1,
+        now.get_date(),
+    )
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn current_calendar_ymd() -> (i32, u32, u32) {
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(1_797_897_600);
+    tuxfighter_sim::seasons::ymd_from_unix_secs(secs)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

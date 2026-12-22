@@ -261,7 +261,7 @@ jobs:
           tool: trunk
       - name: Build WebGPU WASM bundle
         working-directory: platforms/web
-        run: trunk build --release
+        run: trunk build --release --public-url ./
       - name: Package WebGPU bundle
         run: |
           mkdir -p dist

@@ -183,6 +183,7 @@ pub fn spawn_level(
     *stats = MatchStats {
         level_index: level_index_1based,
         stage_name: level.name.clone(),
+        boss_stage: level.boss_modifier != BossModifier::None,
         ..Default::default()
     };
     *powerups = ActivePowerUps::default();
@@ -221,6 +222,7 @@ pub fn spawn_level(
                 phase: g.phase,
                 repainted_timer: 0.0,
                 pulse_timer: 0.0,
+                trigger_count: 0,
             },
             SimPosition::new(Vec2::new(g.pos[0], g.pos[1])),
         ));

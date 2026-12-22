@@ -6,8 +6,10 @@ use crate::components::{
     SimVelocity, SwarmUnit, Team, UnitKind,
 };
 use crate::cve::escalate_dirty_wrap;
+use crate::endless::{EndlessRunState, StageMutator};
 use crate::gates::SimRng;
 use crate::heroes::HeroLoadout;
+use crate::seasons::ActiveSeason;
 use crate::spatial_hash::SpatialHashGrid;
 
 /// Resolves opposing team clashes, Capture Relays, Enemy Base damage, TCP UAF echoes, and Win/Lose.
@@ -17,6 +19,8 @@ pub fn resolve_combat_and_victory(
     time: Res<Time<Fixed>>,
     config: Res<SimConfig>,
     loadout: Res<HeroLoadout>,
+    endless: Res<EndlessRunState>,
+    season: Res<ActiveSeason>,
     grid: Res<SpatialHashGrid>,
     mut rng: ResMut<SimRng>,
     mut units_q: Query<(Entity, &mut SwarmUnit, &SimPosition)>,
@@ -31,6 +35,11 @@ pub fn resolve_combat_and_victory(
     stats.advisory_timer = (stats.advisory_timer - dt).max(0.0);
 
     let mods = loadout.modifiers();
+    let relay_spawn_interval = if endless.has_mutator(StageMutator::RelayRush) {
+        1.55
+    } else {
+        2.8
+    };
 
     // 1. Pairwise damage via spatial hash.
     let mut damages: Vec<(Entity, f32, bool)> = Vec::new();
@@ -86,6 +95,14 @@ pub fn resolve_combat_and_victory(
         .iter()
         .filter(|(_, u, _)| u.team == Team::Friendly)
         .count();
+    let friendly_strength_total: u32 = units_q
+        .iter()
+        .filter(|(_, u, _)| u.team == Team::Friendly)
+        .map(|(_, u, _)| u.strength as u32)
+        .sum();
+    stats.peak_friendly_swarm = stats
+        .peak_friendly_swarm
+        .max(friendly_strength_total.max(friendly_count as u32));
 
     for (mut relay, relay_pos) in &mut relays_q {
         if relay.owner == Team::Enemy {
@@ -115,7 +132,7 @@ pub fn resolve_combat_and_victory(
         } else {
             relay.spawn_timer -= dt;
             if relay.spawn_timer <= 0.0 {
-                relay.spawn_timer = 2.8;
+                relay.spawn_timer = relay_spawn_interval;
                 if friendly_count + relay_reinforcements.len() < config.max_units_per_team {
                     relay_reinforcements.push(relay_pos.current + Vec2::new(0.0, -0.9));
                 }
@@ -186,6 +203,7 @@ pub fn resolve_combat_and_victory(
     }
 
     // 4. Despawn defeated units and track rewards + CVE-2026-98432 UAF echo spawns.
+    let cve_commit_mult = endless.cve_commit_mult();
     for (entity, unit, pos) in &units_q {
         if unit.hp <= 0.0 {
             feedback.write(SimFeedback::UnitDefeated {
@@ -200,7 +218,8 @@ pub fn resolve_combat_and_victory(
                     UnitKind::Root2ShellElite | UnitKind::DirtyWrapRoot
                 ) {
                     stats.cves_neutralized += 1;
-                    stats.commits_earned += 25;
+                    stats.commits_earned += 25 * cve_commit_mult;
+                    feedback.write(SimFeedback::CveNeutralized { pos: pos.current });
                 }
                 if matches!(unit.kind, UnitKind::DrmLock | UnitKind::BloatwareCube)
                     && !memory_safe_killed.contains(&entity)
@@ -228,7 +247,9 @@ pub fn resolve_combat_and_victory(
     }
 
     if base_destroyed {
-        stats.commits_earned += 100 + (stats.level_index as u32) * 20;
+        let raw_bonus = 100 + (stats.level_index as u32) * 20;
+        let mult = season.modifiers().commits_mult * endless.commits_mult();
+        stats.commits_earned += (raw_bonus as f32 * mult).round() as u32;
         next_state.set(MatchState::Victory);
     } else if player_breached {
         next_state.set(MatchState::KernelPanic);

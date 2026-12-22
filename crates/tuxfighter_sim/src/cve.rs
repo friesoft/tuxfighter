@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 
 use crate::components::{Gate, MatchStats, SimFeedback, SimPosition, SwarmUnit, Team, UnitKind};
+use crate::endless::EndlessRunState;
 use crate::powerups::ActivePowerUps;
 
 /// Runs CVE elite behaviors:
@@ -9,6 +10,7 @@ use crate::powerups::ActivePowerUps;
 pub fn run_cve_behaviors(
     time: Res<Time<Fixed>>,
     active_powerups: Res<ActivePowerUps>,
+    mut endless: ResMut<EndlessRunState>,
     gates_q: Query<(&Gate, &SimPosition)>,
     mut units_q: Query<(Entity, &mut SwarmUnit, &SimPosition)>,
     mut stats: ResMut<MatchStats>,
@@ -53,6 +55,29 @@ pub fn run_cve_behaviors(
 
     // Apply Root2Shell hijack pulses to unhardened friendly non-champions within radius 2.6.
     if !hijack_centers.is_empty() {
+        let has_vulnerable_target = units_q.iter().any(|(_, unit, pos)| {
+            unit.team == Team::Friendly
+                && !unit.hardened
+                && !matches!(unit.kind, UnitKind::Champion(_))
+                && hijack_centers
+                    .iter()
+                    .any(|c| pos.current.distance_squared(*c) <= 2.6 * 2.6)
+        });
+
+        if has_vulnerable_target && endless.ebpf_shields_remaining > 0 {
+            endless.ebpf_shields_remaining -= 1;
+            let headline = format!(
+                "eBPF Auto-Patch blocked Root2Shell hijack! ({} charges left)",
+                endless.ebpf_shields_remaining
+            );
+            stats.last_advisory = Some(headline);
+            stats.advisory_timer = 2.6;
+            feedback.write(SimFeedback::CveNeutralized {
+                pos: hijack_centers[0],
+            });
+            return;
+        }
+
         let mut converted_any = false;
         for (_, mut unit, pos) in &mut units_q {
             if unit.team != Team::Friendly
@@ -71,6 +96,7 @@ pub fn run_cve_behaviors(
             }
         }
         if converted_any {
+            stats.root2shell_hijacks += 1;
             let headline =
                 "Root2Shell (CVE-2025-55182) hijacked unpatched Tuxes! Use Livepatch!".to_string();
             stats.last_advisory = Some(headline.clone());

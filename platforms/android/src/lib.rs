@@ -5,6 +5,101 @@ fn main() {
     tuxfighter_app::run_app();
 }
 
+#[cfg(target_os = "android")]
+mod android_bridge {
+    use jni::objects::{GlobalRef, JObject, JString, JValue};
+    use jni::{JNIEnv, JavaVM};
+    use tuxfighter_app::achievements::{
+        PlatformAchievementSink, register_platform_achievement_sink,
+    };
+    use tuxfighter_app::i18n::set_platform_locale_hint;
+
+    struct AndroidPlayGamesSink {
+        vm: JavaVM,
+        activity: GlobalRef,
+    }
+
+    impl PlatformAchievementSink for AndroidPlayGamesSink {
+        fn is_available(&self) -> bool {
+            let Ok(mut env) = self.vm.attach_current_thread() else {
+                return false;
+            };
+            env.call_method(
+                self.activity.as_obj(),
+                "onRustIsPlayGamesAvailable",
+                "()Z",
+                &[],
+            )
+            .and_then(|v| v.z())
+            .unwrap_or(false)
+        }
+
+        fn unlock(&self, play_games_key: &str) {
+            let Ok(mut env) = self.vm.attach_current_thread() else {
+                return;
+            };
+            let Ok(jkey) = env.new_string(play_games_key) else {
+                return;
+            };
+            let _ = env.call_method(
+                self.activity.as_obj(),
+                "onRustUnlockAchievement",
+                "(Ljava/lang/String;)V",
+                &[JValue::Object(&jkey)],
+            );
+        }
+
+        fn increment(&self, play_games_key: &str, delta: u32) {
+            let Ok(mut env) = self.vm.attach_current_thread() else {
+                return;
+            };
+            let Ok(jkey) = env.new_string(play_games_key) else {
+                return;
+            };
+            let _ = env.call_method(
+                self.activity.as_obj(),
+                "onRustIncrementAchievement",
+                "(Ljava/lang/String;I)V",
+                &[
+                    JValue::Object(&jkey),
+                    JValue::Int(delta.min(i32::MAX as u32) as i32),
+                ],
+            );
+        }
+
+        fn show_native_ui(&self) {
+            let Ok(mut env) = self.vm.attach_current_thread() else {
+                return;
+            };
+            let _ = env.call_method(
+                self.activity.as_obj(),
+                "onRustShowAchievementsUi",
+                "()V",
+                &[],
+            );
+        }
+    }
+
+    /// Registers the `MainActivity` JNI reference so Rust can sync achievements to Google Play
+    /// Games Services v2, open the native Play Games trophies overlay, and detect Android locale.
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_org_friesoft_tuxfighter_MainActivity_nativeRegisterActivityBridge(
+        mut env: JNIEnv,
+        activity: JObject,
+        locale_language: JString,
+    ) {
+        if let Ok(lang) = env.get_string(&locale_language) {
+            set_platform_locale_hint(lang.into());
+        }
+        if let (Ok(vm), Ok(global_activity)) = (env.get_java_vm(), env.new_global_ref(activity)) {
+            register_platform_achievement_sink(AndroidPlayGamesSink {
+                vm,
+                activity: global_activity,
+            });
+        }
+    }
+}
+
 /// JNI callback invoked by `org.friesoft.tuxfighter.MainActivity` whenever Jetpack WindowManager
 /// reports a fold/unfold posture change, hinge rect, or display cutout inset change.
 #[cfg(target_os = "android")]

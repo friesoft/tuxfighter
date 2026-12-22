@@ -387,6 +387,8 @@ pub struct Gate {
     pub repainted_timer: f32,
     /// Brief visual pulse timer when units multiply through this gate.
     pub pulse_timer: f32,
+    /// Crossing counter used by the Endless `--mirror-gates` mutator to flip polarity.
+    pub trigger_count: u16,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -520,6 +522,10 @@ pub struct MatchStats {
     pub enemies_defeated: u32,
     pub cves_neutralized: u32,
     pub relays_captured: u32,
+    pub crates_opened: u32,
+    pub peak_friendly_swarm: u32,
+    pub root2shell_hijacks: u32,
+    pub boss_stage: bool,
     pub commits_earned: u32,
     pub elapsed_secs: f32,
     pub last_advisory: Option<String>,
@@ -546,10 +552,14 @@ pub enum SimFeedback {
     },
     TeamUpUnleashed {
         title: String,
+        team_up: Option<crate::heroes::TeamUpKind>,
     },
     CveAdvisory {
         cve_id: String,
         headline: String,
+    },
+    CveNeutralized {
+        pos: Vec2,
     },
     UnitDefeated {
         pos: Vec2,

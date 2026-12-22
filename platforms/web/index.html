@@ -3,59 +3,407 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>TuxFighter — Open-Source Swarm Siege (WebGPU)</title>
+  <meta name="color-scheme" content="dark" />
+  <meta name="description" content="TuxFighter — 3D Linux & Open-Source Swarm Siege built in Rust + Bevy with WebGPU, high-refresh FPS, seasonal events, Endless Rolling Release, and Achievements." />
+  <title>TuxFighter — Open-Source 3D Swarm Siege (WebGPU)</title>
   <link data-trunk rel="rust" href="Cargo.toml" data-wasm-opt="z" data-wasm-opt-params="--enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals --enable-reference-types" data-cargo-profile="wasm-release" />
   <link data-trunk rel="copy-dir" href="../../assets" />
   <style>
+    :root {
+      color-scheme: dark;
+      --bg: #070b15;
+      --surface: #0e1627;
+      --surface-alt: #131f36;
+      --border: rgba(56, 189, 248, 0.24);
+      --text: #eaf3ff;
+      --muted: #9db2cf;
+      --accent: #38bdf8;
+      --accent-2: #f59e0b;
+      --accent-3: #34d399;
+      --radius: 14px;
+      accent-color: var(--accent);
+      scrollbar-color: #334155 #0b1220;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
     html, body {
       margin: 0;
       padding: 0;
+      min-height: 100dvh;
+      background: radial-gradient(circle at 50% 0%, #112240 0%, var(--bg) 52%);
+      color: var(--text);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.5;
+    }
+
+    .shell {
+      width: min(1240px, 100% - 2rem);
+      margin-inline: auto;
+      padding-block: 1rem 2.5rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+    }
+
+    header.topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding: 0.85rem 1.1rem;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      background: rgba(14, 22, 39, 0.82);
+      backdrop-filter: blur(10px);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
+    .brand-badge {
+      display: grid;
+      place-items: center;
+      width: 2.4rem;
+      height: 2.4rem;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #0ea5e9, #6366f1);
+      font-weight: 800;
+      font-size: 1.1rem;
+      color: #fff;
+      letter-spacing: -0.02em;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: clamp(1.15rem, 0.9rem + 1vw, 1.55rem);
+      letter-spacing: -0.02em;
+    }
+
+    .brand p {
+      margin: 0;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text);
+      padding: 0.5rem 0.9rem;
+      border-radius: 10px;
+      font: inherit;
+      font-size: 0.88rem;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+      transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .btn:hover,
+    .btn:focus-visible {
+      border-color: var(--accent);
+      background: #1b2c4b;
+      outline: none;
+    }
+
+    .btn.primary {
+      background: linear-gradient(135deg, #0284c7, #2563eb);
+      border-color: rgba(125, 211, 252, 0.5);
+      color: #fff;
+    }
+
+    .stage-wrap {
+      position: relative;
+      width: 100%;
+      height: min(76dvh, 760px);
+      min-height: 440px;
+      border-radius: 16px;
+      overflow: hidden;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      background: #060a14;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+      container-type: inline-size;
+    }
+
+    .stage-wrap:fullscreen {
+      width: 100dvw;
+      height: 100dvh;
+      max-height: none;
+      border-radius: 0;
+      border: none;
+    }
+
+    #tuxfighter-canvas {
+      display: block;
       width: 100%;
       height: 100%;
-      overflow: hidden;
-      background: #0a0f1c;
-      color: #e6f1ff;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       touch-action: none;
       user-select: none;
       -webkit-user-select: none;
+      outline: none;
     }
-    canvas {
-      display: block;
-      width: 100vw;
-      height: 100vh;
-      touch-action: none;
-    }
-    #webgpu-fallback {
-      display: none;
-      position: fixed;
+
+    .overlay-msg {
+      position: absolute;
       inset: 0;
-      padding: 2rem;
+      display: flex;
       align-items: center;
       justify-content: center;
+      padding: 1.5rem;
       text-align: center;
-      background: radial-gradient(circle at top, #13223b, #080c16);
+      background: radial-gradient(circle at top, rgba(19, 34, 59, 0.95), rgba(8, 12, 22, 0.98));
+      z-index: 4;
     }
-    #webgpu-fallback .card {
+
+    .overlay-msg[hidden] {
+      display: none;
+    }
+
+    .overlay-card {
       max-width: 540px;
-      padding: 1.75rem;
+      padding: 1.5rem;
       border-radius: 14px;
-      border: 1px solid rgba(56, 189, 248, 0.35);
-      background: rgba(10, 15, 28, 0.9);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      background: rgba(10, 15, 28, 0.92);
+    }
+
+    .overlay-card h2 {
+      margin-top: 0;
+      font-size: clamp(1.2rem, 1rem + 0.8vw, 1.55rem);
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(270px, 100%), 1fr));
+      gap: 1rem;
+    }
+
+    .card {
+      padding: 1.15rem 1.25rem;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      background: rgba(14, 22, 39, 0.78);
+    }
+
+    .card h2 {
+      margin: 0 0 0.5rem;
+      font-size: 1.05rem;
+      color: var(--accent);
+    }
+
+    .card p,
+    .card li {
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    .card ul {
+      margin: 0.35rem 0 0;
+      padding-left: 1.15rem;
+      display: grid;
+      gap: 0.3rem;
+    }
+
+    kbd {
+      display: inline-block;
+      padding: 0.1rem 0.42rem;
+      border-radius: 6px;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      background: #17233b;
+      color: var(--text);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.82rem;
+    }
+
+    .pill-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+      margin-top: 0.75rem;
+    }
+
+    .pill {
+      padding: 0.25rem 0.65rem;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      color: #bae6fd;
+    }
+
+    footer {
+      text-align: center;
+      font-size: 0.84rem;
+      color: var(--muted);
+      padding-top: 0.5rem;
+    }
+
+    footer a {
+      color: var(--accent);
     }
   </style>
 </head>
 <body>
-  <div id="webgpu-fallback">
-    <div class="card">
-      <h2>WebGPU Required</h2>
-      <p>TuxFighter uses <strong>WebGPU</strong> for smooth PBR 3D graphics and high-refresh gameplay.</p>
-      <p>Please open this page in a WebGPU-enabled browser (Chrome, Edge, Firefox Nightly/Release, or Safari with WebGPU enabled).</p>
-    </div>
-  </div>
+  <main class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-badge" aria-hidden="true">TX</div>
+        <div>
+          <h1>TuxFighter</h1>
+          <p data-i18n="subtitle">3D Linux &amp; Open-Source Swarm Siege — Rust + Bevy + WebGPU</p>
+        </div>
+      </div>
+      <div class="actions">
+        <button id="btn-lang" class="btn" type="button">DE / EN</button>
+        <button id="btn-fullscreen" class="btn primary" type="button" data-i18n="fullscreen">Fullscreen</button>
+        <a class="btn" href="https://github.com/friesoft/tuxfighter/releases/latest" target="_blank" rel="noopener noreferrer" data-i18n="downloads">Downloads</a>
+        <a class="btn" href="https://github.com/friesoft/tuxfighter" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </div>
+    </header>
+
+    <section class="stage-wrap" id="stage-wrap" aria-label="TuxFighter WebGPU Canvas">
+      <canvas id="tuxfighter-canvas" tabindex="0"></canvas>
+
+      <div id="webgpu-fallback" class="overlay-msg" hidden>
+        <div class="overlay-card">
+          <h2 data-i18n="webgpuTitle">WebGPU Required</h2>
+          <p data-i18n="webgpuBody1">TuxFighter uses <strong>WebGPU</strong> for smooth PBR 3D graphics and high-refresh gameplay.</p>
+          <p data-i18n="webgpuBody2">Please open this page in a WebGPU-enabled browser (Chrome, Edge, Firefox, or Safari with WebGPU enabled) — or grab the native Linux Flatpak, Windows, or Android build on GitHub Releases.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="grid">
+      <article class="card">
+        <h2 data-i18n="controlsHeading">Controls</h2>
+        <ul>
+          <li data-i18n="ctrlMove"><kbd>Drag</kbd> / <kbd>A</kbd> <kbd>D</kbd> + <kbd>Space</kbd> — Move Launcher &amp; fire Tux swarm</li>
+          <li data-i18n="ctrlRepo"><kbd>TAB</kbd> — Open The Repository (Upgrades, Heroes, Stages, Endless, Achievements, Season &amp; Language)</li>
+          <li data-i18n="ctrlTeamup"><kbd>E</kbd> — Launch Hero Team-Up Ultimate when charged</li>
+          <li data-i18n="ctrlFps"><kbd>F</kbd> — Cycle VSync / Mailbox / Uncapped FPS</li>
+        </ul>
+      </article>
+
+      <article class="card">
+        <h2 data-i18n="featuresHeading">Highlights</h2>
+        <ul>
+          <li data-i18n="featHeroes">Cute Tux + unlockable FOSS Heroes (Ferris, Konqi, Gopher, Wilber, Beastie) &amp; Duo Team-Ups</li>
+          <li data-i18n="featCves">CVE Security Mechanics: Root2Shell, Dirty Wrap, XZ Backdoor, Heartbleed, Log4Shell &amp; Livepatch</li>
+          <li data-i18n="featEndless">10 Campaign Stages + Endless Rolling Release with Kernel Flag Mutators, Kernel Modules &amp; Daily Build</li>
+          <li data-i18n="featSeason">Offline Seasonal Events (Christmas, New Year, Easter, Halloween, Linux Kernel Day) &amp; 21 Achievements</li>
+        </ul>
+      </article>
+
+      <article class="card">
+        <h2 data-i18n="platformsHeading">Native Builds</h2>
+        <p data-i18n="platformsBody">Play here via WebGPU or download native high-FPS builds from GitHub Releases:</p>
+        <div class="pill-row">
+          <span class="pill">Linux Flatpak</span>
+          <span class="pill">Linux x86_64</span>
+          <span class="pill">Windows x86_64</span>
+          <span class="pill">Android APK &amp; AAB (Foldable)</span>
+        </div>
+      </article>
+    </section>
+
+    <footer>
+      <span>GPL-3.0 Open Source · </span>
+      <a href="https://github.com/friesoft/tuxfighter" target="_blank" rel="noopener noreferrer">friesoft/tuxfighter</a>
+    </footer>
+  </main>
+
   <script>
+    const I18N = {
+      en: {
+        subtitle: "3D Linux & Open-Source Swarm Siege — Rust + Bevy + WebGPU",
+        fullscreen: "Fullscreen",
+        downloads: "Downloads",
+        webgpuTitle: "WebGPU Required",
+        webgpuBody1: "TuxFighter uses WebGPU for smooth PBR 3D graphics and high-refresh gameplay.",
+        webgpuBody2: "Please open this page in a WebGPU-enabled browser (Chrome, Edge, Firefox, or Safari with WebGPU enabled) — or download the native Linux Flatpak, Windows, or Android release on GitHub.",
+        controlsHeading: "Controls",
+        ctrlMove: "Drag / A D + Space — Move Launcher & fire Tux swarm",
+        ctrlRepo: "TAB — Open The Repository (Upgrades, Heroes, Stages, Endless, Achievements, Season & Language)",
+        ctrlTeamup: "E — Launch Hero Team-Up Ultimate when charged",
+        ctrlFps: "F — Cycle VSync / Mailbox / Uncapped FPS",
+        featuresHeading: "Highlights",
+        featHeroes: "Cute Tux + unlockable FOSS Heroes (Ferris, Konqi, Gopher, Wilber, Beastie) & Duo Team-Ups",
+        featCves: "CVE Security Mechanics: Root2Shell, Dirty Wrap, XZ Backdoor, Heartbleed, Log4Shell & Livepatch",
+        featEndless: "10 Campaign Stages + Endless Rolling Release with Kernel Flags, Kernel Modules & Daily Build",
+        featSeason: "Offline Seasonal Events (Christmas, New Year, Easter, Halloween, Kernel Day) & 21 Achievements",
+        platformsHeading: "Native Builds",
+        platformsBody: "Play directly in your browser via WebGPU or download native high-FPS builds from GitHub Releases:"
+      },
+      de: {
+        subtitle: "3D Linux & Open-Source Swarm Siege — Rust + Bevy + WebGPU",
+        fullscreen: "Vollbild",
+        downloads: "Downloads",
+        webgpuTitle: "WebGPU erforderlich",
+        webgpuBody1: "TuxFighter nutzt WebGPU für flüssige PBR 3D-Grafik und High-Refresh Gameplay.",
+        webgpuBody2: "Bitte öffne diese Seite in einem Browser mit WebGPU (Chrome, Edge, Firefox oder Safari) — oder lade den nativen Linux Flatpak-, Windows- oder Android-Build von GitHub Releases.",
+        controlsHeading: "Steuerung",
+        ctrlMove: "Ziehen / A D + Space — Launcher bewegen & Tux-Schwarm abfeuern",
+        ctrlRepo: "TAB — The Repository öffnen (Upgrades, Heroes, Stages, Endless, Achievements, Season & Sprache)",
+        ctrlTeamup: "E — Hero Team-Up Ultimate starten, sobald geladen",
+        ctrlFps: "F — Zwischen VSync / Mailbox / Uncapped FPS wechseln",
+        featuresHeading: "Highlights",
+        featHeroes: "Cute Tux + freischaltbare FOSS Heroes (Ferris, Konqi, Gopher, Wilber, Beastie) & Duo Team-Ups",
+        featCves: "CVE Security-Mechaniken: Root2Shell, Dirty Wrap, XZ Backdoor, Heartbleed, Log4Shell & Livepatch",
+        featEndless: "10 Campaign Stages + Endless Rolling Release mit Kernel Flags, Kernel Modules & Daily Build",
+        featSeason: "Offline Seasonal Events (Weihnachten, Neujahr, Ostern, Halloween, Kernel Day) & 21 Achievements",
+        platformsHeading: "Native Builds",
+        platformsBody: "Spiele direkt im Browser per WebGPU oder lade native High-FPS Builds von GitHub Releases:"
+      }
+    };
+
+    let currentLang = (navigator.language || "en").toLowerCase().startsWith("de") ? "de" : "en";
+
+    function applyLang(lang) {
+      currentLang = lang;
+      document.documentElement.lang = lang;
+      const dict = I18N[lang];
+      for (const el of document.querySelectorAll("[data-i18n]")) {
+        const key = el.getAttribute("data-i18n");
+        if (dict[key]) {
+          el.textContent = dict[key];
+        }
+      }
+      document.getElementById("btn-lang").textContent = lang === "de" ? "Sprache: DE" : "Lang: EN";
+    }
+
+    applyLang(currentLang);
+
+    document.getElementById("btn-lang").addEventListener("click", () => {
+      applyLang(currentLang === "de" ? "en" : "de");
+    });
+
+    document.getElementById("btn-fullscreen").addEventListener("click", () => {
+      const stage = document.getElementById("stage-wrap");
+      if (!document.fullscreenElement) {
+        stage.requestFullscreen?.();
+      } else {
+        document.exitFullscreen?.();
+      }
+    });
+
     if (!("gpu" in navigator)) {
-      document.getElementById("webgpu-fallback").style.display = "flex";
+      document.getElementById("webgpu-fallback").hidden = false;
     }
   </script>
 </body>

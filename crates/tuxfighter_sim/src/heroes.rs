@@ -5,6 +5,7 @@ use crate::components::{
     Gate, GateKind, HeroId, MatchStats, PlayerInputState, PlayerLauncher, SimConfig, SimFeedback,
     SimPosition, SimVelocity, SwarmUnit, Team, UnitKind,
 };
+use crate::endless::{EndlessRunState, KernelModule};
 
 /// Active Primary + optional Partner Hero selected by the player.
 #[derive(Resource, Debug, Clone, Serialize, Deserialize)]
@@ -156,6 +157,7 @@ pub fn handle_ultimate_trigger(
     mut commands: Commands,
     mut input: ResMut<PlayerInputState>,
     loadout: Res<HeroLoadout>,
+    endless: Res<EndlessRunState>,
     config: Res<SimConfig>,
     mut launcher_q: Query<&mut PlayerLauncher>,
     mut units_q: Query<(&mut SwarmUnit, &mut SimPosition)>,
@@ -187,7 +189,9 @@ pub fn handle_ultimate_trigger(
         true,
         0.0,
     );
-    champ.speed *= mods.speed_mult;
+    champ.speed *= mods.speed_mult * endless.speed_mult();
+    champ.max_hp *= endless.hp_mult();
+    champ.hp = champ.max_hp;
     commands.spawn((
         champ,
         SimPosition::new(spawn_pos),
@@ -281,14 +285,42 @@ pub fn handle_ultimate_trigger(
             }
         }
 
+        // Endless Kernel Module: DoubleSudo triggers a second shockwave & Rolling Tux squad!
+        let double_sudo_stacks = endless.module_count(KernelModule::DoubleSudo);
+        if double_sudo_stacks > 0 {
+            for (mut unit, mut pos) in &mut units_q {
+                if unit.team == Team::Enemy {
+                    unit.hp -= 28.0 * double_sudo_stacks as f32;
+                    pos.current.y = (pos.current.y - 1.8).max(config.enemy_base_z + 1.0);
+                }
+            }
+            for offset in [-1.5_f32, 0.0, 1.5] {
+                let x = (launcher.x + offset)
+                    .clamp(-config.lane_half_width + 0.6, config.lane_half_width - 0.6);
+                let u = SwarmUnit::spawn_stats(Team::Friendly, UnitKind::RollingTux, true, offset);
+                commands.spawn((
+                    u,
+                    SimPosition::new(Vec2::new(x, config.player_z - 0.9)),
+                    SimVelocity(Vec2::new(0.0, -6.8)),
+                ));
+                stats.friendly_spawned += 1;
+            }
+        }
+
         let headline = format!("TEAM-UP: {}!", team_up.display_name());
         stats.last_advisory = Some(headline.clone());
         stats.advisory_timer = 3.2;
-        feedback.write(SimFeedback::TeamUpUnleashed { title: headline });
+        feedback.write(SimFeedback::TeamUpUnleashed {
+            title: headline,
+            team_up: Some(team_up),
+        });
     } else {
         let headline = format!("SUDO CHAMPION: {}!", loadout.primary.display_name());
         stats.last_advisory = Some(headline.clone());
         stats.advisory_timer = 2.6;
-        feedback.write(SimFeedback::TeamUpUnleashed { title: headline });
+        feedback.write(SimFeedback::TeamUpUnleashed {
+            title: headline,
+            team_up: None,
+        });
     }
 }
