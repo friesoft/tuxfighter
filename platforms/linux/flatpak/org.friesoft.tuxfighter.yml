@@ -1,0 +1,38 @@
+app-id: org.friesoft.tuxfighter
+runtime: org.freedesktop.Platform
+runtime-version: '24.08'
+sdk: org.freedesktop.Sdk
+command: tuxfighter-launcher
+
+finish-args:
+  - --share=ipc
+  - --socket=fallback-x11
+  - --socket=wayland
+  - --socket=pulseaudio
+  - --device=dri
+
+modules:
+  - name: tuxfighter
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 tuxfighter /app/bin/tuxfighter
+      - install -Dm755 tuxfighter-launcher /app/bin/tuxfighter-launcher
+      - mkdir -p /app/share/tuxfighter
+      - cp -r assets /app/share/tuxfighter/assets
+      - install -Dm644 org.friesoft.tuxfighter.desktop /app/share/applications/org.friesoft.tuxfighter.desktop
+      - install -Dm644 org.friesoft.tuxfighter.metainfo.xml /app/share/metainfo/org.friesoft.tuxfighter.metainfo.xml
+      - install -Dm644 org.friesoft.tuxfighter.svg /app/share/icons/hicolor/scalable/apps/org.friesoft.tuxfighter.svg
+    sources:
+      - type: file
+        path: ../../../target/release/tuxfighter
+      - type: file
+        path: tuxfighter-launcher
+      - type: dir
+        path: ../../../assets
+        dest: assets
+      - type: file
+        path: org.friesoft.tuxfighter.desktop
+      - type: file
+        path: org.friesoft.tuxfighter.metainfo.xml
+      - type: file
+        path: org.friesoft.tuxfighter.svg

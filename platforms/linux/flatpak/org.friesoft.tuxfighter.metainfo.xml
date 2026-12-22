@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>org.friesoft.tuxfighter</id>
+  <name>TuxFighter</name>
+  <summary>Linux, Tux, and Open-Source themed 3D arcade swarm-siege game</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-only</project_license>
+
+  <description>
+    <p>
+      TuxFighter is a smooth stylized PBR 3D arcade swarm-siege game built in Rust with Bevy.
+      Lead Cute Tux and unlockable open-source heroes, trigger Hero Team-Up synergies, smash
+      Package Crates for mid-match power-ups, and counter Zero-Day security vulnerabilities
+      to overthrow the Closed-Source Monolith.
+    </p>
+  </description>
+
+  <launchable type="desktop-id">org.friesoft.tuxfighter.desktop</launchable>
+
+  <url type="homepage">https://github.com/friesoft/tuxfighter</url>
+  <url type="bugtracker">https://github.com/friesoft/tuxfighter/issues</url>
+
+  <developer id="org.friesoft">
+    <name>friesoft</name>
+  </developer>
+
+  <categories>
+    <category>Game</category>
+    <category>ActionGame</category>
+    <category>ArcadeGame</category>
+  </categories>
+
+  <content_rating type="oars-1.1">
+    <content_attribute id="violence-cartoon">mild</content_attribute>
+  </content_rating>
+
+  <releases>
+    <release version="0.1.0" date="2026-12-22" />
+  </releases>
+</component>

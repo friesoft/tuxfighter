@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=TuxFighter
+GenericName=Open-Source 3D Arcade Swarm Game
+Comment=Linux, Tux, and Open-Source themed 3D arcade swarm-siege game built with Rust and Bevy
+Exec=tuxfighter-launcher
+Icon=org.friesoft.tuxfighter
+Terminal=false
+Categories=Game;ActionGame;ArcadeGame;
+Keywords=linux;tux;rust;bevy;game;arcade;opensource;
+StartupNotify=true

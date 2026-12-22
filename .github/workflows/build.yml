@@ -1,0 +1,370 @@
+name: Build & Validate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  id-token: write
+  pull-requests: read
+
+env:
+  CARGO_TERM_COLOR: always
+  JAVA_VERSION: '21'
+  JAVA_DISTRIBUTION: 'temurin'
+  GRADLE_VERSION: '8.11.1'
+
+jobs:
+  # =================================================================
+  # 1. VALIDATE (Format, Clippy, Headless Simulation Unit Tests)
+  # =================================================================
+  validate:
+    name: 🧪 Validate (Rust & Sim Tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    outputs:
+      test-results: ${{ steps.tests.outputs.summary }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install Linux Bevy dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev lld
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run headless simulation tests
+        id: tests
+        run: |
+          cargo test -p tuxfighter_sim
+          echo "summary=All tuxfighter_sim unit tests passed" >> "$GITHUB_OUTPUT"
+
+      - name: Run Clippy
+        run: cargo clippy -p tuxfighter_sim -p tuxfighter_app -p tuxfighter_desktop --all-targets -- -D warnings
+
+  # =================================================================
+  # 2A. BUILD ANDROID (APK & AAB via cargo-ndk + Gradle)
+  # =================================================================
+  build-android:
+    name: 🤖 Build Android (APK & AAB)
+    runs-on: ubuntu-latest
+    needs: validate
+    timeout-minutes: 45
+
+    outputs:
+      versionName: ${{ steps.meta.outputs.version_name }}
+      versionCode: ${{ steps.meta.outputs.version_code }}
+      commitSha: ${{ steps.meta.outputs.commit_sha }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+
+      - name: Setup Rust Android target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Set up JDK
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: ${{ env.JAVA_DISTRIBUTION }}
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
+          cache-cleanup: on-success
+
+      - name: Install cargo-ndk
+        uses: taiki-e/install-action@cargo-ndk
+
+      - name: Compute build metadata
+        id: meta
+        run: |
+          COMMIT_COUNT=$(git rev-list --count HEAD)
+          SHORT_SHA=$(git rev-parse --short HEAD)
+          BASE_VER=$(grep '^version=' platforms/android/gradle.properties | cut -d'=' -f2)
+          VERSION_NAME="${BASE_VER}-${SHORT_SHA}"
+          echo "VERSION_CODE=${COMMIT_COUNT}" >> "$GITHUB_ENV"
+          echo "VERSION_NAME=${VERSION_NAME}" >> "$GITHUB_ENV"
+          echo "version_code=${COMMIT_COUNT}" >> "$GITHUB_OUTPUT"
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "commit_sha=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+
+      - name: Build Android native library (arm64-v8a)
+        run: |
+          cargo ndk -t arm64-v8a -o platforms/android/app/src/main/jniLibs build -p tuxfighter_android --release
+
+      - name: Decode release keystore (if configured)
+        id: setup_signing
+        env:
+          SIGNING_KEY_STORE_BASE64: ${{ secrets.SIGNING_KEY_STORE_BASE64 }}
+        run: |
+          KEYSTORE_PATH="${{ runner.temp }}/keystore.jks"
+          if [ -n "$SIGNING_KEY_STORE_BASE64" ]; then
+            echo "$SIGNING_KEY_STORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+            echo "keyStorePath=${KEYSTORE_PATH}" >> "$GITHUB_OUTPUT"
+          else
+            echo "No SIGNING_KEY_STORE_BASE64 secret configured; Gradle will fall back to debug signing."
+            echo "keyStorePath=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build Android APK and AAB
+        env:
+          SIGNING_KEY_STORE_PATH: ${{ steps.setup_signing.outputs.keyStorePath }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+        run: |
+          gradle -p platforms/android clean bundleRelease assembleRelease --no-daemon
+
+      - name: Collect APK, AAB and generate SHA256 checksums
+        run: |
+          mkdir -p dist/android
+          find platforms/android/app/build/outputs -type f \( -name "*.apk" -o -name "*.aab" \) -exec cp {} dist/android/ \;
+          (
+            cd dist/android
+            for file in *.apk *.aab; do
+              [ -f "$file" ] && sha256sum "$file" >> checksums-android.txt
+            done
+          )
+          cat dist/android/checksums-android.txt
+
+      - name: Verify APK signature
+        run: |
+          APK_PATH=$(find dist/android -name "*.apk" | head -1)
+          if [ -n "$APK_PATH" ]; then
+            APKSIGNER=$(command -v apksigner || find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" -name "apksigner" 2>/dev/null | head -1 || true)
+            if [ -n "$APKSIGNER" ]; then
+              "$APKSIGNER" verify --verbose "$APK_PATH"
+            else
+              echo "⚠️ apksigner not found; skipping signature verification"
+            fi
+          fi
+
+      - name: Upload Android artifacts (APK + AAB)
+        uses: actions/upload-artifact@v4
+        with:
+          name: tuxfighter-android
+          path: dist/android/*
+          retention-days: 14
+
+  # =================================================================
+  # 2B. BUILD DESKTOP (Linux & Windows) & WEB (WASM + WebGPU)
+  # =================================================================
+  build-linux:
+    name: 🐧 Build Linux Desktop & Flatpak
+    runs-on: ubuntu-latest
+    needs: validate
+    timeout-minutes: 35
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev lld flatpak flatpak-builder
+      - run: cargo build -p tuxfighter_desktop --release
+      - name: Package Linux archive
+        run: |
+          mkdir -p dist/linux/tuxfighter
+          cp target/release/tuxfighter dist/linux/tuxfighter/
+          cp -r assets dist/linux/tuxfighter/
+          tar -czf dist/tuxfighter-linux-x86_64.tar.gz -C dist/linux tuxfighter
+      - name: Build Flatpak bundle
+        run: |
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y flathub org.freedesktop.Platform//24.08 org.freedesktop.Sdk//24.08
+          flatpak-builder --user --force-clean --repo=flatpak-repo flatpak-build-dir platforms/linux/flatpak/org.friesoft.tuxfighter.yml
+          flatpak build-bundle flatpak-repo dist/tuxfighter-x86_64.flatpak org.friesoft.tuxfighter
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tuxfighter-linux
+          path: |
+            dist/tuxfighter-linux-x86_64.tar.gz
+            dist/tuxfighter-x86_64.flatpak
+          retention-days: 14
+
+  build-windows:
+    name: 🪟 Build Windows Desktop
+    runs-on: windows-latest
+    needs: validate
+    timeout-minutes: 35
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build -p tuxfighter_desktop --release
+      - name: Package Windows zip
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/win/tuxfighter | Out-Null
+          Copy-Item target/release/tuxfighter.exe dist/win/tuxfighter/
+          Copy-Item -Recurse assets dist/win/tuxfighter/assets
+          Compress-Archive -Path dist/win/tuxfighter -DestinationPath dist/tuxfighter-windows-x86_64.zip -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tuxfighter-windows
+          path: dist/tuxfighter-windows-x86_64.zip
+          retention-days: 14
+
+  build-webgpu:
+    name: 🌐 Build Web (WASM + WebGPU)
+    runs-on: ubuntu-latest
+    needs: validate
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - name: Install Trunk
+        uses: taiki-e/install-action@trunk
+      - name: Build WebGPU WASM bundle
+        working-directory: platforms/web
+        run: trunk build --release
+      - name: Package WebGPU bundle
+        run: |
+          mkdir -p dist
+          tar -czf dist/tuxfighter-webgpu.tar.gz -C platforms/web/dist .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tuxfighter-webgpu
+          path: dist/tuxfighter-webgpu.tar.gz
+          retention-days: 14
+
+  # =================================================================
+  # 3. SNAPSHOT PRE-RELEASE (Main Branch) & PREPARED PLAY STORE HOOK
+  # =================================================================
+  release-snapshot:
+    name: 📦 Snapshot Pre-Release
+    runs-on: ubuntu-latest
+    needs: [validate, build-android, build-linux, build-windows, build-webgpu]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    timeout-minutes: 15
+
+    outputs:
+      snapshotTag: ${{ steps.snap.outputs.tag }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Download all build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Consolidate checksums
+        run: |
+          mkdir -p release-files
+          find artifacts -type f \( -name "*.apk" -o -name "*.aab" -o -name "*.flatpak" -o -name "*.tar.gz" -o -name "*.zip" \) -exec cp {} release-files/ \;
+          (
+            cd release-files
+            sha256sum * > checksums.txt
+          )
+          cat release-files/checksums.txt
+
+      - name: Create or update rolling snapshot pre-release
+        id: snap
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="snapshot"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          BODY=$(cat <<EOF
+          Automated snapshot build from \`${{ needs.build-android.outputs.commitSha }}\`.
+
+          - **Version:** \`${{ needs.build-android.outputs.versionName }}\` (code \`${{ needs.build-android.outputs.versionCode }}\`)
+          - **Android:** APK (sideloading) + AAB (Google Play)
+          - **Linux:** Flatpak bundle (\`.flatpak\`) & portable archive (\`.tar.gz\`)
+          - **Windows:** Portable zip (\`.zip\`)
+          - **Web:** WASM + WebGPU bundle (\`.tar.gz\`)
+
+          ### Verification
+          \`\`\`bash
+          sha256sum -c checksums.txt
+          \`\`\`
+          EOF
+          )
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "Snapshot (${{ needs.build-android.outputs.versionName }})" --notes "$BODY" --prerelease
+          else
+            gh release create "$TAG" --title "Snapshot (${{ needs.build-android.outputs.versionName }})" --notes "$BODY" --prerelease
+          fi
+          gh release upload "$TAG" release-files/* --clobber
+
+      # ---------------------------------------------------------------
+      # Google Play Internal Track Publishing (PREPARED — DISABLED)
+      # To enable:
+      #   1. Configure Workload Identity Provider & Service Account in repo vars/secrets:
+      #      vars.GCP_WORKLOAD_IDENTITY_PROVIDER, vars.GCP_SERVICE_ACCOUNT
+      #   2. Set repository variable ENABLE_PLAY_STORE_PUBLISH=true
+      #   3. Remove `false &&` from the `if:` conditions below.
+      # ---------------------------------------------------------------
+      - id: auth-play
+        name: Authenticate to Google Cloud (Play Store - Disabled)
+        if: false && vars.ENABLE_PLAY_STORE_PUBLISH == 'true'
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      - name: Upload AAB to Google Play Internal Track (Prepared - Disabled)
+        if: false && vars.ENABLE_PLAY_STORE_PUBLISH == 'true'
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1
+        with:
+          serviceAccountJson: ${{ steps.auth-play.outputs.credentials_file_path }}
+          packageName: org.friesoft.tuxfighter
+          releaseFiles: release-files/*.aab
+          track: internal
+          status: completed
+          releaseName: ${{ needs.build-android.outputs.versionName }}
+
+  # =================================================================
+  # 4. SUMMARY
+  # =================================================================
+  notify:
+    name: 📢 Build Summary
+    runs-on: ubuntu-latest
+    needs: [validate, build-android, build-linux, build-windows, build-webgpu, release-snapshot]
+    if: always()
+    timeout-minutes: 5
+
+    steps:
+      - name: Write summary
+        run: |
+          echo "## 🏗️ TuxFighter Build Summary" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Validate: \`${{ needs.validate.result }}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Android (APK & AAB): \`${{ needs.build-android.result }}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Linux Desktop: \`${{ needs.build-linux.result }}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Windows Desktop: \`${{ needs.build-windows.result }}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Web (WebGPU): \`${{ needs.build-webgpu.result }}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Snapshot Release: \`${{ needs.release-snapshot.result }}\`" >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,164 @@
+use bevy::prelude::*;
+use bevy::window::PresentMode;
+use serde::{Deserialize, Serialize};
+use std::sync::{Mutex, OnceLock};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum GraphicsQuality {
+    Low,
+    Medium,
+    #[default]
+    High,
+    Ultra,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum FrameRateMode {
+    /// Sync to monitor/display native refresh rate (60 / 90 / 120 / 144 / 240 Hz).
+    #[default]
+    AutoVsync,
+    /// Low-latency triple-buffered high-refresh presentation when supported.
+    Mailbox,
+    /// Uncapped FPS (no VSync) for maximum framerate on Desktop.
+    Uncapped,
+}
+
+impl FrameRateMode {
+    pub fn to_present_mode(self) -> PresentMode {
+        match self {
+            FrameRateMode::AutoVsync => PresentMode::AutoVsync,
+            FrameRateMode::Mailbox => PresentMode::Mailbox,
+            FrameRateMode::Uncapped => PresentMode::AutoNoVsync,
+        }
+    }
+
+    pub fn next(self) -> Self {
+        match self {
+            FrameRateMode::AutoVsync => FrameRateMode::Mailbox,
+            FrameRateMode::Mailbox => FrameRateMode::Uncapped,
+            FrameRateMode::Uncapped => FrameRateMode::AutoVsync,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            FrameRateMode::AutoVsync => "VSync (Native Hz)",
+            FrameRateMode::Mailbox => "Mailbox (Fast)",
+            FrameRateMode::Uncapped => "Uncapped",
+        }
+    }
+}
+
+#[derive(Resource, Debug, Clone, Serialize, Deserialize)]
+pub struct AppSettings {
+    pub quality: GraphicsQuality,
+    pub frame_rate_mode: FrameRateMode,
+    pub master_volume: f32,
+}
+
+impl Default for AppSettings {
+    fn default() -> Self {
+        Self {
+            quality: GraphicsQuality::High,
+            frame_rate_mode: FrameRateMode::AutoVsync,
+            master_volume: 0.8,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum FoldPosture {
+    #[default]
+    Flat,
+    /// Horizontal crease in half-opened tabletop/flex posture (battlefield top, controls bottom).
+    Tabletop,
+    /// Vertical crease in half-opened book posture (avoid interactive UI across center hinge).
+    Book,
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SafeInsets {
+    pub top: f32,
+    pub bottom: f32,
+    pub left: f32,
+    pub right: f32,
+}
+
+/// Live display geometry updated from window resize events AND Android Jetpack WindowManager JNI.
+#[derive(Resource, Debug, Clone)]
+pub struct DisplayLayoutInfo {
+    pub width: f32,
+    pub height: f32,
+    pub aspect: f32,
+    pub posture: FoldPosture,
+    /// Normalized hinge rect `[x0, y0, x1, y1]` in `[0.0, 1.0]` viewport coords if present.
+    pub hinge_rect_norm: Option<[f32; 4]>,
+    pub safe_insets: SafeInsets,
+}
+
+impl Default for DisplayLayoutInfo {
+    fn default() -> Self {
+        Self {
+            width: 1280.0,
+            height: 720.0,
+            aspect: 1280.0 / 720.0,
+            posture: FoldPosture::Flat,
+            hinge_rect_norm: None,
+            safe_insets: SafeInsets::default(),
+        }
+    }
+}
+
+impl DisplayLayoutInfo {
+    pub fn is_landscape(&self) -> bool {
+        self.aspect >= 1.15
+    }
+
+    pub fn is_square_unfolded(&self) -> bool {
+        self.aspect > 0.78 && self.aspect < 1.15
+    }
+}
+
+/// Thread-safe inbox allowing Android's Kotlin `WindowInfoTracker` JNI bridge to push foldable
+/// hinge/posture/inset updates into Bevy without restarting `GameActivity`.
+#[derive(Debug, Clone, Default)]
+pub struct FoldableBridgeUpdate {
+    pub posture: FoldPosture,
+    pub hinge_rect_norm: Option<[f32; 4]>,
+    pub safe_insets: SafeInsets,
+}
+
+static FOLDABLE_BRIDGE: OnceLock<Mutex<Option<FoldableBridgeUpdate>>> = OnceLock::new();
+
+pub fn push_foldable_bridge_update(update: FoldableBridgeUpdate) {
+    let lock = FOLDABLE_BRIDGE.get_or_init(|| Mutex::new(None));
+    if let Ok(mut guard) = lock.lock() {
+        *guard = Some(update);
+    }
+}
+
+pub fn sync_foldable_bridge(mut layout: ResMut<DisplayLayoutInfo>) {
+    let Some(lock) = FOLDABLE_BRIDGE.get() else {
+        return;
+    };
+    if let Ok(mut guard) = lock.lock()
+        && let Some(update) = guard.take()
+    {
+        layout.posture = update.posture;
+        layout.hinge_rect_norm = update.hinge_rect_norm;
+        layout.safe_insets = update.safe_insets;
+    }
+}
+
+/// Applies `AppSettings::frame_rate_mode` to the primary window when changed.
+pub fn apply_present_mode(settings: Res<AppSettings>, mut windows: Query<&mut Window>) {
+    if !settings.is_changed() {
+        return;
+    }
+    let desired = settings.frame_rate_mode.to_present_mode();
+    for mut window in &mut windows {
+        if window.present_mode != desired {
+            window.present_mode = desired;
+        }
+    }
+}

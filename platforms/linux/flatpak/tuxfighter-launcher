@@ -1,0 +1,3 @@
+#!/bin/sh
+export BEVY_ASSET_ROOT="/app/share/tuxfighter"
+exec /app/bin/tuxfighter "$@"

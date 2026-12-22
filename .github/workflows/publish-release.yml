@@ -1,0 +1,281 @@
+name: Publish Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v0.1.0)'
+        required: true
+      sha:
+        description: 'Commit SHA to build'
+        required: false
+  release:
+    types: [created]
+
+permissions:
+  contents: write
+  id-token: write
+  issues: write
+  pull-requests: write
+
+env:
+  CARGO_TERM_COLOR: always
+  JAVA_VERSION: '21'
+  JAVA_DISTRIBUTION: 'temurin'
+  GRADLE_VERSION: '8.11.1'
+
+jobs:
+  build-android-release:
+    name: 🤖 Build Signed Android Release (APK & AAB)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    outputs:
+      tag: ${{ steps.release_info.outputs.tag }}
+      version_name: ${{ steps.release_info.outputs.version_name }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          ref: ${{ inputs.sha || inputs.tag || github.event.release.tag_name }}
+
+      - name: Setup Rust Android target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Set up JDK
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: ${{ env.JAVA_DISTRIBUTION }}
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
+          cache-cleanup: on-success
+
+      - name: Install cargo-ndk
+        uses: taiki-e/install-action@cargo-ndk
+
+      - name: Get release info
+        id: release_info
+        run: |
+          tag="${{ inputs.tag || github.event.release.tag_name }}"
+          version_name="${tag#v}"
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          echo "version_name=${version_name}" >> "$GITHUB_OUTPUT"
+          echo "VERSION_CODE=$(git rev-list --count HEAD)" >> "$GITHUB_ENV"
+          echo "VERSION_NAME=${version_name}" >> "$GITHUB_ENV"
+          echo "IS_RELEASE_BUILD=true" >> "$GITHUB_ENV"
+
+      - name: Build Android native library (arm64-v8a)
+        run: |
+          cargo ndk -t arm64-v8a -o platforms/android/app/src/main/jniLibs build -p tuxfighter_android --release
+
+      - name: Decode and setup keystore
+        id: setup_signing
+        env:
+          SIGNING_KEY_STORE_BASE64: ${{ secrets.SIGNING_KEY_STORE_BASE64 }}
+        run: |
+          KEYSTORE_PATH="${{ runner.temp }}/keystore.jks"
+          if [ -n "$SIGNING_KEY_STORE_BASE64" ]; then
+            echo "$SIGNING_KEY_STORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+            echo "keyStorePath=${KEYSTORE_PATH}" >> "$GITHUB_OUTPUT"
+          else
+            echo "⚠️ SIGNING_KEY_STORE_BASE64 not set; building with fallback debug signing"
+            echo "keyStorePath=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build Release App Bundle (AAB) and APK
+        env:
+          SIGNING_KEY_STORE_PATH: ${{ steps.setup_signing.outputs.keyStorePath }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+        run: |
+          gradle -p platforms/android clean bundleRelease assembleRelease --no-daemon
+
+      - name: Rename and verify Android release artifacts
+        run: |
+          mkdir -p dist-android
+          TAG="${{ steps.release_info.outputs.tag }}"
+          for file in $(find platforms/android/app/build/outputs -type f \( -name "*.apk" -o -name "*.aab" \)); do
+            ext="${file##*.}"
+            base="$(basename "$file" ".$ext")"
+            dest="dist-android/tuxfighter-${base}-${TAG}.${ext}"
+            cp "$file" "$dest"
+            echo "Prepared: $dest"
+          done
+          APK_PATH=$(find dist-android -name "*.apk" | head -1)
+          if [ -n "$APK_PATH" ]; then
+            APKSIGNER=$(command -v apksigner || find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" -name "apksigner" 2>/dev/null | head -1 || true)
+            if [ -n "$APKSIGNER" ]; then
+              "$APKSIGNER" verify --verbose "$APK_PATH"
+            fi
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-android
+          path: dist-android/*
+
+  build-desktop-and-web-release:
+    name: 🖥️ Build Desktop & WebGPU Release (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    needs: build-android-release
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux
+            os: ubuntu-latest
+          - target: windows
+            os: windows-latest
+          - target: webgpu
+            os: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.sha || inputs.tag || github.event.release.tag_name }}
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target == 'webgpu' && 'wasm32-unknown-unknown' || '' }}
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build Linux & Flatpak Release
+        if: matrix.target == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev lld flatpak flatpak-builder
+          cargo build -p tuxfighter_desktop --release
+          mkdir -p dist/pkg/tuxfighter
+          cp target/release/tuxfighter dist/pkg/tuxfighter/
+          cp -r assets dist/pkg/tuxfighter/
+          tar -czf "dist/tuxfighter-linux-x86_64-${{ needs.build-android-release.outputs.tag }}.tar.gz" -C dist/pkg tuxfighter
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y flathub org.freedesktop.Platform//24.08 org.freedesktop.Sdk//24.08
+          flatpak-builder --user --force-clean --repo=flatpak-repo flatpak-build-dir platforms/linux/flatpak/org.friesoft.tuxfighter.yml
+          flatpak build-bundle flatpak-repo "dist/tuxfighter-x86_64-${{ needs.build-android-release.outputs.tag }}.flatpak" org.friesoft.tuxfighter
+
+      - name: Build Windows Release
+        if: matrix.target == 'windows'
+        shell: pwsh
+        run: |
+          cargo build -p tuxfighter_desktop --release
+          New-Item -ItemType Directory -Force -Path dist/pkg/tuxfighter | Out-Null
+          Copy-Item target/release/tuxfighter.exe dist/pkg/tuxfighter/
+          Copy-Item -Recurse assets dist/pkg/tuxfighter/assets
+          Compress-Archive -Path dist/pkg/tuxfighter -DestinationPath "dist/tuxfighter-windows-x86_64-${{ needs.build-android-release.outputs.tag }}.zip" -Force
+
+      - name: Install Trunk
+        if: matrix.target == 'webgpu'
+        uses: taiki-e/install-action@trunk
+
+      - name: Build WebGPU Release
+        if: matrix.target == 'webgpu'
+        run: |
+          (cd platforms/web && trunk build --release)
+          mkdir -p dist
+          tar -czf "dist/tuxfighter-webgpu-${{ needs.build-android-release.outputs.tag }}.tar.gz" -C platforms/web/dist .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.target }}
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/*.flatpak
+
+  publish:
+    name: 🚀 Publish GitHub Release (& Prepared Play Store Hook)
+    runs-on: ubuntu-latest
+    needs: [build-android-release, build-desktop-and-web-release]
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-artifacts
+
+      - name: Prepare checksums, release notes & Google Play whatsnew
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.build-android-release.outputs.tag }}
+        run: |
+          mkdir -p upload-dir
+          find release-artifacts -type f \( -name "*.apk" -o -name "*.aab" -o -name "*.flatpak" -o -name "*.tar.gz" -o -name "*.zip" \) -exec cp {} upload-dir/ \;
+          (
+            cd upload-dir
+            sha256sum * > checksums.txt
+          )
+
+          EXISTING_BODY=$(gh release view "$TAG" --json body --template '{{.body}}' 2>/dev/null || echo "Release $TAG")
+
+          # Prepare clean <= 500-char release notes for Google Play (en-US, de-DE)
+          CLEAN_NOTES=$(echo "$EXISTING_BODY" | sed -E 's/\[([^]]+)\]\([^)]+\)/\1/g' | sed -E 's/ \([0-9a-f]{7,}\)//g' | sed -E 's/,? (closes )?#[0-9]+//g')
+          if [ ${#CLEAN_NOTES} -gt 490 ]; then
+            CLEAN_NOTES="${CLEAN_NOTES:0:487}..."
+          fi
+          mkdir -p distribution/whatsnew
+          printf "%s" "$CLEAN_NOTES" > distribution/whatsnew/whatsnew-en-US
+          printf "%s" "$CLEAN_NOTES" > distribution/whatsnew/whatsnew-de-DE
+
+          NEW_BODY=$(cat <<EOF
+          $EXISTING_BODY
+
+          ---
+          ### 🔍 Verification
+          To verify the integrity of downloaded files, use:
+          \`\`\`bash
+          sha256sum -c checksums.txt
+          \`\`\`
+          EOF
+          )
+
+          gh release edit "$TAG" --notes "$NEW_BODY"
+          gh release upload "$TAG" upload-dir/* --clobber
+          gh release edit "$TAG" --draft=false --repo "${{ github.repository }}"
+
+      # ---------------------------------------------------------------
+      # Google Play Publishing (PREPARED — NOT ENABLED YET)
+      # To enable:
+      #   1. Create a Google Play Console app for `org.friesoft.tuxfighter`
+      #      and configure Workload Identity Federation in GCP.
+      #   2. Set repository variables:
+      #      - GCP_WORKLOAD_IDENTITY_PROVIDER
+      #      - GCP_SERVICE_ACCOUNT
+      #      - ENABLE_PLAY_STORE_PUBLISH=true
+      #   3. Remove `false &&` from both `if:` lines below.
+      # ---------------------------------------------------------------
+      - id: auth
+        name: Authenticate to Google Cloud (Play Store - Disabled)
+        if: false && vars.ENABLE_PLAY_STORE_PUBLISH == 'true'
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      - name: Upload AAB to Google Play Alpha Track (Prepared - Disabled)
+        if: false && vars.ENABLE_PLAY_STORE_PUBLISH == 'true'
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1
+        with:
+          serviceAccountJson: ${{ steps.auth.outputs.credentials_file_path }}
+          packageName: org.friesoft.tuxfighter
+          releaseFiles: upload-dir/*.aab
+          track: alpha
+          status: completed
+          releaseName: ${{ needs.build-android-release.outputs.tag }}
+          whatsNewDirectory: distribution/whatsnew

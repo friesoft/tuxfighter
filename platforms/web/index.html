@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>TuxFighter — Open-Source Swarm Siege (WebGPU)</title>
+  <link data-trunk rel="rust" href="Cargo.toml" data-wasm-opt="z" data-cargo-profile="wasm-release" />
+  <link data-trunk rel="copy-dir" href="../../assets" />
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0a0f1c;
+      color: #e6f1ff;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      touch-action: none;
+    }
+    #webgpu-fallback {
+      display: none;
+      position: fixed;
+      inset: 0;
+      padding: 2rem;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      background: radial-gradient(circle at top, #13223b, #080c16);
+    }
+    #webgpu-fallback .card {
+      max-width: 540px;
+      padding: 1.75rem;
+      border-radius: 14px;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      background: rgba(10, 15, 28, 0.9);
+    }
+  </style>
+</head>
+<body>
+  <div id="webgpu-fallback">
+    <div class="card">
+      <h2>WebGPU Required</h2>
+      <p>TuxFighter uses <strong>WebGPU</strong> for smooth PBR 3D graphics and high-refresh gameplay.</p>
+      <p>Please open this page in a WebGPU-enabled browser (Chrome, Edge, Firefox Nightly/Release, or Safari with WebGPU enabled).</p>
+    </div>
+  </div>
+  <script>
+    if (!("gpu" in navigator)) {
+      document.getElementById("webgpu-fallback").style.display = "flex";
+    }
+  </script>
+</body>
+</html>

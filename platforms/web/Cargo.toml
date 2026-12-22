@@ -1,0 +1,13 @@
+[package]
+name = "tuxfighter_web"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+tuxfighter_app = { workspace = true, features = ["webgpu"] }
+bevy = { workspace = true, features = ["3d", "ui", "audio", "webgpu"] }
+console_error_panic_hook = "0.1"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom = { version = "0.3", features = ["wasm_js"] }

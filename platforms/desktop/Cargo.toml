@@ -1,0 +1,17 @@
+[package]
+name = "tuxfighter_desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "tuxfighter"
+path = "src/main.rs"
+
+[features]
+default = []
+dynamic_linking = ["tuxfighter_app/dynamic_linking"]
+
+[dependencies]
+tuxfighter_app = { workspace = true }
+bevy = { workspace = true, features = ["3d", "ui", "audio"] }

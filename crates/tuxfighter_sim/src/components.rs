@@ -1,0 +1,387 @@
+use bevy::prelude::*;
+use serde::{Deserialize, Serialize};
+
+/// Gameplay state for an active battle lane.
+#[derive(States, Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum MatchState {
+    #[default]
+    Playing,
+    Paused,
+    Victory,
+    KernelPanic,
+}
+
+/// Core lane dimensions and performance guardrails.
+#[derive(Resource, Debug, Clone)]
+pub struct SimConfig {
+    /// Half-width of the playable lane along X (`[-lane_half_width, +lane_half_width]`).
+    pub lane_half_width: f32,
+    /// Z coordinate of the player defense line / launcher (`+Z` is bottom, closer to camera).
+    pub player_z: f32,
+    /// Z coordinate of the enemy monolith base (`-Z` is top, further up the lane).
+    pub enemy_base_z: f32,
+    /// Maximum rendered swarm entities per team before merging excess spawns into super-units.
+    pub max_units_per_team: usize,
+    /// Fixed simulation rate in Hz (render FPS runs independently at 60-240+ Hz via interpolation).
+    pub fixed_hz: f64,
+}
+
+impl Default for SimConfig {
+    fn default() -> Self {
+        Self {
+            lane_half_width: 7.0,
+            player_z: 14.0,
+            enemy_base_z: -16.0,
+            max_units_per_team: 450,
+            fixed_hz: 60.0,
+        }
+    }
+}
+
+/// Unified player intent written by input adapters (touch, mouse, keyboard, gamepad).
+#[derive(Resource, Debug, Default, Clone)]
+pub struct PlayerInputState {
+    /// Optional target X in world lane coordinates (e.g., from pointer/touch drag).
+    pub pointer_target_x: Option<f32>,
+    /// Horizontal axis `[-1.0, 1.0]` (e.g., keyboard A/D or gamepad stick).
+    pub move_axis: f32,
+    /// Whether the player is holding fire.
+    pub firing: bool,
+    /// One-shot trigger to unleash the Hero / Team-Up Ultimate when charged.
+    pub trigger_ultimate: bool,
+}
+
+/// 2D XZ simulation position with previous-tick snapshot for smooth >60 FPS interpolation.
+#[derive(Component, Debug, Clone, Copy, Default)]
+pub struct SimPosition {
+    pub current: Vec2,
+    pub previous: Vec2,
+}
+
+impl SimPosition {
+    pub fn new(pos: Vec2) -> Self {
+        Self {
+            current: pos,
+            previous: pos,
+        }
+    }
+
+    pub fn snapshot(&mut self) {
+        self.previous = self.current;
+    }
+
+    pub fn interpolated(&self, alpha: f32) -> Vec2 {
+        self.previous.lerp(self.current, alpha.clamp(0.0, 1.0))
+    }
+}
+
+#[derive(Component, Debug, Clone, Copy, Default)]
+pub struct SimVelocity(pub Vec2);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Team {
+    Friendly,
+    Enemy,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum HeroId {
+    CuteTux,
+    Ferris,
+    Konqi,
+    Gopher,
+    Wilber,
+    Beastie,
+}
+
+impl HeroId {
+    pub const ALL: [HeroId; 6] = [
+        HeroId::CuteTux,
+        HeroId::Ferris,
+        HeroId::Konqi,
+        HeroId::Gopher,
+        HeroId::Wilber,
+        HeroId::Beastie,
+    ];
+
+    pub fn display_name(self) -> &'static str {
+        match self {
+            HeroId::CuteTux => "Cute Tux",
+            HeroId::Ferris => "Ferris",
+            HeroId::Konqi => "Konqi",
+            HeroId::Gopher => "Gopher",
+            HeroId::Wilber => "Wilber",
+            HeroId::Beastie => "Beastie",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum UnitKind {
+    MiniTux,
+    RollingTux,
+    MiniFerris,
+    CompiledTank,
+    Champion(HeroId),
+    TelemetryDrone,
+    DrmLock,
+    BloatwareCube,
+    /// CVE-2026-145930: unprivileged `uid=1000` unit that escalates on gate/unhardened contact.
+    DirtyWrapUnpriv,
+    /// CVE-2026-145930: escalated `uid=0` armored brute.
+    DirtyWrapRoot,
+    /// CVE-2025-55182 / *2Shell family RCE hijacker elite.
+    Root2ShellElite,
+    /// CVE-2026-98432: fragile TCP Use-After-Free glitch echo.
+    UafEcho,
+}
+
+#[derive(Component, Debug, Clone)]
+pub struct SwarmUnit {
+    pub team: Team,
+    pub kind: UnitKind,
+    pub hp: f32,
+    pub max_hp: f32,
+    pub dps: f32,
+    pub speed: f32,
+    pub radius: f32,
+    /// Merged stack count when swarm cap compression kicks in.
+    pub strength: u16,
+    /// Granted by Livepatch/AppArmor gates, power-ups, or Rust-in-the-Kernel synergy.
+    pub hardened: bool,
+    /// Bitmask of gate IDs already crossed to guarantee idempotent multiplication.
+    pub passed_gates: u64,
+    /// Cooldown timer for elite CVE special attacks (e.g., Root2Shell hijack pulse).
+    pub special_cooldown: f32,
+    /// Visual bounce phase seed for smooth procedural waddle.
+    pub anim_phase: f32,
+}
+
+impl SwarmUnit {
+    pub fn spawn_stats(team: Team, kind: UnitKind, hardened: bool, anim_phase: f32) -> Self {
+        let (hp, dps, speed, radius) = match kind {
+            UnitKind::MiniTux => (24.0, 14.0, 5.4, 0.36),
+            UnitKind::RollingTux => (18.0, 15.0, 6.8, 0.32),
+            UnitKind::MiniFerris => (28.0, 22.0, 5.8, 0.38),
+            UnitKind::CompiledTank => (70.0, 20.0, 4.0, 0.50),
+            UnitKind::Champion(_) => (260.0, 75.0, 4.4, 0.88),
+            UnitKind::TelemetryDrone => (20.0, 12.0, 4.9, 0.35),
+            UnitKind::DrmLock => (34.0, 16.0, 4.2, 0.40),
+            UnitKind::BloatwareCube => (80.0, 24.0, 3.2, 0.54),
+            UnitKind::DirtyWrapUnpriv => (18.0, 10.0, 5.1, 0.30),
+            UnitKind::DirtyWrapRoot => (150.0, 42.0, 3.6, 0.68),
+            UnitKind::Root2ShellElite => (170.0, 32.0, 3.4, 0.72),
+            UnitKind::UafEcho => (12.0, 14.0, 6.0, 0.28),
+        };
+        Self {
+            team,
+            kind,
+            hp,
+            max_hp: hp,
+            dps,
+            speed,
+            radius,
+            strength: 1,
+            hardened,
+            passed_gates: 0,
+            special_cooldown: 2.5,
+            anim_phase,
+        }
+    }
+
+    pub fn effective_dps(&self) -> f32 {
+        self.dps * self.strength as f32
+    }
+
+    pub fn merge_power(&mut self, extra_strength: u16) {
+        let add = extra_strength.max(1);
+        let new_strength = self.strength.saturating_add(add).min(64);
+        let delta = new_strength - self.strength;
+        if delta > 0 {
+            let per_unit_hp = self.max_hp / self.strength.max(1) as f32;
+            self.strength = new_strength;
+            self.max_hp += per_unit_hp * delta as f32;
+            self.hp += per_unit_hp * delta as f32;
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum GateKind {
+    Multiply(u16),
+    Add(u16),
+    Subtract(u16),
+    Divide(u16),
+    Livepatch,
+    /// Disguised XZ Backdoor (`CVE-2024-3094`) gate; spawns backdoor enemies unless cleansed.
+    TrojanXz {
+        disguised_mult: u16,
+        cleansed: bool,
+    },
+}
+
+impl GateKind {
+    pub fn label(self, repainted_friendly: bool) -> String {
+        if repainted_friendly {
+            return match self {
+                GateKind::Subtract(n) => format!("+{n} CANVAS"),
+                GateKind::Divide(n) => format!("x{n} CANVAS"),
+                _ => self.label(false),
+            };
+        }
+        match self {
+            GateKind::Multiply(n) => format!("| fork x{n}"),
+            GateKind::Add(n) => format!("--jobs +{n}"),
+            GateKind::Subtract(n) => format!("rm -rf -{n}"),
+            GateKind::Divide(n) => format!("OOM /{n}"),
+            GateKind::Livepatch => "LIVEPATCH".to_string(),
+            GateKind::TrojanXz {
+                disguised_mult,
+                cleansed,
+            } => {
+                if cleansed {
+                    format!("PATCHED x{disguised_mult}")
+                } else {
+                    format!("| xz x{disguised_mult}?")
+                }
+            }
+        }
+    }
+}
+
+#[derive(Component, Debug, Clone)]
+pub struct Gate {
+    pub id: u8,
+    pub kind: GateKind,
+    pub half_width: f32,
+    pub depth: f32,
+    pub origin_x: f32,
+    pub sway_amplitude: f32,
+    pub sway_speed: f32,
+    pub phase: f32,
+    /// > 0.0 when Cute Tux + Wilber's Open Canvas temporarily flips red gates friendly.
+    pub repainted_timer: f32,
+    /// Brief visual pulse timer when units multiply through this gate.
+    pub pulse_timer: f32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum PowerUpKind {
+    NiceOverclock,
+    TeeTwinStream,
+    ChmodGiant,
+    LivepatchDrop,
+    IptablesFreeze,
+    KillallPing,
+}
+
+impl PowerUpKind {
+    pub fn label(self) -> &'static str {
+        match self {
+            PowerUpKind::NiceOverclock => "nice -n -20 (2x Fire)",
+            PowerUpKind::TeeTwinStream => "| tee (Twin Stream)",
+            PowerUpKind::ChmodGiant => "chmod +x (Giant Swarm)",
+            PowerUpKind::LivepatchDrop => "Livepatch (All Shielded)",
+            PowerUpKind::IptablesFreeze => "iptables DROP (Freeze)",
+            PowerUpKind::KillallPing => "killall -9 (Orbital Strike)",
+        }
+    }
+}
+
+#[derive(Component, Debug, Clone)]
+pub struct PowerUpCrate {
+    pub kind: PowerUpKind,
+    pub hp: f32,
+    pub max_hp: f32,
+    pub radius: f32,
+}
+
+/// Static or sliding `iptables` firewall obstacle inside the lane.
+#[derive(Component, Debug, Clone)]
+pub struct LaneObstacle {
+    pub half_extents: Vec2,
+    pub origin_x: f32,
+    pub sway_amplitude: f32,
+    pub sway_speed: f32,
+    pub phase: f32,
+}
+
+#[derive(Component, Debug, Clone)]
+pub struct PlayerLauncher {
+    pub x: f32,
+    pub previous_x: f32,
+    pub move_speed: f32,
+    pub fire_cooldown: f32,
+    pub base_fire_rate: f32,
+    pub ultimate_charge: f32,
+    pub ultimate_max: f32,
+    pub recoil: f32,
+}
+
+impl Default for PlayerLauncher {
+    fn default() -> Self {
+        Self {
+            x: 0.0,
+            previous_x: 0.0,
+            move_speed: 14.0,
+            fire_cooldown: 0.0,
+            base_fire_rate: 7.5,
+            ultimate_charge: 0.0,
+            ultimate_max: 100.0,
+            recoil: 0.0,
+        }
+    }
+}
+
+#[derive(Component, Debug, Clone)]
+pub struct EnemyBase {
+    pub name: String,
+    pub hp: f32,
+    pub max_hp: f32,
+    pub radius: f32,
+    pub spawn_timer: f32,
+    pub spawn_interval: f32,
+    pub wave_size: u16,
+    pub cve_timer: f32,
+    pub cve_interval: f32,
+    pub regresshion_timer: f32,
+    pub regresshion_interval: f32,
+}
+
+/// Track match stats and soft currency earned during a stage.
+#[derive(Resource, Debug, Clone, Default)]
+pub struct MatchStats {
+    pub level_index: usize,
+    pub friendly_spawned: u32,
+    pub enemies_defeated: u32,
+    pub cves_neutralized: u32,
+    pub commits_earned: u32,
+    pub elapsed_secs: f32,
+    pub last_advisory: Option<String>,
+    pub advisory_timer: f32,
+}
+
+/// Buffered simulation events consumed by `tuxfighter_app` for UI banners, VFX, and audio.
+#[derive(Message, Debug, Clone)]
+pub enum SimFeedback {
+    GateTriggered {
+        pos: Vec2,
+        label: String,
+        positive: bool,
+    },
+    PowerUpActivated {
+        kind: PowerUpKind,
+        pos: Vec2,
+    },
+    TeamUpUnleashed {
+        title: String,
+    },
+    CveAdvisory {
+        cve_id: String,
+        headline: String,
+    },
+    BaseDamaged {
+        remaining_hp: f32,
+        max_hp: f32,
+    },
+}
