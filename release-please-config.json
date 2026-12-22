@@ -3,8 +3,12 @@
   "draft": true,
   "packages": {
     ".": {
-      "release-type": "rust",
+      "release-type": "simple",
       "extra-files": [
+        {
+          "type": "generic",
+          "path": "Cargo.toml"
+        },
         {
           "type": "generic",
           "path": "platforms/android/gradle.properties"

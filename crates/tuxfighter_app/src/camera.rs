@@ -3,12 +3,26 @@ use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowResized};
 use tuxfighter_sim::components::SimConfig;
 
-use crate::settings::{DisplayLayoutInfo, FoldPosture};
+use crate::settings::{AppSettings, DisplayLayoutInfo, FoldPosture, GraphicsQuality};
+use crate::vfx::CameraShake;
 
 #[derive(Component)]
 pub struct MainBattleCamera;
 
+#[derive(Component)]
+pub struct KeyDirectionalLight;
+
+#[derive(Resource, Default)]
+pub struct BaseCameraPose {
+    pub eye: Vec3,
+    pub target: Vec3,
+}
+
 pub fn spawn_battle_camera(mut commands: Commands) {
+    let eye = Vec3::new(0.0, 26.0, 27.0);
+    let target = Vec3::new(0.0, 0.0, -0.5);
+    commands.insert_resource(BaseCameraPose { eye, target });
+
     commands.spawn((
         MainBattleCamera,
         Camera3d::default(),
@@ -26,11 +40,12 @@ pub fn spawn_battle_camera(mut commands: Commands) {
             far: 200.0,
             ..default()
         }),
-        Transform::from_xyz(0.0, 26.0, 27.0).looking_at(Vec3::new(0.0, 0.0, -0.5), Vec3::Y),
+        Transform::from_translation(eye).looking_at(target, Vec3::Y),
     ));
 
     // Smooth PBR 3-point lighting (key directional light + cool fill + warm rim).
     commands.spawn((
+        KeyDirectionalLight,
         DirectionalLight {
             color: Color::srgb(1.0, 0.98, 0.94),
             illuminance: 12_000.0,
@@ -63,11 +78,38 @@ pub fn spawn_battle_camera(mut commands: Commands) {
     ));
 }
 
+/// Applies scalable Graphics Quality Presets (shadows & bloom intensity) cleanly at runtime.
+pub fn apply_graphics_quality(
+    settings: Res<AppSettings>,
+    mut light_q: Query<&mut DirectionalLight, With<KeyDirectionalLight>>,
+    mut bloom_q: Query<&mut Bloom, With<MainBattleCamera>>,
+) {
+    if !settings.is_changed() {
+        return;
+    }
+    let (shadows, bloom_intensity) = match settings.quality {
+        GraphicsQuality::Low => (false, 0.0),
+        GraphicsQuality::Medium => (false, 0.12),
+        GraphicsQuality::High => (true, 0.18),
+        GraphicsQuality::Ultra => (true, 0.26),
+    };
+    if let Ok(mut light) = light_q.single_mut() {
+        light.shadow_maps_enabled = shadows;
+    }
+    if let Ok(mut bloom) = bloom_q.single_mut() {
+        bloom.intensity = bloom_intensity;
+    }
+}
+
 /// Continuously adapts camera distance and framing across portrait phones, narrow foldable cover
 /// screens (21:9), unfolded square displays (1:1 / 6:5), landscape desktop/tablets, and
-/// half-opened tabletop posture without ever clipping the lane edges.
+/// half-opened tabletop posture, then applies subtle damped camera shake.
+#[allow(clippy::too_many_arguments)]
 pub fn update_adaptive_camera(
+    time: Res<Time>,
     config: Res<SimConfig>,
+    shake: Res<CameraShake>,
+    mut base_pose: ResMut<BaseCameraPose>,
     mut layout: ResMut<DisplayLayoutInfo>,
     mut resize_events: MessageReader<WindowResized>,
     window_q: Query<&Window, With<PrimaryWindow>>,
@@ -94,48 +136,50 @@ pub fn update_adaptive_camera(
         }
     }
 
-    if !dirty {
-        return;
-    }
-
     let Ok((mut transform, projection)) = cam_q.single_mut() else {
         return;
     };
-    let fov_y = match projection {
-        Projection::Perspective(p) => p.fov,
-        _ => 44.0_f32.to_radians(),
-    };
 
-    let aspect = layout.aspect.clamp(0.35, 3.5);
-    let tan_half_y = (fov_y * 0.5).tan();
-    let tan_half_x = tan_half_y * aspect;
+    if dirty {
+        let fov_y = match projection {
+            Projection::Perspective(p) => p.fov,
+            _ => 44.0_f32.to_radians(),
+        };
 
-    // Require full lane width + margin AND full battle depth to fit comfortably.
-    let needed_half_width = config.lane_half_width + 1.45;
-    let lane_depth = (config.player_z - config.enemy_base_z) + 5.5;
+        let aspect = layout.aspect.clamp(0.35, 3.5);
+        let tan_half_y = (fov_y * 0.5).tan();
+        let tan_half_x = tan_half_y * aspect;
 
-    let dist_for_width = needed_half_width / tan_half_x;
-    let dist_for_depth = (lane_depth * 0.44) / tan_half_y;
-    let dist = dist_for_width.max(dist_for_depth).clamp(24.0, 62.0);
+        let needed_half_width = config.lane_half_width + 1.45;
+        let lane_depth = (config.player_z - config.enemy_base_z) + 5.5;
 
-    // Slightly steeper pitch in narrow portrait/cover screens; sleek angled view in landscape.
-    let pitch_deg: f32 = if aspect < 0.75 {
-        56.0
-    } else if aspect < 1.15 {
-        53.0
-    } else {
-        49.0
-    };
-    let pitch = pitch_deg.to_radians();
+        let dist_for_width = needed_half_width / tan_half_x;
+        let dist_for_depth = (lane_depth * 0.44) / tan_half_y;
+        let dist = dist_for_width.max(dist_for_depth).clamp(24.0, 62.0);
 
-    // In foldable Tabletop (half-opened horizontal crease) posture, shift focus slightly downward
-    // so the action sits cleanly in the upper screen half above the hinge!
-    let target_z = match layout.posture {
-        FoldPosture::Tabletop => 2.5,
-        _ => -0.8,
-    };
-    let target = Vec3::new(0.0, 0.0, target_z);
-    let eye = Vec3::new(0.0, dist * pitch.sin(), target_z + dist * pitch.cos());
+        let pitch_deg: f32 = if aspect < 0.75 {
+            56.0
+        } else if aspect < 1.15 {
+            53.0
+        } else {
+            49.0
+        };
+        let pitch = pitch_deg.to_radians();
 
-    *transform = Transform::from_translation(eye).looking_at(target, Vec3::Y);
+        let target_z = match layout.posture {
+            FoldPosture::Tabletop => 2.5,
+            _ => -0.8,
+        };
+        let target = Vec3::new(0.0, 0.0, target_z);
+        let eye = Vec3::new(0.0, dist * pitch.sin(), target_z + dist * pitch.cos());
+        base_pose.eye = eye;
+        base_pose.target = target;
+    }
+
+    // Apply subtle trauma-squared camera shake on top of the adaptive base pose.
+    let t = time.elapsed_secs();
+    let mag = shake.trauma * shake.trauma * 0.45;
+    let offset = Vec3::new((t * 47.0).sin() * mag, (t * 53.0).cos() * mag * 0.6, 0.0);
+    *transform = Transform::from_translation(base_pose.eye + offset)
+        .looking_at(base_pose.target + offset * 0.5, Vec3::Y);
 }

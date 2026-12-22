@@ -2,16 +2,16 @@ use bevy::prelude::*;
 use rand::Rng;
 
 use crate::components::{
-    EnemyBase, MatchState, MatchStats, SimConfig, SimFeedback, SimPosition, SimVelocity, SwarmUnit,
-    Team, UnitKind,
+    CaptureRelay, EnemyBase, MatchState, MatchStats, SimConfig, SimFeedback, SimPosition,
+    SimVelocity, SwarmUnit, Team, UnitKind,
 };
 use crate::cve::escalate_dirty_wrap;
 use crate::gates::SimRng;
 use crate::heroes::HeroLoadout;
 use crate::spatial_hash::SpatialHashGrid;
 
-/// Resolves opposing team clashes, Enemy Base damage, TCP Use-After-Free echoes, and Win/Lose conditions.
-#[allow(clippy::too_many_arguments)]
+/// Resolves opposing team clashes, Capture Relays, Enemy Base damage, TCP UAF echoes, and Win/Lose.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn resolve_combat_and_victory(
     mut commands: Commands,
     time: Res<Time<Fixed>>,
@@ -20,7 +20,8 @@ pub fn resolve_combat_and_victory(
     grid: Res<SpatialHashGrid>,
     mut rng: ResMut<SimRng>,
     mut units_q: Query<(Entity, &mut SwarmUnit, &SimPosition)>,
-    mut base_q: Query<(&mut EnemyBase, &SimPosition)>,
+    mut relays_q: Query<(&mut CaptureRelay, &SimPosition), Without<SwarmUnit>>,
+    mut base_q: Query<(&mut EnemyBase, &SimPosition), (Without<SwarmUnit>, Without<CaptureRelay>)>,
     mut stats: ResMut<MatchStats>,
     mut next_state: ResMut<NextState<MatchState>>,
     mut feedback: MessageWriter<SimFeedback>,
@@ -31,7 +32,7 @@ pub fn resolve_combat_and_victory(
 
     let mods = loadout.modifiers();
 
-    // 1. Collect pairwise damage between nearby opposing units via spatial hash.
+    // 1. Pairwise damage via spatial hash.
     let mut damages: Vec<(Entity, f32, bool)> = Vec::new();
     let mut escalate_targets: Vec<Entity> = Vec::new();
 
@@ -51,7 +52,6 @@ pub fn resolve_combat_and_victory(
                         mods.memory_safe || matches!(unit.kind, UnitKind::MiniFerris);
                     damages.push((other, dealt, memory_safe_hit));
 
-                    // Dirty Wrap escalates if it clashes with an unhardened friendly unit.
                     if unit.kind == UnitKind::DirtyWrapUnpriv
                         && other_unit.team == Team::Friendly
                         && !other_unit.hardened
@@ -79,7 +79,67 @@ pub fn resolve_combat_and_victory(
         }
     }
 
-    // 2. Check Friendly units hitting Enemy Base and Enemy units breaching the player line.
+    // 2. Intermediate Capture Relays: enemy relays take damage from friendly units; captured relays
+    //    periodically spawn bonus Mini-Tux reinforcements!
+    let mut relay_reinforcements: Vec<Vec2> = Vec::new();
+    let friendly_count = units_q
+        .iter()
+        .filter(|(_, u, _)| u.team == Team::Friendly)
+        .count();
+
+    for (mut relay, relay_pos) in &mut relays_q {
+        if relay.owner == Team::Enemy {
+            for (_, mut unit, pos) in &mut units_q {
+                if unit.team != Team::Friendly || unit.hp <= 0.0 {
+                    continue;
+                }
+                let reach = relay.radius + unit.radius + 0.25;
+                if pos.current.distance_squared(relay_pos.current) <= reach * reach {
+                    relay.hp -= unit.effective_dps() * dt * 2.4;
+                    unit.hp -= 12.0 * dt;
+                }
+            }
+            if relay.hp <= 0.0 {
+                relay.owner = Team::Friendly;
+                relay.hp = relay.max_hp;
+                relay.spawn_timer = 1.0;
+                stats.relays_captured += 1;
+                stats.commits_earned += 35;
+                stats.last_advisory =
+                    Some("RELAY CAPTURED! Spawning Tux Reinforcements!".to_string());
+                stats.advisory_timer = 2.6;
+                feedback.write(SimFeedback::RelayCaptured {
+                    pos: relay_pos.current,
+                });
+            }
+        } else {
+            relay.spawn_timer -= dt;
+            if relay.spawn_timer <= 0.0 {
+                relay.spawn_timer = 2.8;
+                if friendly_count + relay_reinforcements.len() < config.max_units_per_team {
+                    relay_reinforcements.push(relay_pos.current + Vec2::new(0.0, -0.9));
+                }
+            }
+        }
+    }
+
+    for pos in relay_reinforcements {
+        let u = SwarmUnit::spawn_stats(
+            Team::Friendly,
+            loadout.swarm_unit_kind(),
+            mods.spawn_hardened,
+            rng.0.random_range(0.0..std::f32::consts::TAU),
+        );
+        let speed = u.speed;
+        commands.spawn((
+            u,
+            SimPosition::new(pos),
+            SimVelocity(Vec2::new(0.0, -speed)),
+        ));
+        stats.friendly_spawned += 1;
+    }
+
+    // 3. Friendly units hitting Enemy Base & Enemy units breaching player defense line.
     let mut player_breached = false;
     let mut base_destroyed = false;
     let mut uaf_echo_spawns: Vec<Vec2> = Vec::new();
@@ -103,7 +163,6 @@ pub fn resolve_combat_and_victory(
                     };
                     base.hp = (base.hp - burst).max(0.0);
                     damaged_base = true;
-                    // Regular units sacrifice into the monolith on impact; Champions deal sustained hits.
                     if !matches!(unit.kind, UnitKind::Champion(_)) {
                         unit.hp = 0.0;
                     } else {
@@ -126,9 +185,13 @@ pub fn resolve_combat_and_victory(
         }
     }
 
-    // 3. Despawn defeated units and track rewards + CVE-2026-98432 UAF echo spawns.
+    // 4. Despawn defeated units and track rewards + CVE-2026-98432 UAF echo spawns.
     for (entity, unit, pos) in &units_q {
         if unit.hp <= 0.0 {
+            feedback.write(SimFeedback::UnitDefeated {
+                pos: pos.current,
+                team: unit.team,
+            });
             if unit.team == Team::Enemy {
                 stats.enemies_defeated += 1;
                 stats.commits_earned += 2;
@@ -139,8 +202,6 @@ pub fn resolve_combat_and_victory(
                     stats.cves_neutralized += 1;
                     stats.commits_earned += 25;
                 }
-                // TCP Use-After-Free (CVE-2026-98432): DrmLock/Bloatware has a small chance
-                // to leave a fragile glitch echo unless killed with Rust memory-safety!
                 if matches!(unit.kind, UnitKind::DrmLock | UnitKind::BloatwareCube)
                     && !memory_safe_killed.contains(&entity)
                     && rng.0.random_bool(0.18)
@@ -167,7 +228,7 @@ pub fn resolve_combat_and_victory(
     }
 
     if base_destroyed {
-        stats.commits_earned += 100;
+        stats.commits_earned += 100 + (stats.level_index as u32) * 20;
         next_state.set(MatchState::Victory);
     } else if player_breached {
         next_state.set(MatchState::KernelPanic);

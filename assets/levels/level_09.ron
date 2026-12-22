@@ -1,0 +1,28 @@
+LevelDef(
+    name: "Stage 09: Log4Shell Cascade",
+    base_name: "JNDI Logger Monolith",
+    base_hp: 3400.0,
+    wave_interval: 1.85,
+    wave_size: 7,
+    cve_interval: 7.5,
+    regresshion_interval: 14.0,
+    boss_modifier: Log4ShellShockwave,
+    gates: [
+        GateSpec(id: 0, kind: Livepatch, pos: (-4.0, 7.5), half_width: 1.9, sway_amplitude: 0.0, sway_speed: 0.0, phase: 0.0),
+        GateSpec(id: 1, kind: Multiply(3), pos: (3.4, 6.5), half_width: 2.0, sway_amplitude: 1.8, sway_speed: 1.4, phase: 0.2),
+        GateSpec(id: 2, kind: Subtract(5), pos: (-2.5, 1.0), half_width: 2.0, sway_amplitude: 2.4, sway_speed: 1.5, phase: 0.0),
+        GateSpec(id: 3, kind: TrojanXz(disguised_mult: 4, cleansed: false), pos: (3.8, -2.5), half_width: 1.8, sway_amplitude: 0.0, sway_speed: 0.0, phase: 0.0),
+        GateSpec(id: 4, kind: Multiply(3), pos: (-2.5, -7.5), half_width: 2.1, sway_amplitude: 2.8, sway_speed: 1.6, phase: 1.3),
+    ],
+    obstacles: [
+        ObstacleSpec(pos: (0.0, -4.5), half_extents: (1.8, 0.45), sway_amplitude: 3.0, sway_speed: 1.45, phase: 0.0),
+    ],
+    crates: [
+        PowerUpCrateSpec(kind: LivepatchDrop, pos: (0.0, 4.0), hp: 45.0),
+        PowerUpCrateSpec(kind: IptablesFreeze, pos: (-4.8, -3.0), hp: 55.0),
+        PowerUpCrateSpec(kind: KillallPing, pos: (4.8, 1.5), hp: 60.0),
+    ],
+    cron_gears: [
+        CronGearSpec(pos: (0.0, -1.0), radius: 1.6, spin_speed: 3.0),
+    ],
+)

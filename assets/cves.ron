@@ -1,0 +1,51 @@
+[
+    CveMeta(
+        cve_id: "CVE-2025-55182",
+        codename: "Root2Shell / React2Shell",
+        cvss: 10.0,
+        summary: "RCE hijacker elite converting unhardened friendly Tuxes into rogue enemies.",
+        counterplay: "Route through Livepatch gates or run Cute Tux + Ferris (Rust in the Kernel).",
+    ),
+    CveMeta(
+        cve_id: "CVE-2026-145930",
+        codename: "Dirty Wrap",
+        cvss: 7.8,
+        summary: "Unprivileged kTLS mob (uid=1000) that escalates into a giant Root brute (uid=0) on gate or unhardened contact.",
+        counterplay: "Eliminate early, freeze with iptables DROP, or shield swarm with Livepatch.",
+    ),
+    CveMeta(
+        cve_id: "CVE-2024-3094",
+        codename: "XZ Backdoor",
+        cvss: 10.0,
+        summary: "Trojan supply-chain gate disguised as a green x3 multiplier that spawns backdoor agents behind your lines.",
+        counterplay: "Reveal with Wilber and cleanse with Konqi's Wayland Plasma Surge or hardened units.",
+    ),
+    CveMeta(
+        cve_id: "CVE-2026-98432",
+        codename: "TCP Use-After-Free",
+        cvss: 9.8,
+        summary: "Defeated heavy enemies leave fragile corrupted glitch echoes unless killed safely.",
+        counterplay: "Equip Ferris (Memory Safe aura) to suppress all UAF echoes.",
+    ),
+    CveMeta(
+        cve_id: "CVE-2024-6387",
+        codename: "regreSSHion",
+        cvss: 8.1,
+        summary: "SIGALRM signal race condition unleashing rapid enemy rush waves from the Monolith.",
+        counterplay: "Save an iptables DROP freeze or Team-Up Ultimate for the surge.",
+    ),
+    CveMeta(
+        cve_id: "CVE-2014-0160",
+        codename: "Heartbleed",
+        cvss: 7.5,
+        summary: "Boss fortress modifier leaking extra enemies from left and right memory-buffer edges.",
+        counterplay: "Capture side relays and split streams with | tee.",
+    ),
+    CveMeta(
+        cve_id: "CVE-2021-44228",
+        codename: "Log4Shell",
+        cvss: 10.0,
+        summary: "Boss modifier firing periodic ${jndi:...} shockwaves that knock back unhardened swarms.",
+        counterplay: "Harden units with Livepatch or push through with Champions.",
+    ),
+]

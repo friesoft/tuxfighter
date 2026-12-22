@@ -1,0 +1,44 @@
+[
+    HeroMeta(
+        id: CuteTux,
+        title: "Cute Tux",
+        tagline: "Kernel Cheer (+12% Team-Up charge)",
+        unlock_cost: 0,
+        accent_rgb: (0.18, 0.78, 1.0),
+    ),
+    HeroMeta(
+        id: Ferris,
+        title: "Ferris",
+        tagline: "Memory Safe (Blocks TCP UAF echoes)",
+        unlock_cost: 0,
+        accent_rgb: (0.96, 0.36, 0.14),
+    ),
+    HeroMeta(
+        id: Konqi,
+        title: "Konqi",
+        tagline: "Smooth Compositor (+14% swarm speed)",
+        unlock_cost: 180,
+        accent_rgb: (0.20, 0.88, 0.45),
+    ),
+    HeroMeta(
+        id: Gopher,
+        title: "Gopher",
+        tagline: "Goroutines (+16% fire rate)",
+        unlock_cost: 240,
+        accent_rgb: (0.0, 0.74, 0.88),
+    ),
+    HeroMeta(
+        id: Wilber,
+        title: "Wilber",
+        tagline: "Creative Patch (Reveals XZ Trojan gates)",
+        unlock_cost: 300,
+        accent_rgb: (0.85, 0.56, 0.25),
+    ),
+    HeroMeta(
+        id: Beastie,
+        title: "Beastie",
+        tagline: "Zero-Copy (+8% fire rate & speed)",
+        unlock_cost: 420,
+        accent_rgb: (0.95, 0.18, 0.22),
+    ),
+]

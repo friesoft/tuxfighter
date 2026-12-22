@@ -1,0 +1,26 @@
+LevelDef(
+    name: "Stage 03: Firewall Gauntlet",
+    base_name: "Enterprise Paywall v3",
+    base_hp: 1400.0,
+    wave_interval: 2.3,
+    wave_size: 5,
+    cve_interval: 11.5,
+    regresshion_interval: 19.0,
+    gates: [
+        GateSpec(id: 0, kind: Multiply(2), pos: (0.0, 7.5), half_width: 2.2, sway_amplitude: 3.0, sway_speed: 1.3, phase: 0.0),
+        GateSpec(id: 1, kind: Livepatch, pos: (-4.2, 1.5), half_width: 1.8, sway_amplitude: 0.0, sway_speed: 0.0, phase: 0.0),
+        GateSpec(id: 2, kind: Multiply(3), pos: (3.8, -4.5), half_width: 2.0, sway_amplitude: 2.0, sway_speed: 1.5, phase: 0.9),
+        GateSpec(id: 3, kind: Divide(2), pos: (-3.4, -6.5), half_width: 1.8, sway_amplitude: 1.8, sway_speed: 1.2, phase: 2.4),
+    ],
+    obstacles: [
+        ObstacleSpec(pos: (-2.5, 4.0), half_extents: (1.7, 0.45), sway_amplitude: 2.2, sway_speed: 1.15, phase: 0.0),
+        ObstacleSpec(pos: (2.5, -1.5), half_extents: (1.7, 0.45), sway_amplitude: 2.2, sway_speed: 1.15, phase: 3.14),
+    ],
+    crates: [
+        PowerUpCrateSpec(kind: LivepatchDrop, pos: (4.8, 2.5), hp: 48.0),
+        PowerUpCrateSpec(kind: IptablesFreeze, pos: (0.0, -3.5), hp: 55.0),
+    ],
+    cron_gears: [
+        CronGearSpec(pos: (0.0, 0.5), radius: 1.5, spin_speed: 2.4),
+    ],
+)

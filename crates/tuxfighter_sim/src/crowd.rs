@@ -1,8 +1,8 @@
 use bevy::prelude::*;
 
 use crate::components::{
-    LaneObstacle, MatchStats, PlayerInputState, PlayerLauncher, SimConfig, SimPosition,
-    SimVelocity, SwarmUnit, Team,
+    CronGear, LaneObstacle, MatchStats, PlayerInputState, PlayerLauncher, RepositoryUpgrades,
+    SimConfig, SimFeedback, SimPosition, SimVelocity, SpeedPad, SwarmUnit, Team,
 };
 use crate::heroes::HeroLoadout;
 use crate::powerups::ActivePowerUps;
@@ -16,10 +16,12 @@ pub fn update_launcher(
     input: Res<PlayerInputState>,
     config: Res<SimConfig>,
     loadout: Res<HeroLoadout>,
+    upgrades: Res<RepositoryUpgrades>,
     powerups: Res<ActivePowerUps>,
     mut launcher_q: Query<&mut PlayerLauncher>,
     units_q: Query<&SwarmUnit>,
     mut stats: ResMut<MatchStats>,
+    mut feedback: MessageWriter<SimFeedback>,
 ) {
     let dt = time.delta_secs();
     let Ok(mut launcher) = launcher_q.single_mut() else {
@@ -45,8 +47,10 @@ pub fn update_launcher(
     }
 
     let mods = loadout.modifiers();
-    let effective_rate =
-        launcher.base_fire_rate * mods.fire_rate_mult * powerups.fire_rate_multiplier();
+    let effective_rate = launcher.base_fire_rate
+        * upgrades.fire_rate_mult()
+        * mods.fire_rate_mult
+        * powerups.fire_rate_multiplier();
     launcher.fire_cooldown = 1.0 / effective_rate.max(0.5);
     launcher.recoil = 0.45;
     launcher.ultimate_charge =
@@ -54,14 +58,22 @@ pub fn update_launcher(
 
     let friendly_count = units_q.iter().filter(|u| u.team == Team::Friendly).count();
 
-    let offsets: &[f32] = if powerups.is_twin_stream() {
-        &[-0.75, 0.75]
+    let base_offsets = upgrades.selected_launcher.volley_offsets();
+    let mut spawn_offsets: Vec<f32> = Vec::with_capacity(base_offsets.len() * 2);
+    if powerups.is_twin_stream() {
+        for &ox in base_offsets {
+            spawn_offsets.push(ox - 0.55);
+            spawn_offsets.push(ox + 0.55);
+        }
     } else {
-        &[0.0]
-    };
+        spawn_offsets.extend_from_slice(base_offsets);
+    }
 
     let unit_kind = loadout.swarm_unit_kind();
-    for (idx, &ox) in offsets.iter().enumerate() {
+    let hp_mult = upgrades.unit_hp_mult();
+    let mut fired_any = false;
+
+    for (idx, ox) in spawn_offsets.into_iter().enumerate() {
         if friendly_count + idx >= config.max_units_per_team {
             break;
         }
@@ -72,6 +84,8 @@ pub fn update_launcher(
             (stats.friendly_spawned as f32 * 0.73) % std::f32::consts::TAU,
         );
         unit.speed *= mods.speed_mult;
+        unit.max_hp *= hp_mult;
+        unit.hp *= hp_mult;
         if powerups.is_giant_swarm() {
             unit.max_hp *= 1.35;
             unit.hp *= 1.35;
@@ -85,16 +99,25 @@ pub fn update_launcher(
             SimVelocity(Vec2::new(0.0, -speed)),
         ));
         stats.friendly_spawned += 1;
+        fired_any = true;
+    }
+
+    if fired_any {
+        feedback.write(SimFeedback::UnitFired {
+            pos: Vec2::new(launcher.x, config.player_z - 1.05),
+        });
     }
 }
 
-/// Oscillates sliding `iptables` firewall obstacles inside the lane.
+/// Oscillates sliding `iptables` firewall obstacles and spins `cron` gears inside the lane.
 pub fn update_obstacles(
     time: Res<Time<Fixed>>,
     config: Res<SimConfig>,
     mut obstacles_q: Query<(&LaneObstacle, &mut SimPosition)>,
+    mut gears_q: Query<&mut CronGear>,
 ) {
     let elapsed = time.elapsed_secs();
+    let dt = time.delta_secs();
     for (obs, mut pos) in &mut obstacles_q {
         pos.snapshot();
         if obs.sway_amplitude > 0.0 {
@@ -104,31 +127,39 @@ pub fn update_obstacles(
                 .clamp(-max_x, max_x);
         }
     }
+    for mut gear in &mut gears_q {
+        gear.angle = (gear.angle + gear.spin_speed * dt) % std::f32::consts::TAU;
+    }
 }
 
-/// Rebuilds the spatial hash grid and integrates crowd movement, soft separation, and obstacle collisions.
+/// Rebuilds the spatial hash grid and integrates crowd movement, soft separation, `-O3` speed pads,
+/// rotating `cron` gears, and analytical `iptables` obstacle collisions.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn step_crowd_physics(
     time: Res<Time<Fixed>>,
     config: Res<SimConfig>,
     powerups: Res<ActivePowerUps>,
     mut grid: ResMut<SpatialHashGrid>,
     obstacles_q: Query<(&LaneObstacle, &SimPosition), Without<SwarmUnit>>,
-    mut units_q: Query<(Entity, &SwarmUnit, &mut SimPosition, &mut SimVelocity)>,
+    gears_q: Query<(&CronGear, &SimPosition), (Without<SwarmUnit>, Without<LaneObstacle>)>,
+    pads_q: Query<
+        (&SpeedPad, &SimPosition),
+        (Without<SwarmUnit>, Without<LaneObstacle>, Without<CronGear>),
+    >,
+    mut units_q: Query<(Entity, &mut SwarmUnit, &mut SimPosition, &mut SimVelocity)>,
 ) {
     let dt = time.delta_secs();
     let frozen_enemies = powerups.is_enemies_frozen();
 
-    // Snapshot previous positions and populate spatial hash.
     grid.clear();
     let mut snapshot: Vec<(Entity, Vec2, Team, f32)> = Vec::with_capacity(units_q.iter().len());
-    for (entity, unit, mut pos, _) in &mut units_q {
+    for (entity, mut unit, mut pos, _) in &mut units_q {
         pos.snapshot();
+        unit.speed_boost_timer = (unit.speed_boost_timer - dt).max(0.0);
         grid.insert(entity, pos.current);
         snapshot.push((entity, pos.current, unit.team, unit.radius));
     }
 
-    // Build quick lookup map via Entity index slice or HashMap-free direct query via get().
-    // Compute soft separation vectors from the 3x3 spatial hash neighborhood.
     let mut sep_forces: Vec<(Entity, Vec2)> = Vec::with_capacity(snapshot.len());
     for &(entity, my_pos, my_team, my_radius) in &snapshot {
         let mut push = Vec2::ZERO;
@@ -155,21 +186,45 @@ pub fn step_crowd_physics(
         .iter()
         .map(|(obs, pos)| (pos.current, obs.half_extents))
         .collect();
+    let gears: Vec<(Vec2, f32, f32)> = gears_q
+        .iter()
+        .map(|(g, pos)| (pos.current, g.radius, g.spin_speed))
+        .collect();
+    let pads: Vec<(Vec2, Vec2, f32)> = pads_q
+        .iter()
+        .map(|(p, pos)| (pos.current, p.half_extents, p.boost_mult))
+        .collect();
 
     for (entity, sep) in sep_forces {
-        let Ok((_, unit, mut pos, mut vel)) = units_q.get_mut(entity) else {
+        let Ok((_, mut unit, mut pos, mut vel)) = units_q.get_mut(entity) else {
             continue;
         };
 
+        // Check `-O3` speed pad overlap for friendly units.
+        let mut speed_mult: f32 = if unit.speed_boost_timer > 0.0 {
+            1.45
+        } else {
+            1.0
+        };
+        if unit.team == Team::Friendly {
+            for &(pad_center, pad_half, boost) in &pads {
+                if (pos.current.x - pad_center.x).abs() <= pad_half.x
+                    && (pos.current.y - pad_center.y).abs() <= pad_half.y
+                {
+                    unit.speed_boost_timer = 1.6;
+                    speed_mult = speed_mult.max(boost);
+                }
+            }
+        }
+
         let forward_y = if unit.team == Team::Friendly {
-            -unit.speed
+            -unit.speed * speed_mult
         } else if frozen_enemies {
             0.0
         } else {
             unit.speed
         };
 
-        // Slight inward pull toward center near enemy base so swarms converge on the monolith.
         let funnel_x = if unit.team == Team::Friendly && pos.current.y < config.enemy_base_z + 5.5 {
             -pos.current.x * 1.1
         } else {
@@ -180,7 +235,24 @@ pub fn step_crowd_physics(
         vel.0 = vel.0.lerp(desired_vel, (dt * 10.0).min(1.0));
         pos.current += vel.0 * dt;
 
-        // Analytical circle-vs-AABB resolution against lane obstacles.
+        // Rotating `cron` gear radial + tangential deflection.
+        for &(gear_center, gear_r, spin_speed) in &gears {
+            let diff = pos.current - gear_center;
+            let dist_sq = diff.length_squared();
+            let min_r = gear_r + unit.radius;
+            if dist_sq < min_r * min_r {
+                let normal = if dist_sq > 1e-6 {
+                    diff / dist_sq.sqrt()
+                } else {
+                    Vec2::X
+                };
+                pos.current = gear_center + normal * min_r;
+                let tangent = Vec2::new(-normal.y, normal.x) * spin_speed.signum();
+                vel.0 += normal * 3.5 + tangent * 4.5;
+            }
+        }
+
+        // Analytical circle-vs-AABB resolution against `iptables` obstacles.
         for &(obs_center, half) in &obstacles {
             let closest = Vec2::new(
                 pos.current
@@ -197,7 +269,6 @@ pub fn step_crowd_physics(
                     let dist = dist_sq.sqrt();
                     pos.current += (diff / dist) * (unit.radius - dist);
                 } else {
-                    // Push sideways out of obstacle center.
                     let sign = if pos.current.x >= obs_center.x {
                         1.0
                     } else {
@@ -208,7 +279,6 @@ pub fn step_crowd_physics(
             }
         }
 
-        // Clamp within lane walls.
         let limit_x = config.lane_half_width - unit.radius;
         pos.current.x = pos.current.x.clamp(-limit_x, limit_x);
         pos.current.y = pos

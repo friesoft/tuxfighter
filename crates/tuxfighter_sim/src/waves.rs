@@ -2,13 +2,14 @@ use bevy::prelude::*;
 use rand::Rng;
 
 use crate::components::{
-    EnemyBase, MatchStats, SimConfig, SimFeedback, SimPosition, SimVelocity, SwarmUnit, Team,
-    UnitKind,
+    BossModifier, EnemyBase, MatchStats, SimConfig, SimFeedback, SimPosition, SimVelocity,
+    SwarmUnit, Team, UnitKind,
 };
 use crate::gates::SimRng;
 use crate::powerups::ActivePowerUps;
 
-/// Spawns regular enemy waves, CVE elites (Root2Shell / Dirty Wrap), and regreSSHion surge waves.
+/// Spawns regular enemy waves, CVE elites (Root2Shell / Dirty Wrap), regreSSHion surge waves,
+/// and Boss Modifiers (Heartbleed side memory-buffer leaks & Log4Shell `${jndi}` shockwaves).
 #[allow(clippy::too_many_arguments)]
 pub fn spawn_enemy_waves(
     mut commands: Commands,
@@ -17,7 +18,7 @@ pub fn spawn_enemy_waves(
     powerups: Res<ActivePowerUps>,
     mut rng: ResMut<SimRng>,
     mut base_q: Query<(&mut EnemyBase, &SimPosition)>,
-    units_q: Query<&SwarmUnit>,
+    mut units_q: Query<(&mut SwarmUnit, &mut SimPosition), Without<EnemyBase>>,
     mut stats: ResMut<MatchStats>,
     mut feedback: MessageWriter<SimFeedback>,
 ) {
@@ -30,7 +31,10 @@ pub fn spawn_enemy_waves(
         return;
     };
 
-    let mut enemy_count = units_q.iter().filter(|u| u.team == Team::Enemy).count();
+    let mut enemy_count = units_q
+        .iter()
+        .filter(|(u, _)| u.team == Team::Enemy)
+        .count();
 
     base.spawn_timer -= dt;
     if base.spawn_timer <= 0.0 {
@@ -106,6 +110,73 @@ pub fn spawn_enemy_waves(
             cve_id: "CVE-2024-6387".to_string(),
             headline,
         });
+    }
+
+    // Boss modifiers (Heartbleed / Log4Shell / MultiCveCitadel).
+    if base.boss_modifier != BossModifier::None {
+        base.boss_timer -= dt;
+        if base.boss_timer <= 0.0 {
+            base.boss_timer = 10.5;
+            let trigger_heartbleed = matches!(
+                base.boss_modifier,
+                BossModifier::HeartbleedLeak | BossModifier::MultiCveCitadel
+            );
+            let trigger_log4shell = matches!(
+                base.boss_modifier,
+                BossModifier::Log4ShellShockwave | BossModifier::MultiCveCitadel
+            );
+
+            if trigger_heartbleed {
+                for side in [-1.0_f32, 1.0] {
+                    for i in 0..2 {
+                        if enemy_count >= config.max_units_per_team {
+                            break;
+                        }
+                        enemy_count += 1;
+                        let leak_pos =
+                            Vec2::new(side * (config.lane_half_width - 0.6), -4.0 + i as f32 * 1.4);
+                        let u = SwarmUnit::spawn_stats(
+                            Team::Enemy,
+                            UnitKind::TelemetryDrone,
+                            false,
+                            rng.0.random_range(0.0..std::f32::consts::TAU),
+                        );
+                        let speed = u.speed;
+                        commands.spawn((
+                            u,
+                            SimPosition::new(leak_pos),
+                            SimVelocity(Vec2::new(-side * 1.2, speed)),
+                        ));
+                    }
+                }
+                let headline = "[CVE-2014-0160] Heartbleed Memory Buffer Leak!".to_string();
+                stats.last_advisory = Some(headline.clone());
+                stats.advisory_timer = 2.8;
+                feedback.write(SimFeedback::CveAdvisory {
+                    cve_id: "CVE-2014-0160".to_string(),
+                    headline,
+                });
+            }
+
+            if trigger_log4shell {
+                for (mut unit, mut pos) in &mut units_q {
+                    if unit.team == Team::Friendly
+                        && !unit.hardened
+                        && !matches!(unit.kind, UnitKind::Champion(_))
+                    {
+                        unit.hp -= 8.0;
+                        pos.current.y = (pos.current.y + 2.4).min(config.player_z - 1.2);
+                    }
+                }
+                let headline = "[CVE-2021-44228] Log4Shell ${jndi} Shockwave!".to_string();
+                stats.last_advisory = Some(headline.clone());
+                stats.advisory_timer = 2.8;
+                feedback.write(SimFeedback::CveAdvisory {
+                    cve_id: "CVE-2021-44228".to_string(),
+                    headline,
+                });
+            }
+        }
     }
 }
 

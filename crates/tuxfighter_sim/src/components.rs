@@ -51,6 +51,117 @@ pub struct PlayerInputState {
     pub trigger_ultimate: bool,
 }
 
+/// Unlockable Package Manager Launchers with distinct firing profiles.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum LauncherKind {
+    #[default]
+    AptCannon,
+    PacmanBlaster,
+    CargoCatapult,
+    NixLauncher,
+    FlatpakTwin,
+}
+
+impl LauncherKind {
+    pub const ALL: [LauncherKind; 5] = [
+        LauncherKind::AptCannon,
+        LauncherKind::PacmanBlaster,
+        LauncherKind::CargoCatapult,
+        LauncherKind::NixLauncher,
+        LauncherKind::FlatpakTwin,
+    ];
+
+    pub fn display_name(self) -> &'static str {
+        match self {
+            LauncherKind::AptCannon => "apt-cannon",
+            LauncherKind::PacmanBlaster => "pacman-blaster",
+            LauncherKind::CargoCatapult => "cargo-catapult",
+            LauncherKind::NixLauncher => "nix-launcher",
+            LauncherKind::FlatpakTwin => "flatpak-twin",
+        }
+    }
+
+    pub fn unlock_cost(self) -> u32 {
+        match self {
+            LauncherKind::AptCannon => 0,
+            LauncherKind::PacmanBlaster => 150,
+            LauncherKind::CargoCatapult => 220,
+            LauncherKind::NixLauncher => 280,
+            LauncherKind::FlatpakTwin => 360,
+        }
+    }
+
+    pub fn fire_rate_mult(self) -> f32 {
+        match self {
+            LauncherKind::AptCannon => 1.0,
+            LauncherKind::PacmanBlaster => 1.38,
+            LauncherKind::CargoCatapult => 0.78,
+            LauncherKind::NixLauncher => 0.58,
+            LauncherKind::FlatpakTwin => 0.85,
+        }
+    }
+
+    pub fn hp_mult(self) -> f32 {
+        match self {
+            LauncherKind::CargoCatapult => 1.45,
+            _ => 1.0,
+        }
+    }
+
+    /// Relative X offsets per shot fired by this launcher.
+    pub fn volley_offsets(self) -> &'static [f32] {
+        match self {
+            LauncherKind::AptCannon | LauncherKind::PacmanBlaster | LauncherKind::CargoCatapult => {
+                &[0.0]
+            }
+            LauncherKind::NixLauncher => &[-0.55, 0.0, 0.55],
+            LauncherKind::FlatpakTwin => &[-0.65, 0.65],
+        }
+    }
+}
+
+/// Persistent Repository Upgrades applied inside simulation systems.
+#[derive(Resource, Debug, Clone, Serialize, Deserialize)]
+pub struct RepositoryUpgrades {
+    pub fire_rate_level: u8,
+    pub unit_hp_level: u8,
+    pub powerup_duration_level: u8,
+    pub selected_launcher: LauncherKind,
+    pub unlocked_launchers: Vec<LauncherKind>,
+}
+
+impl Default for RepositoryUpgrades {
+    fn default() -> Self {
+        Self {
+            fire_rate_level: 1,
+            unit_hp_level: 1,
+            powerup_duration_level: 1,
+            selected_launcher: LauncherKind::AptCannon,
+            unlocked_launchers: vec![LauncherKind::AptCannon],
+        }
+    }
+}
+
+impl RepositoryUpgrades {
+    pub fn fire_rate_mult(&self) -> f32 {
+        (1.0 + (self.fire_rate_level.saturating_sub(1) as f32) * 0.12)
+            * self.selected_launcher.fire_rate_mult()
+    }
+
+    pub fn unit_hp_mult(&self) -> f32 {
+        (1.0 + (self.unit_hp_level.saturating_sub(1) as f32) * 0.14)
+            * self.selected_launcher.hp_mult()
+    }
+
+    pub fn powerup_duration_mult(&self) -> f32 {
+        1.0 + (self.powerup_duration_level.saturating_sub(1) as f32) * 0.18
+    }
+
+    pub fn upgrade_cost(current_level: u8) -> u32 {
+        60 + (current_level as u32) * 45
+    }
+}
+
 /// 2D XZ simulation position with previous-tick snapshot for smooth >60 FPS interpolation.
 #[derive(Component, Debug, Clone, Copy, Default)]
 pub struct SimPosition {
@@ -114,6 +225,16 @@ impl HeroId {
             HeroId::Beastie => "Beastie",
         }
     }
+
+    pub fn unlock_cost(self) -> u32 {
+        match self {
+            HeroId::CuteTux | HeroId::Ferris => 0,
+            HeroId::Konqi => 180,
+            HeroId::Gopher => 240,
+            HeroId::Wilber => 300,
+            HeroId::Beastie => 420,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -153,6 +274,8 @@ pub struct SwarmUnit {
     pub passed_gates: u64,
     /// Cooldown timer for elite CVE special attacks (e.g., Root2Shell hijack pulse).
     pub special_cooldown: f32,
+    /// Remaining `-O3` speed pad boost duration in seconds.
+    pub speed_boost_timer: f32,
     /// Visual bounce phase seed for smooth procedural waddle.
     pub anim_phase: f32,
 }
@@ -185,6 +308,7 @@ impl SwarmUnit {
             hardened,
             passed_gates: 0,
             special_cooldown: 2.5,
+            speed_boost_timer: 0.0,
             anim_phase,
         }
     }
@@ -306,6 +430,43 @@ pub struct LaneObstacle {
     pub phase: f32,
 }
 
+/// Rotating `cron` gear obstacle that deflects passing swarms radially.
+#[derive(Component, Debug, Clone)]
+pub struct CronGear {
+    pub radius: f32,
+    pub spin_speed: f32,
+    pub angle: f32,
+}
+
+/// `-O3` Overclock speed strip accelerating friendly units passing across it.
+#[derive(Component, Debug, Clone)]
+pub struct SpeedPad {
+    pub half_extents: Vec2,
+    pub boost_mult: f32,
+}
+
+/// Intermediate relay tower; capturing it converts it to spawn friendly Mini-Tux reinforcements.
+#[derive(Component, Debug, Clone)]
+pub struct CaptureRelay {
+    pub owner: Team,
+    pub hp: f32,
+    pub max_hp: f32,
+    pub radius: f32,
+    pub spawn_timer: f32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum BossModifier {
+    #[default]
+    None,
+    /// CVE-2014-0160: leaks flanking enemy units from left/right memory-buffer edges.
+    HeartbleedLeak,
+    /// CVE-2021-44228: periodic `${jndi:...}` shockwave knocking back unhardened units.
+    Log4ShellShockwave,
+    /// Final Citadel: alternates Heartbleed leaks & Log4Shell shockwaves.
+    MultiCveCitadel,
+}
+
 #[derive(Component, Debug, Clone)]
 pub struct PlayerLauncher {
     pub x: f32,
@@ -346,15 +507,19 @@ pub struct EnemyBase {
     pub cve_interval: f32,
     pub regresshion_timer: f32,
     pub regresshion_interval: f32,
+    pub boss_modifier: BossModifier,
+    pub boss_timer: f32,
 }
 
 /// Track match stats and soft currency earned during a stage.
 #[derive(Resource, Debug, Clone, Default)]
 pub struct MatchStats {
     pub level_index: usize,
+    pub stage_name: String,
     pub friendly_spawned: u32,
     pub enemies_defeated: u32,
     pub cves_neutralized: u32,
+    pub relays_captured: u32,
     pub commits_earned: u32,
     pub elapsed_secs: f32,
     pub last_advisory: Option<String>,
@@ -364,6 +529,9 @@ pub struct MatchStats {
 /// Buffered simulation events consumed by `tuxfighter_app` for UI banners, VFX, and audio.
 #[derive(Message, Debug, Clone)]
 pub enum SimFeedback {
+    UnitFired {
+        pos: Vec2,
+    },
     GateTriggered {
         pos: Vec2,
         label: String,
@@ -373,12 +541,19 @@ pub enum SimFeedback {
         kind: PowerUpKind,
         pos: Vec2,
     },
+    RelayCaptured {
+        pos: Vec2,
+    },
     TeamUpUnleashed {
         title: String,
     },
     CveAdvisory {
         cve_id: String,
         headline: String,
+    },
+    UnitDefeated {
+        pos: Vec2,
+        team: Team,
     },
     BaseDamaged {
         remaining_hp: f32,

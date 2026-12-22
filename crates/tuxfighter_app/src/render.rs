@@ -1,7 +1,7 @@
 use bevy::prelude::*;
 use tuxfighter_sim::components::{
-    EnemyBase, Gate, GateKind, HeroId, LaneObstacle, PowerUpCrate, SimConfig, SimPosition,
-    SwarmUnit, Team, UnitKind,
+    CaptureRelay, CronGear, EnemyBase, Gate, GateKind, HeroId, LaneObstacle, PowerUpCrate,
+    SimConfig, SimPosition, SpeedPad, SwarmUnit, Team, UnitKind,
 };
 use tuxfighter_sim::heroes::HeroLoadout;
 
@@ -35,6 +35,10 @@ pub struct BattleRenderAssets {
     pub mat_gate_frame: Handle<StandardMaterial>,
     pub mat_obstacle: Handle<StandardMaterial>,
     pub mat_crate: Handle<StandardMaterial>,
+    pub mat_speed_pad: Handle<StandardMaterial>,
+    pub mat_cron_gear: Handle<StandardMaterial>,
+    pub mat_relay_enemy: Handle<StandardMaterial>,
+    pub mat_relay_friendly: Handle<StandardMaterial>,
     pub mat_monolith: Handle<StandardMaterial>,
     pub mat_monolith_core: Handle<StandardMaterial>,
 }
@@ -44,6 +48,9 @@ pub struct BattleSceneVisual;
 
 #[derive(Component)]
 pub struct GatePaneVisual;
+
+#[derive(Component)]
+pub struct RelayCoreVisual;
 
 #[derive(Component)]
 pub struct UnitVisualAttached;
@@ -58,6 +65,15 @@ pub struct ObstacleVisualAttached;
 pub struct CrateVisualAttached;
 
 #[derive(Component)]
+pub struct GearVisualAttached;
+
+#[derive(Component)]
+pub struct SpeedPadVisualAttached;
+
+#[derive(Component)]
+pub struct RelayVisualAttached;
+
+#[derive(Component)]
 pub struct BaseVisualAttached;
 
 pub fn setup_render_assets_and_arena(
@@ -66,7 +82,6 @@ pub fn setup_render_assets_and_arena(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
-    // Smooth, high-segment primitives (UV spheres & capsules) for polished stylized PBR 3D!
     let unit_body_mesh = meshes.add(Sphere::new(0.36).mesh().uv(28, 18));
     let unit_belly_mesh = meshes.add(Sphere::new(0.28).mesh().uv(24, 16));
     let unit_beak_mesh = meshes.add(Cone::new(0.11, 0.22).mesh().resolution(20));
@@ -197,6 +212,34 @@ pub fn setup_render_assets_and_arena(
             perceptual_roughness: 0.18,
             ..default()
         }),
+        mat_speed_pad: materials.add(StandardMaterial {
+            base_color: Color::srgba(0.12, 0.96, 0.82, 0.62),
+            emissive: LinearRgba::rgb(0.2, 2.4, 1.9),
+            alpha_mode: AlphaMode::Blend,
+            perceptual_roughness: 0.15,
+            ..default()
+        }),
+        mat_cron_gear: materials.add(StandardMaterial {
+            base_color: Color::srgb(0.78, 0.84, 0.94),
+            emissive: LinearRgba::rgb(0.4, 0.7, 1.2),
+            metallic: 0.82,
+            perceptual_roughness: 0.2,
+            ..default()
+        }),
+        mat_relay_enemy: materials.add(StandardMaterial {
+            base_color: Color::srgb(0.95, 0.20, 0.32),
+            emissive: LinearRgba::rgb(2.8, 0.35, 0.5),
+            metallic: 0.4,
+            perceptual_roughness: 0.2,
+            ..default()
+        }),
+        mat_relay_friendly: materials.add(StandardMaterial {
+            base_color: Color::srgb(0.15, 0.85, 1.0),
+            emissive: LinearRgba::rgb(0.4, 2.4, 3.4),
+            metallic: 0.4,
+            perceptual_roughness: 0.18,
+            ..default()
+        }),
         mat_monolith: materials.add(StandardMaterial {
             base_color: Color::srgb(0.14, 0.13, 0.20),
             metallic: 0.72,
@@ -211,7 +254,6 @@ pub fn setup_render_assets_and_arena(
         }),
     };
 
-    // Build sleek smooth PBR battle deck & glowing terminal lane rails.
     let lane_width = config.lane_half_width * 2.0;
     let lane_len = (config.player_z - config.enemy_base_z) + 6.0;
     let lane_center_z = (config.player_z + config.enemy_base_z) * 0.5;
@@ -236,7 +278,6 @@ pub fn setup_render_assets_and_arena(
         ..default()
     });
 
-    // Main smooth floor deck.
     commands.spawn((
         BattleSceneVisual,
         Mesh3d(meshes.add(Cuboid::new(lane_width + 0.8, 0.4, lane_len))),
@@ -244,7 +285,6 @@ pub fn setup_render_assets_and_arena(
         Transform::from_xyz(0.0, -0.2, lane_center_z),
     ));
 
-    // Left & right glowing cyber-Linux rails.
     for side in [-1.0_f32, 1.0] {
         commands.spawn((
             BattleSceneVisual,
@@ -262,7 +302,6 @@ pub fn setup_render_assets_and_arena(
         ));
     }
 
-    // Kernel Panic defense line near the bottom of the lane.
     commands.spawn((
         BattleSceneVisual,
         Mesh3d(meshes.add(Cuboid::new(lane_width, 0.06, 0.22))),
@@ -270,7 +309,6 @@ pub fn setup_render_assets_and_arena(
         Transform::from_xyz(0.0, 0.03, config.player_z - 0.1),
     ));
 
-    // Spawn the Player's Package Manager Launcher with Cute Tux Hero + Partner mascot!
     let cannon_mat = materials.add(StandardMaterial {
         base_color: Color::srgb(0.18, 0.56, 0.96),
         metallic: 0.58,
@@ -292,7 +330,6 @@ pub fn setup_render_assets_and_arena(
             Visibility::default(),
         ))
         .with_children(|parent| {
-            // Smooth rounded launcher chassis.
             parent.spawn((
                 Mesh3d(
                     meshes.add(
@@ -306,16 +343,13 @@ pub fn setup_render_assets_and_arena(
                 Transform::from_xyz(0.0, 0.0, 0.15)
                     .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)),
             ));
-            // Smooth twin-ring barrel pointing up the lane (-Z).
             parent.spawn((
                 Mesh3d(meshes.add(Cylinder::new(0.32, 1.15).mesh().resolution(28))),
                 MeshMaterial3d(barrel_mat),
                 Transform::from_xyz(0.0, 0.18, -0.75)
                     .with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
             ));
-            // Cute Tux Hero perched proudly on top of the launcher!
             spawn_cute_tux_parts(parent, &assets, Vec3::new(0.0, 0.88, 0.15), 1.35, true);
-            // Cute Partner mascot (Ferris-colored buddy) cheering right beside Tux!
             parent.spawn((
                 Mesh3d(assets.unit_body_mesh.clone()),
                 MeshMaterial3d(assets.mat_ferris.clone()),
@@ -333,20 +367,17 @@ fn spawn_cute_tux_parts(
     scale: f32,
     include_scarf: bool,
 ) {
-    // Plump smooth glossy penguin body.
     parent.spawn((
         Mesh3d(assets.unit_body_mesh.clone()),
         MeshMaterial3d(assets.mat_tux_dark.clone()),
         Transform::from_translation(offset).with_scale(Vec3::new(1.0, 1.18, 0.95) * scale),
     ));
-    // Soft white belly.
     parent.spawn((
         Mesh3d(assets.unit_belly_mesh.clone()),
         MeshMaterial3d(assets.mat_tux_belly.clone()),
         Transform::from_translation(offset + Vec3::new(0.0, -0.04, -0.14) * scale)
             .with_scale(Vec3::new(0.92, 1.08, 0.78) * scale),
     ));
-    // Cute orange beak.
     parent.spawn((
         Mesh3d(assets.unit_beak_mesh.clone()),
         MeshMaterial3d(assets.mat_tux_beak.clone()),
@@ -354,7 +385,6 @@ fn spawn_cute_tux_parts(
             .with_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2))
             .with_scale(Vec3::splat(scale)),
     ));
-    // Expressive glossy eyes.
     for ex in [-0.11_f32, 0.11] {
         parent.spawn((
             Mesh3d(assets.unit_eye_mesh.clone()),
@@ -373,8 +403,7 @@ fn spawn_cute_tux_parts(
     }
 }
 
-/// Attaches smooth PBR 3D meshes to newly spawned `SwarmUnit`, `Gate`, `LaneObstacle`,
-/// `PowerUpCrate`, and `EnemyBase` entities from `tuxfighter_sim`.
+/// Attaches smooth PBR 3D meshes to newly spawned simulation entities.
 #[allow(clippy::too_many_arguments)]
 pub fn attach_sim_visuals(
     mut commands: Commands,
@@ -385,6 +414,9 @@ pub fn attach_sim_visuals(
     new_gates: Query<(Entity, &Gate, &SimPosition), Without<GateVisualAttached>>,
     new_obstacles: Query<(Entity, &LaneObstacle, &SimPosition), Without<ObstacleVisualAttached>>,
     new_crates: Query<(Entity, &PowerUpCrate, &SimPosition), Without<CrateVisualAttached>>,
+    new_gears: Query<(Entity, &CronGear, &SimPosition), Without<GearVisualAttached>>,
+    new_pads: Query<(Entity, &SpeedPad, &SimPosition), Without<SpeedPadVisualAttached>>,
+    new_relays: Query<(Entity, &CaptureRelay, &SimPosition), Without<RelayVisualAttached>>,
     new_bases: Query<(Entity, &EnemyBase, &SimPosition), Without<BaseVisualAttached>>,
 ) {
     let reveal_trojans = loadout.modifiers().reveal_trojans;
@@ -508,6 +540,78 @@ pub fn attach_sim_visuals(
         ));
     }
 
+    for (entity, gear, pos) in &new_gears {
+        let hub = meshes.add(Cylinder::new(gear.radius * 0.42, 0.9).mesh().resolution(24));
+        let blade = meshes.add(Cuboid::new(gear.radius * 2.0, 0.55, 0.28));
+        commands
+            .entity(entity)
+            .insert((
+                GearVisualAttached,
+                Transform::from_xyz(pos.current.x, 0.55, pos.current.y),
+                Visibility::default(),
+            ))
+            .with_children(|parent| {
+                parent.spawn((Mesh3d(hub), MeshMaterial3d(assets.mat_cron_gear.clone())));
+                parent.spawn((
+                    Mesh3d(blade.clone()),
+                    MeshMaterial3d(assets.mat_cron_gear.clone()),
+                ));
+                parent.spawn((
+                    Mesh3d(blade),
+                    MeshMaterial3d(assets.mat_cron_gear.clone()),
+                    Transform::from_rotation(Quat::from_rotation_y(std::f32::consts::FRAC_PI_2)),
+                ));
+            });
+    }
+
+    for (entity, pad, pos) in &new_pads {
+        let strip = meshes.add(Cuboid::new(
+            pad.half_extents.x * 2.0,
+            0.05,
+            pad.half_extents.y * 2.0,
+        ));
+        commands.entity(entity).insert((
+            SpeedPadVisualAttached,
+            Mesh3d(strip),
+            MeshMaterial3d(assets.mat_speed_pad.clone()),
+            Transform::from_xyz(pos.current.x, 0.04, pos.current.y),
+        ));
+    }
+
+    for (entity, relay, pos) in &new_relays {
+        let tower = meshes.add(
+            Cylinder::new(relay.radius * 0.78, 2.2)
+                .mesh()
+                .resolution(28),
+        );
+        let orb = meshes.add(Sphere::new(relay.radius * 0.52).mesh().uv(24, 16));
+        let core_mat = if relay.owner == Team::Friendly {
+            assets.mat_relay_friendly.clone()
+        } else {
+            assets.mat_relay_enemy.clone()
+        };
+        commands
+            .entity(entity)
+            .insert((
+                RelayVisualAttached,
+                Transform::from_xyz(pos.current.x, 0.0, pos.current.y),
+                Visibility::default(),
+            ))
+            .with_children(|parent| {
+                parent.spawn((
+                    Mesh3d(tower),
+                    MeshMaterial3d(assets.mat_monolith.clone()),
+                    Transform::from_xyz(0.0, 1.1, 0.0),
+                ));
+                parent.spawn((
+                    RelayCoreVisual,
+                    Mesh3d(orb),
+                    MeshMaterial3d(core_mat),
+                    Transform::from_xyz(0.0, 2.55, 0.0),
+                ));
+            });
+    }
+
     for (entity, base, pos) in &new_bases {
         let tower_mesh = meshes.add(Cylinder::new(base.radius, 4.4).mesh().resolution(36));
         let core_mesh = meshes.add(Sphere::new(base.radius * 0.62).mesh().uv(28, 20));
@@ -533,13 +637,21 @@ pub fn attach_sim_visuals(
     }
 }
 
-/// Keeps gate pane material in sync when *Open Canvas* repaints red gates green or *Plasma Surge*
-/// cleanses an *XZ Backdoor* Trojan gate.
-pub fn sync_gate_materials(
+/// Syncs gate materials (Open Canvas / Plasma Surge) and Capture Relay core glow when captured.
+#[allow(clippy::type_complexity)]
+pub fn sync_dynamic_materials(
     assets: Res<BattleRenderAssets>,
     loadout: Res<HeroLoadout>,
     gates_q: Query<(&Gate, &Children)>,
-    mut pane_q: Query<&mut MeshMaterial3d<StandardMaterial>, With<GatePaneVisual>>,
+    relays_q: Query<(&CaptureRelay, &Children)>,
+    mut pane_q: Query<
+        &mut MeshMaterial3d<StandardMaterial>,
+        (With<GatePaneVisual>, Without<RelayCoreVisual>),
+    >,
+    mut relay_core_q: Query<
+        &mut MeshMaterial3d<StandardMaterial>,
+        (With<RelayCoreVisual>, Without<GatePaneVisual>),
+    >,
 ) {
     let reveal_trojans = loadout.modifiers().reveal_trojans;
     for (gate, children) in &gates_q {
@@ -564,6 +676,21 @@ pub fn sync_gate_materials(
 
         for child in children.iter() {
             if let Ok(mut mat) = pane_q.get_mut(child)
+                && mat.0 != desired
+            {
+                mat.0 = desired.clone();
+            }
+        }
+    }
+
+    for (relay, children) in &relays_q {
+        let desired = if relay.owner == Team::Friendly {
+            assets.mat_relay_friendly.clone()
+        } else {
+            assets.mat_relay_enemy.clone()
+        };
+        for child in children.iter() {
+            if let Ok(mut mat) = relay_core_q.get_mut(child)
                 && mat.0 != desired
             {
                 mat.0 = desired.clone();

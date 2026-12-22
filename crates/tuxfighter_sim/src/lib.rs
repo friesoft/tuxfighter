@@ -11,9 +11,12 @@ pub mod waves;
 
 use bevy::prelude::*;
 
-use crate::components::{MatchState, MatchStats, PlayerInputState, SimConfig, SimFeedback};
+use crate::components::{
+    MatchState, MatchStats, PlayerInputState, RepositoryUpgrades, SimConfig, SimFeedback,
+};
 use crate::gates::SimRng;
 use crate::heroes::HeroLoadout;
+use crate::level::CampaignCatalog;
 use crate::powerups::ActivePowerUps;
 use crate::spatial_hash::SpatialHashGrid;
 
@@ -28,8 +31,10 @@ impl Plugin for TuxFighterSimPlugin {
         app.init_state::<MatchState>()
             .insert_resource(config)
             .insert_resource(Time::<Fixed>::from_hz(fixed_hz))
+            .init_resource::<CampaignCatalog>()
             .init_resource::<PlayerInputState>()
             .init_resource::<HeroLoadout>()
+            .init_resource::<RepositoryUpgrades>()
             .init_resource::<ActivePowerUps>()
             .init_resource::<SpatialHashGrid>()
             .init_resource::<SimRng>()
@@ -60,8 +65,9 @@ impl Plugin for TuxFighterSimPlugin {
 mod tests {
     use super::*;
     use crate::components::{
-        EnemyBase, Gate, GateKind, HeroId, PlayerLauncher, PowerUpCrate, PowerUpKind, SimPosition,
-        SimVelocity, SwarmUnit, Team, UnitKind,
+        BossModifier, CaptureRelay, CronGear, EnemyBase, Gate, GateKind, HeroId, LauncherKind,
+        PlayerLauncher, PowerUpCrate, PowerUpKind, SimPosition, SimVelocity, SpeedPad, SwarmUnit,
+        Team, UnitKind,
     };
     use crate::heroes::TeamUpKind;
     use crate::level::{LevelDef, spawn_level};
@@ -84,13 +90,30 @@ mod tests {
     }
 
     #[test]
+    fn all_ten_campaign_levels_and_ron_registries_parse_cleanly() {
+        let catalog = CampaignCatalog::load_embedded().expect("embedded RON assets should parse");
+        assert_eq!(catalog.levels.len(), 10);
+        assert_eq!(catalog.heroes.len(), 6);
+        assert_eq!(catalog.teamups.len(), 5);
+        assert!(catalog.cves.len() >= 7);
+        assert_eq!(catalog.stage(7).boss_modifier, BossModifier::HeartbleedLeak);
+        assert_eq!(
+            catalog.stage(8).boss_modifier,
+            BossModifier::Log4ShellShockwave
+        );
+        assert_eq!(
+            catalog.stage(9).boss_modifier,
+            BossModifier::MultiCveCitadel
+        );
+    }
+
+    #[test]
     fn gate_multiplication_is_idempotent_and_merges_past_cap() {
         let mut app = test_app();
         app.world_mut()
             .resource_mut::<SimConfig>()
             .max_units_per_team = 2;
 
-        // Spawn a x3 gate at y = 0 and a single friendly Tux right inside it.
         app.world_mut().spawn((
             Gate {
                 id: 0,
@@ -121,7 +144,6 @@ mod tests {
             .filter(|u| u.team == Team::Friendly)
             .collect();
 
-        // Cap is 2 entities, so 1 source + 1 clone + 1 merged overflow = total strength 3!
         assert_eq!(units.len(), 2);
         let total_strength: u16 = units.iter().map(|u| u.strength).sum();
         assert_eq!(total_strength, 3);
@@ -131,7 +153,6 @@ mod tests {
     fn root2shell_hijacks_unhardened_but_respects_livepatch_shield() {
         let mut app = test_app();
 
-        // Spawn Root2Shell elite ready to fire its RCE pulse immediately.
         let mut elite = SwarmUnit::spawn_stats(Team::Enemy, UnitKind::Root2ShellElite, false, 0.0);
         elite.special_cooldown = 0.0;
         app.world_mut().spawn((
@@ -140,7 +161,6 @@ mod tests {
             SimVelocity(Vec2::ZERO),
         ));
 
-        // Spawn one unhardened Tux and one Livepatch-hardened Tux nearby.
         let unhardened = app
             .world_mut()
             .spawn((
@@ -162,13 +182,11 @@ mod tests {
 
         assert_eq!(
             app.world().get::<SwarmUnit>(unhardened).unwrap().team,
-            Team::Enemy,
-            "Unhardened Tux should be hijacked by Root2Shell"
+            Team::Enemy
         );
         assert_eq!(
             app.world().get::<SwarmUnit>(hardened).unwrap().team,
-            Team::Friendly,
-            "Hardened Tux must resist Root2Shell RCE hijack"
+            Team::Friendly
         );
     }
 
@@ -288,6 +306,126 @@ mod tests {
     }
 
     #[test]
+    fn capture_relay_flips_friendly_and_spawns_reinforcements() {
+        let mut app = test_app();
+        let relay = app
+            .world_mut()
+            .spawn((
+                CaptureRelay {
+                    owner: Team::Enemy,
+                    hp: 1.0,
+                    max_hp: 100.0,
+                    radius: 1.2,
+                    spawn_timer: 1.0,
+                },
+                SimPosition::new(Vec2::new(0.0, 0.0)),
+            ))
+            .id();
+        app.world_mut().spawn((
+            SwarmUnit::spawn_stats(
+                Team::Friendly,
+                UnitKind::Champion(HeroId::CuteTux),
+                true,
+                0.0,
+            ),
+            SimPosition::new(Vec2::new(0.0, 0.0)),
+            SimVelocity(Vec2::ZERO),
+        ));
+
+        step_fixed(&mut app);
+        assert_eq!(
+            app.world().get::<CaptureRelay>(relay).unwrap().owner,
+            Team::Friendly
+        );
+        assert_eq!(app.world().resource::<MatchStats>().relays_captured, 1);
+    }
+
+    #[test]
+    fn speed_pad_boosts_unit_and_cron_gear_deflects() {
+        let mut app = test_app();
+        app.world_mut().spawn((
+            SpeedPad {
+                half_extents: Vec2::new(2.0, 2.0),
+                boost_mult: 1.5,
+            },
+            SimPosition::new(Vec2::new(0.0, 0.0)),
+        ));
+        app.world_mut().spawn((
+            CronGear {
+                radius: 1.5,
+                spin_speed: 3.0,
+                angle: 0.0,
+            },
+            SimPosition::new(Vec2::new(4.0, 0.0)),
+        ));
+        let u_pad = app
+            .world_mut()
+            .spawn((
+                SwarmUnit::spawn_stats(Team::Friendly, UnitKind::MiniTux, false, 0.0),
+                SimPosition::new(Vec2::new(0.0, 0.0)),
+                SimVelocity(Vec2::ZERO),
+            ))
+            .id();
+        let u_gear = app
+            .world_mut()
+            .spawn((
+                SwarmUnit::spawn_stats(Team::Friendly, UnitKind::MiniTux, false, 0.0),
+                SimPosition::new(Vec2::new(4.2, 0.0)),
+                SimVelocity(Vec2::ZERO),
+            ))
+            .id();
+
+        step_fixed(&mut app);
+        assert!(
+            app.world()
+                .get::<SwarmUnit>(u_pad)
+                .unwrap()
+                .speed_boost_timer
+                > 1.0
+        );
+        let gear_pos = app.world().get::<SimPosition>(u_gear).unwrap().current;
+        assert!(gear_pos.distance(Vec2::new(4.0, 0.0)) >= 1.8);
+    }
+
+    #[test]
+    fn nix_launcher_fires_three_unit_volley_and_boss_modifiers_trigger() {
+        let mut app = test_app();
+        app.world_mut()
+            .resource_mut::<RepositoryUpgrades>()
+            .selected_launcher = LauncherKind::NixLauncher;
+        app.world_mut().spawn(PlayerLauncher::default());
+        app.world_mut().resource_mut::<PlayerInputState>().firing = true;
+        app.world_mut().spawn((
+            EnemyBase {
+                name: "Test Citadel".to_string(),
+                hp: 5000.0,
+                max_hp: 5000.0,
+                radius: 2.2,
+                spawn_timer: 99.0,
+                spawn_interval: 99.0,
+                wave_size: 1,
+                cve_timer: 99.0,
+                cve_interval: 99.0,
+                regresshion_timer: 99.0,
+                regresshion_interval: 99.0,
+                boss_modifier: BossModifier::HeartbleedLeak,
+                boss_timer: 0.0,
+            },
+            SimPosition::new(Vec2::new(0.0, -16.0)),
+        ));
+
+        step_fixed(&mut app);
+        assert_eq!(app.world().resource::<MatchStats>().friendly_spawned, 3);
+
+        let mut q = app.world_mut().query::<&SwarmUnit>();
+        let leaked_enemies = q
+            .iter(app.world())
+            .filter(|u| u.team == Team::Enemy)
+            .count();
+        assert_eq!(leaked_enemies, 4);
+    }
+
+    #[test]
     fn stage_spawns_and_destroying_base_triggers_victory() {
         let mut app = test_app();
         let level = LevelDef::stage_one();
@@ -296,6 +434,7 @@ mod tests {
         let mut powerups = ActivePowerUps::default();
         spawn_level(
             &mut app.world_mut().commands(),
+            1,
             &level,
             &config,
             &mut stats,
@@ -303,7 +442,6 @@ mod tests {
         );
         app.world_mut().flush();
 
-        // Lower base HP and place a friendly Champion right at the base.
         let mut bq = app.world_mut().query::<&mut EnemyBase>();
         for mut base in bq.iter_mut(app.world_mut()) {
             base.hp = 10.0;

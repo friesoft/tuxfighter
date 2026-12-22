@@ -1,0 +1,32 @@
+[
+    TeamUpMeta(
+        kind: RustInTheKernel,
+        pair: (CuteTux, Ferris),
+        name: "Rust in the Kernel",
+        description: "Friendly Tuxes spawn hardened & memory-safe; Ultimate reinforces entire swarm.",
+    ),
+    TeamUpMeta(
+        kind: GoroutineForkBomb,
+        pair: (CuteTux, Gopher),
+        name: "Goroutine Fork Bomb",
+        description: "Boosts fire rate; Ultimate unleashes 5 parallel Rolling Tux lanes.",
+    ),
+    TeamUpMeta(
+        kind: WaylandPlasmaSurge,
+        pair: (CuteTux, Konqi),
+        name: "Wayland Plasma Surge",
+        description: "Boosts speed; Ultimate knocks back enemies & cleanses all XZ Trojan gates.",
+    ),
+    TeamUpMeta(
+        kind: OpenCanvas,
+        pair: (CuteTux, Wilber),
+        name: "Open Canvas",
+        description: "Reveals Trojan gates; Ultimate repaints red hazard gates friendly for 5s.",
+    ),
+    TeamUpMeta(
+        kind: ZeroCopyDaemonBlitz,
+        pair: (Ferris, Beastie),
+        name: "Zero-Copy Daemon Blitz",
+        description: "Hyper-speed +35% DPS swarm frenzy shattering Monolith defenses.",
+    ),
+]

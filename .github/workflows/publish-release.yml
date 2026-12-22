@@ -62,7 +62,12 @@ jobs:
           cache-cleanup: on-success
 
       - name: Install cargo-ndk
-        uses: taiki-e/install-action@cargo-ndk
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-binstall
+
+      - name: Install cargo-ndk binary
+        run: cargo binstall -y cargo-ndk
 
       - name: Get release info
         id: release_info
@@ -78,6 +83,11 @@ jobs:
       - name: Build Android native library (arm64-v8a)
         run: |
           cargo ndk -t arm64-v8a -o platforms/android/app/src/main/jniLibs build -p tuxfighter_android --release
+          NDK_DIR="${ANDROID_NDK_ROOT:-${ANDROID_NDK_HOME:-$(ls -d ${ANDROID_HOME}/ndk/* 2>/dev/null | sort -V | tail -n 1)}}"
+          LIBCPP=$(find "$NDK_DIR" -path "*/aarch64-linux-android/libc++_shared.so" 2>/dev/null | head -n 1 || true)
+          if [ -n "$LIBCPP" ]; then
+            cp "$LIBCPP" platforms/android/app/src/main/jniLibs/arm64-v8a/libc++_shared.so
+          fi
 
       - name: Decode and setup keystore
         id: setup_signing
@@ -180,7 +190,9 @@ jobs:
 
       - name: Install Trunk
         if: matrix.target == 'webgpu'
-        uses: taiki-e/install-action@trunk
+        uses: taiki-e/install-action@v2
+        with:
+          tool: trunk
 
       - name: Build WebGPU Release
         if: matrix.target == 'webgpu'

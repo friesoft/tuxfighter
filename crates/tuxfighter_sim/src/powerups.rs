@@ -1,7 +1,8 @@
 use bevy::prelude::*;
 
 use crate::components::{
-    MatchStats, PowerUpCrate, PowerUpKind, SimFeedback, SimPosition, SwarmUnit, Team,
+    MatchStats, PowerUpCrate, PowerUpKind, RepositoryUpgrades, SimFeedback, SimPosition, SwarmUnit,
+    Team,
 };
 
 /// Active timed mid-match power-up buffs.
@@ -40,9 +41,11 @@ pub fn tick_powerups(time: Res<Time<Fixed>>, mut active: ResMut<ActivePowerUps>)
 }
 
 /// Friendly units colliding with battlefield Package Crates smash them open for Power-Ups.
+#[allow(clippy::too_many_arguments)]
 pub fn resolve_powerup_crates(
     mut commands: Commands,
     time: Res<Time<Fixed>>,
+    upgrades: Res<RepositoryUpgrades>,
     mut active: ResMut<ActivePowerUps>,
     mut crates_q: Query<(Entity, &mut PowerUpCrate, &SimPosition)>,
     mut units_q: Query<(&mut SwarmUnit, &SimPosition)>,
@@ -50,6 +53,7 @@ pub fn resolve_powerup_crates(
     mut feedback: MessageWriter<SimFeedback>,
 ) {
     let dt = time.delta_secs();
+    let dur_mult = upgrades.powerup_duration_mult();
     let mut triggered: Vec<(PowerUpKind, Vec2)> = Vec::new();
 
     for (crate_entity, mut crate_comp, crate_pos) in &mut crates_q {
@@ -72,10 +76,10 @@ pub fn resolve_powerup_crates(
 
     for (kind, pos) in triggered {
         match kind {
-            PowerUpKind::NiceOverclock => active.overclock_secs = 6.0,
-            PowerUpKind::TeeTwinStream => active.twin_stream_secs = 7.0,
+            PowerUpKind::NiceOverclock => active.overclock_secs = 6.0 * dur_mult,
+            PowerUpKind::TeeTwinStream => active.twin_stream_secs = 7.0 * dur_mult,
             PowerUpKind::ChmodGiant => {
-                active.giant_swarm_secs = 6.0;
+                active.giant_swarm_secs = 6.0 * dur_mult;
                 for (mut unit, _) in &mut units_q {
                     if unit.team == Team::Friendly {
                         unit.max_hp *= 1.35;
@@ -90,9 +94,8 @@ pub fn resolve_powerup_crates(
                     }
                 }
             }
-            PowerUpKind::IptablesFreeze => active.enemy_freeze_secs = 4.5,
+            PowerUpKind::IptablesFreeze => active.enemy_freeze_secs = 4.5 * dur_mult,
             PowerUpKind::KillallPing => {
-                // Orbital ping strikes enemies near the center-mass of enemies.
                 let mut sum = Vec2::ZERO;
                 let mut count = 0.0;
                 for (unit, upos) in &units_q {

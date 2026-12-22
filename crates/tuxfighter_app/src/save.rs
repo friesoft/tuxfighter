@@ -1,26 +1,34 @@
+use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
-use tuxfighter_sim::components::HeroId;
+use tuxfighter_sim::components::{HeroId, RepositoryUpgrades};
 
 use crate::settings::AppSettings;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Resource, Debug, Clone, Serialize, Deserialize)]
 pub struct SaveProfile {
     pub schema_version: u32,
     pub total_commits: u32,
+    pub current_stage: usize,
+    pub highest_unlocked_stage: usize,
     pub unlocked_heroes: Vec<HeroId>,
     pub primary_hero: HeroId,
     pub partner_hero: Option<HeroId>,
+    #[serde(default)]
+    pub upgrades: RepositoryUpgrades,
     pub settings: AppSettings,
 }
 
 impl Default for SaveProfile {
     fn default() -> Self {
         Self {
-            schema_version: 1,
+            schema_version: 2,
             total_commits: 0,
+            current_stage: 0,
+            highest_unlocked_stage: 0,
             unlocked_heroes: vec![HeroId::CuteTux, HeroId::Ferris],
             primary_hero: HeroId::CuteTux,
             partner_hero: Some(HeroId::Ferris),
+            upgrades: RepositoryUpgrades::default(),
             settings: AppSettings::default(),
         }
     }
@@ -35,7 +43,7 @@ pub fn load_profile() -> SaveProfile {
         return SaveProfile::default();
     };
     storage
-        .get_item("tuxfighter_profile_v1")
+        .get_item("tuxfighter_profile_v2")
         .ok()
         .flatten()
         .and_then(|json| serde_json::from_str(&json).ok())
@@ -48,7 +56,7 @@ pub fn save_profile(profile: &SaveProfile) {
         && let Ok(Some(storage)) = window.local_storage()
         && let Ok(json) = serde_json::to_string(profile)
     {
-        let _ = storage.set_item("tuxfighter_profile_v1", &json);
+        let _ = storage.set_item("tuxfighter_profile_v2", &json);
     }
 }
 
@@ -57,7 +65,7 @@ pub fn load_profile() -> SaveProfile {
     let Some(dirs) = directories::ProjectDirs::from("org", "friesoft", "tuxfighter") else {
         return SaveProfile::default();
     };
-    let path = dirs.data_dir().join("profile.json");
+    let path = dirs.data_dir().join("profile_v2.json");
     std::fs::read_to_string(path)
         .ok()
         .and_then(|json| serde_json::from_str(&json).ok())
@@ -73,6 +81,6 @@ pub fn save_profile(profile: &SaveProfile) {
     if std::fs::create_dir_all(dir).is_ok()
         && let Ok(json) = serde_json::to_string_pretty(profile)
     {
-        let _ = std::fs::write(dir.join("profile.json"), json);
+        let _ = std::fs::write(dir.join("profile_v2.json"), json);
     }
 }

@@ -1,7 +1,7 @@
 use bevy::prelude::*;
 use tuxfighter_sim::components::{
-    EnemyBase, Gate, LaneObstacle, PlayerLauncher, PowerUpCrate, SimConfig, SimPosition, SwarmUnit,
-    Team, UnitKind,
+    CronGear, EnemyBase, Gate, LaneObstacle, PlayerLauncher, PowerUpCrate, SimConfig, SimPosition,
+    SwarmUnit, Team, UnitKind,
 };
 use tuxfighter_sim::powerups::ActivePowerUps;
 
@@ -27,14 +27,22 @@ pub fn interpolate_battle_transforms(
             Without<LaneObstacle>,
             Without<PowerUpCrate>,
             Without<EnemyBase>,
+            Without<CronGear>,
         ),
     >,
     mut units_q: Query<(&SwarmUnit, &SimPosition, &mut Transform)>,
     mut gates_q: Query<
         (&Gate, &SimPosition, &mut Transform),
-        (Without<SwarmUnit>, Without<LaneObstacle>),
+        (Without<SwarmUnit>, Without<LaneObstacle>, Without<CronGear>),
     >,
-    mut obs_q: Query<(&SimPosition, &mut Transform), (With<LaneObstacle>, Without<SwarmUnit>)>,
+    mut obs_q: Query<
+        (&SimPosition, &mut Transform),
+        (With<LaneObstacle>, Without<SwarmUnit>, Without<CronGear>),
+    >,
+    mut gears_q: Query<
+        (&CronGear, &SimPosition, &mut Transform),
+        (Without<SwarmUnit>, Without<Gate>, Without<LaneObstacle>),
+    >,
     mut crates_q: Query<
         (&SimPosition, &mut Transform),
         (
@@ -42,13 +50,13 @@ pub fn interpolate_battle_transforms(
             Without<SwarmUnit>,
             Without<Gate>,
             Without<LaneObstacle>,
+            Without<CronGear>,
         ),
     >,
 ) {
     let alpha = fixed_time.overstep_fraction();
     let elapsed = real_time.elapsed_secs();
 
-    // 1. Launcher + Cute Hero visual interpolation & recoil.
     if let Ok(launcher) = launcher_q.single()
         && let Ok(mut tf) = launcher_vis_q.single_mut()
     {
@@ -60,7 +68,6 @@ pub fn interpolate_battle_transforms(
         tf.scale = Vec3::new(scale_xy, scale_xy, scale_z);
     }
 
-    // 2. Smooth 3D swarm unit interpolation + cute procedural waddle & hop.
     let giant_mult = if powerups.is_giant_swarm() { 1.28 } else { 1.0 };
     for (unit, sim_pos, mut tf) in &mut units_q {
         let p = sim_pos.interpolated(alpha);
@@ -68,7 +75,6 @@ pub fn interpolate_battle_transforms(
         let hop = (elapsed * hop_speed + unit.anim_phase).sin().abs() * 0.16;
         let waddle_roll = (elapsed * hop_speed + unit.anim_phase).cos() * 0.12;
 
-        // Subtle scale boost when swarm-cap power merging occurs or chmod +x is active.
         let strength_scale = 1.0 + ((unit.strength.saturating_sub(1)) as f32 * 0.08).min(0.65);
         let team_boost = if unit.team == Team::Friendly {
             giant_mult
@@ -94,7 +100,6 @@ pub fn interpolate_battle_transforms(
         tf.scale = Vec3::splat(s);
     }
 
-    // 3. Moving gates + trigger scale pulse.
     for (gate, sim_pos, mut tf) in &mut gates_q {
         let p = sim_pos.interpolated(alpha);
         let pulse = 1.0 + gate.pulse_timer * 0.45;
@@ -102,13 +107,16 @@ pub fn interpolate_battle_transforms(
         tf.scale = Vec3::new(1.0, pulse, 1.0);
     }
 
-    // 4. Sliding iptables firewall obstacles.
     for (sim_pos, mut tf) in &mut obs_q {
         let p = sim_pos.interpolated(alpha);
         tf.translation = Vec3::new(p.x, 0.75, p.y);
     }
 
-    // 5. Floating rotating Power-Up Package Crates.
+    for (gear, sim_pos, mut tf) in &mut gears_q {
+        tf.translation = Vec3::new(sim_pos.current.x, 0.55, sim_pos.current.y);
+        tf.rotation = Quat::from_rotation_y(elapsed * gear.spin_speed);
+    }
+
     for (sim_pos, mut tf) in &mut crates_q {
         let p = sim_pos.interpolated(alpha);
         tf.translation = Vec3::new(p.x, 0.85 + (elapsed * 3.0 + p.x).sin() * 0.14, p.y);

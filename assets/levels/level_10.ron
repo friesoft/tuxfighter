@@ -1,0 +1,37 @@
+LevelDef(
+    name: "Stage 10: Walled-Garden Citadel",
+    base_name: "Proprietary Overlord v99",
+    base_hp: 4200.0,
+    wave_interval: 1.75,
+    wave_size: 7,
+    cve_interval: 6.5,
+    regresshion_interval: 12.5,
+    boss_modifier: MultiCveCitadel,
+    gates: [
+        GateSpec(id: 0, kind: Livepatch, pos: (-4.0, 7.8), half_width: 1.9, sway_amplitude: 0.0, sway_speed: 0.0, phase: 0.0),
+        GateSpec(id: 1, kind: Multiply(2), pos: (3.6, 7.8), half_width: 2.0, sway_amplitude: 1.6, sway_speed: 1.4, phase: 0.0),
+        GateSpec(id: 2, kind: Multiply(3), pos: (0.0, 2.2), half_width: 2.1, sway_amplitude: 3.2, sway_speed: 1.55, phase: 0.6),
+        GateSpec(id: 3, kind: TrojanXz(disguised_mult: 4, cleansed: false), pos: (-3.8, -2.8), half_width: 1.9, sway_amplitude: 0.0, sway_speed: 0.0, phase: 0.0),
+        GateSpec(id: 4, kind: Divide(2), pos: (3.6, -4.2), half_width: 1.9, sway_amplitude: 1.8, sway_speed: 1.5, phase: 1.8),
+        GateSpec(id: 5, kind: Multiply(3), pos: (0.0, -8.5), half_width: 2.2, sway_amplitude: 3.0, sway_speed: 1.7, phase: 0.3),
+    ],
+    obstacles: [
+        ObstacleSpec(pos: (-2.5, 4.8), half_extents: (1.5, 0.45), sway_amplitude: 2.0, sway_speed: 1.35, phase: 0.0),
+        ObstacleSpec(pos: (2.5, -1.0), half_extents: (1.5, 0.45), sway_amplitude: 2.0, sway_speed: 1.35, phase: 3.14),
+    ],
+    crates: [
+        PowerUpCrateSpec(kind: TeeTwinStream, pos: (4.8, 4.0), hp: 48.0),
+        PowerUpCrateSpec(kind: NiceOverclock, pos: (-4.8, 0.5), hp: 52.0),
+        PowerUpCrateSpec(kind: IptablesFreeze, pos: (4.8, -6.5), hp: 58.0),
+    ],
+    cron_gears: [
+        CronGearSpec(pos: (0.0, -5.2), radius: 1.5, spin_speed: 3.2),
+    ],
+    relays: [
+        RelaySpec(pos: (-4.4, -6.0), max_hp: 180.0),
+        RelaySpec(pos: (4.4, 0.2), max_hp: 180.0),
+    ],
+    speed_pads: [
+        SpeedPadSpec(pos: (0.0, 5.5), half_extents: (1.4, 1.8), boost_mult: 1.5),
+    ],
+)

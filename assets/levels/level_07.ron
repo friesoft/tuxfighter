@@ -1,0 +1,27 @@
+LevelDef(
+    name: "Stage 07: Memory Corruption",
+    base_name: "Dangling Pointer Stack",
+    base_hp: 2600.0,
+    wave_interval: 1.95,
+    wave_size: 6,
+    cve_interval: 8.5,
+    regresshion_interval: 15.0,
+    gates: [
+        GateSpec(id: 0, kind: Multiply(2), pos: (-3.8, 7.5), half_width: 1.9, sway_amplitude: 1.2, sway_speed: 1.2, phase: 0.0),
+        GateSpec(id: 1, kind: Livepatch, pos: (0.0, 4.0), half_width: 2.0, sway_amplitude: 2.4, sway_speed: 1.25, phase: 1.0),
+        GateSpec(id: 2, kind: Multiply(3), pos: (3.8, 0.0), half_width: 2.0, sway_amplitude: 1.5, sway_speed: 1.4, phase: 0.0),
+        GateSpec(id: 3, kind: Subtract(4), pos: (-3.2, -4.5), half_width: 1.9, sway_amplitude: 1.8, sway_speed: 1.5, phase: 2.0),
+        GateSpec(id: 4, kind: Multiply(2), pos: (0.0, -8.5), half_width: 2.2, sway_amplitude: 2.8, sway_speed: 1.6, phase: 0.5),
+    ],
+    obstacles: [
+        ObstacleSpec(pos: (0.0, -1.5), half_extents: (1.8, 0.45), sway_amplitude: 2.6, sway_speed: 1.35, phase: 0.0),
+    ],
+    crates: [
+        PowerUpCrateSpec(kind: ChmodGiant, pos: (-4.8, 2.5), hp: 48.0),
+        PowerUpCrateSpec(kind: KillallPing, pos: (4.6, -5.0), hp: 60.0),
+    ],
+    relays: [
+        RelaySpec(pos: (-4.2, -0.5), max_hp: 150.0),
+        RelaySpec(pos: (4.2, -5.5), max_hp: 160.0),
+    ],
+)
