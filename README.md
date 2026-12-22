@@ -40,7 +40,7 @@ flatpak run org.friesoft.tuxfighter
 ```bash
 rustup target add aarch64-linux-android
 cargo install cargo-ndk
-cargo ndk -t arm64-v8a -o platforms/android/app/src/main/jniLibs build -p tuxfighter_android --release
+cargo ndk -t arm64-v8a --platform 26 -o platforms/android/app/src/main/jniLibs build -p tuxfighter_android --release
 gradle -p platforms/android bundleRelease assembleRelease
 ```
 
