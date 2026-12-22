@@ -10,7 +10,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 tuxfighter_app = { workspace = true }
-bevy = { workspace = true, features = ["3d", "ui", "audio"] }
+bevy = { workspace = true, features = ["3d", "ui", "audio", "android-game-activity"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
 jni = "0.21"

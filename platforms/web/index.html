@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>TuxFighter — Open-Source Swarm Siege (WebGPU)</title>
-  <link data-trunk rel="rust" href="Cargo.toml" data-wasm-opt="z" data-cargo-profile="wasm-release" />
+  <link data-trunk rel="rust" href="Cargo.toml" data-wasm-opt="z" data-wasm-opt-params="--enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals --enable-reference-types" data-cargo-profile="wasm-release" />
   <link data-trunk rel="copy-dir" href="../../assets" />
   <style>
     html, body {
