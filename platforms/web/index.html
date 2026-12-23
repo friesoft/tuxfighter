@@ -270,6 +270,7 @@
         </div>
       </div>
       <div class="actions">
+        <span id="backend-badge" class="pill" style="align-self:center;">Loading 3D…</span>
         <button id="btn-lang" class="btn" type="button">DE / EN</button>
         <button id="btn-fullscreen" class="btn primary" type="button" data-i18n="fullscreen">Fullscreen</button>
         <a class="btn" href="https://github.com/friesoft/tuxfighter/releases/latest" target="_blank" rel="noopener noreferrer" data-i18n="downloads">Downloads</a>
@@ -277,14 +278,21 @@
       </div>
     </header>
 
-    <section class="stage-wrap" id="stage-wrap" aria-label="TuxFighter WebGPU Canvas">
+    <section class="stage-wrap" id="stage-wrap" aria-label="TuxFighter 3D Canvas">
       <canvas id="tuxfighter-canvas" tabindex="0"></canvas>
+
+      <div id="loading-overlay" class="overlay-msg">
+        <div class="overlay-card">
+          <h2>TuxFighter 3D</h2>
+          <p data-i18n="loadingBody">Loading WebGPU / WebGL2 engine…</p>
+        </div>
+      </div>
 
       <div id="webgpu-fallback" class="overlay-msg" hidden>
         <div class="overlay-card">
-          <h2 data-i18n="webgpuTitle">WebGPU Required</h2>
-          <p data-i18n="webgpuBody1">TuxFighter uses <strong>WebGPU</strong> for smooth PBR 3D graphics and high-refresh gameplay.</p>
-          <p data-i18n="webgpuBody2">Please open this page in a WebGPU-enabled browser (Chrome, Edge, Firefox, or Safari with WebGPU enabled) — or grab the native Linux Flatpak, Windows, or Android build on GitHub Releases.</p>
+          <h2 data-i18n="webgpuTitle">3D Graphics Required</h2>
+          <p data-i18n="webgpuBody1">TuxFighter uses <strong>WebGPU</strong> (with automatic <strong>WebGL2</strong> fallback) for smooth 3D graphics.</p>
+          <p data-i18n="webgpuBody2">Your browser has neither WebGPU nor WebGL2 enabled — please enable hardware acceleration or grab the native Linux Flatpak, Windows, or Android build on GitHub Releases.</p>
         </div>
       </div>
     </section>
@@ -312,7 +320,7 @@
 
       <article class="card">
         <h2 data-i18n="platformsHeading">Native Builds</h2>
-        <p data-i18n="platformsBody">Play here via WebGPU or download native high-FPS builds from GitHub Releases:</p>
+        <p data-i18n="platformsBody">Play here via WebGPU / WebGL2 or download native high-FPS builds from GitHub Releases:</p>
         <div class="pill-row">
           <span class="pill">Linux Flatpak</span>
           <span class="pill">Linux x86_64</span>
@@ -331,12 +339,13 @@
   <script>
     const I18N = {
       en: {
-        subtitle: "3D Linux & Open-Source Swarm Siege — Rust + Bevy + WebGPU",
+        subtitle: "3D Linux & Open-Source Swarm Siege — Rust + Bevy (WebGPU / WebGL2)",
         fullscreen: "Fullscreen",
         downloads: "Downloads",
-        webgpuTitle: "WebGPU Required",
-        webgpuBody1: "TuxFighter uses WebGPU for smooth PBR 3D graphics and high-refresh gameplay.",
-        webgpuBody2: "Please open this page in a WebGPU-enabled browser (Chrome, Edge, Firefox, or Safari with WebGPU enabled) — or download the native Linux Flatpak, Windows, or Android release on GitHub.",
+        loadingBody: "Loading WebGPU / WebGL2 engine…",
+        webgpuTitle: "3D Graphics Required",
+        webgpuBody1: "TuxFighter uses WebGPU (with automatic WebGL2 fallback) for smooth PBR 3D graphics.",
+        webgpuBody2: "Neither WebGPU nor WebGL2 is available in this browser — please enable hardware acceleration or download the native Linux Flatpak, Windows, or Android release on GitHub.",
         controlsHeading: "Controls",
         ctrlMove: "Drag / A D + Space — Move Launcher & fire Tux swarm",
         ctrlRepo: "TAB — Open The Repository (Upgrades, Heroes, Stages, Endless, Achievements, Season & Language)",
@@ -348,15 +357,16 @@
         featEndless: "10 Campaign Stages + Endless Rolling Release with Kernel Flags, Kernel Modules & Daily Build",
         featSeason: "Offline Seasonal Events (Christmas, New Year, Easter, Halloween, Kernel Day) & 21 Achievements",
         platformsHeading: "Native Builds",
-        platformsBody: "Play directly in your browser via WebGPU or download native high-FPS builds from GitHub Releases:"
+        platformsBody: "Play directly in your browser via WebGPU / WebGL2 or download native high-FPS builds from GitHub Releases:"
       },
       de: {
-        subtitle: "3D Linux & Open-Source Swarm Siege — Rust + Bevy + WebGPU",
+        subtitle: "3D Linux & Open-Source Swarm Siege — Rust + Bevy (WebGPU / WebGL2)",
         fullscreen: "Vollbild",
         downloads: "Downloads",
-        webgpuTitle: "WebGPU erforderlich",
-        webgpuBody1: "TuxFighter nutzt WebGPU für flüssige PBR 3D-Grafik und High-Refresh Gameplay.",
-        webgpuBody2: "Bitte öffne diese Seite in einem Browser mit WebGPU (Chrome, Edge, Firefox oder Safari) — oder lade den nativen Linux Flatpak-, Windows- oder Android-Build von GitHub Releases.",
+        loadingBody: "Lade WebGPU / WebGL2 Engine…",
+        webgpuTitle: "3D-Grafik erforderlich",
+        webgpuBody1: "TuxFighter nutzt WebGPU (mit automatischem WebGL2-Fallback) für flüssige 3D-Grafik.",
+        webgpuBody2: "Weder WebGPU noch WebGL2 ist in diesem Browser aktiv — bitte aktiviere die Hardware-Beschleunigung oder lade den nativen Linux Flatpak-, Windows- oder Android-Build von GitHub Releases.",
         controlsHeading: "Steuerung",
         ctrlMove: "Ziehen / A D + Space — Launcher bewegen & Tux-Schwarm abfeuern",
         ctrlRepo: "TAB — The Repository öffnen (Upgrades, Heroes, Stages, Endless, Achievements, Season & Sprache)",
@@ -368,7 +378,7 @@
         featEndless: "10 Campaign Stages + Endless Rolling Release mit Kernel Flags, Kernel Modules & Daily Build",
         featSeason: "Offline Seasonal Events (Weihnachten, Neujahr, Ostern, Halloween, Kernel Day) & 21 Achievements",
         platformsHeading: "Native Builds",
-        platformsBody: "Spiele direkt im Browser per WebGPU oder lade native High-FPS Builds von GitHub Releases:"
+        platformsBody: "Spiele direkt im Browser per WebGPU / WebGL2 oder lade native High-FPS Builds von GitHub Releases:"
       }
     };
 
@@ -402,9 +412,25 @@
       }
     });
 
-    if (!("gpu" in navigator)) {
-      document.getElementById("webgpu-fallback").hidden = false;
-    }
+    // Only show fallback if NEITHER WebGPU NOR WebGL2 is supported!
+    (function checkGraphicsSupport() {
+      const hasWebGpu = "gpu" in navigator;
+      let hasWebGl2 = false;
+      try {
+        const probe = document.createElement("canvas");
+        hasWebGl2 = !!probe.getContext("webgl2");
+      } catch (_) {}
+      if (!hasWebGpu && !hasWebGl2) {
+        document.getElementById("loading-overlay").hidden = true;
+        document.getElementById("webgpu-fallback").hidden = false;
+      }
+    })();
+
+    // Ensure iOS Safari unlocks Web Audio on first tap/pointer gesture.
+    window.addEventListener("pointerdown", () => {
+      const canvas = document.getElementById("tuxfighter-canvas");
+      canvas?.focus?.();
+    }, { once: true });
   </script>
 </body>
 </html>

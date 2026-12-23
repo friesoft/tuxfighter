@@ -516,31 +516,67 @@ fn handle_stage_and_menu_actions(
     }
 }
 
-/// Shared entrypoint invoked by Desktop (Linux/Windows), Web (WASM + WebGPU), and Android.
+#[cfg(target_arch = "wasm32")]
+static WEBGPU_AVAILABLE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Called by `tuxfighter_web` after probing `navigator.gpu.requestAdapter()` & `requestDevice()`
+/// so browsers with working WebGPU use WebGPU while Linux Flatpak Firefox/Chrome & iOS Safari
+/// seamlessly fall back to WebGL2!
+#[cfg(target_arch = "wasm32")]
+pub fn set_webgpu_available(available: bool) {
+    WEBGPU_AVAILABLE.store(available, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// Shared entrypoint invoked by Desktop (Linux/Windows), Web (WASM + WebGPU/WebGL2), and Android.
 pub fn build_app() -> App {
     let mut app = App::new();
     let settings = save::load_profile().settings;
 
-    app.add_plugins(
-        DefaultPlugins
-            .set(AssetPlugin {
-                meta_check: AssetMetaCheck::Never,
-                ..default()
-            })
-            .set(WindowPlugin {
-                primary_window: Some(Window {
-                    title: "TuxFighter — Open-Source Swarm Siege".to_string(),
-                    present_mode: settings.frame_rate_mode.to_present_mode(),
-                    #[cfg(target_arch = "wasm32")]
-                    canvas: Some("#tuxfighter-canvas".to_string()),
-                    fit_canvas_to_parent: true,
-                    prevent_default_event_handling: true,
-                    ..default()
-                }),
+    let plugins = DefaultPlugins
+        .set(AssetPlugin {
+            meta_check: AssetMetaCheck::Never,
+            ..default()
+        })
+        .set(WindowPlugin {
+            primary_window: Some(Window {
+                title: "TuxFighter — Open-Source Swarm Siege".to_string(),
+                present_mode: settings.frame_rate_mode.to_present_mode(),
+                #[cfg(target_arch = "wasm32")]
+                canvas: Some("#tuxfighter-canvas".to_string()),
+                fit_canvas_to_parent: true,
+                prevent_default_event_handling: true,
                 ..default()
             }),
-    )
-    .add_plugins(TuxFighterAppPlugin);
+            ..default()
+        });
+
+    #[cfg(target_arch = "wasm32")]
+    let plugins = {
+        use bevy::render::RenderPlugin;
+        use bevy::render::settings::{
+            Backends, RenderCreation, WgpuLimits, WgpuSettings, WgpuSettingsPriority,
+        };
+        let use_webgpu = WEBGPU_AVAILABLE.load(std::sync::atomic::Ordering::SeqCst);
+        let wgpu_settings = if use_webgpu {
+            WgpuSettings {
+                backends: Some(Backends::BROWSER_WEBGPU),
+                ..default()
+            }
+        } else {
+            WgpuSettings {
+                backends: Some(Backends::GL),
+                priority: WgpuSettingsPriority::WebGL2,
+                limits: WgpuLimits::downlevel_webgl2_defaults(),
+                ..default()
+            }
+        };
+        plugins.set(RenderPlugin {
+            render_creation: RenderCreation::Automatic(Box::new(wgpu_settings)),
+            ..default()
+        })
+    };
+
+    app.add_plugins(plugins).add_plugins(TuxFighterAppPlugin);
 
     app
 }
