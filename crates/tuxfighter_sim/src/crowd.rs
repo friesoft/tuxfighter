@@ -264,6 +264,7 @@ pub fn step_crowd_physics(
     mut commands: Commands,
     time: Res<Time<Fixed>>,
     config: Res<SimConfig>,
+    upgrades: Res<RepositoryUpgrades>,
     powerups: Res<ActivePowerUps>,
     endless: Res<EndlessRunState>,
     mut grid: ResMut<SpatialHashGrid>,
@@ -306,11 +307,11 @@ pub fn step_crowd_physics(
     }
 
     let frozen_enemies = powerups.is_enemies_frozen();
-    let enemy_overclock_mult = if endless.has_mutator(StageMutator::Overclock) {
+    let enemy_overclock_mult = (if endless.has_mutator(StageMutator::Overclock) {
         1.22
     } else {
         1.0
-    };
+    }) * upgrades.enemy_speed_mult();
     let pad_boost_duration = if endless.module_count(KernelModule::ZeroCopyCache) > 0 {
         3.2
     } else {

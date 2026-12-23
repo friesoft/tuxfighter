@@ -53,6 +53,39 @@ use tuxfighter_sim::seasons::SeasonPreference;
 
 use crate::i18n::LanguagePreference;
 
+/// Dual-layer terminology setting so non-technical players get instant action clarity by default,
+/// while Linux enthusiasts can flip to classic Hacker Mode at any time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum TerminologyMode {
+    /// Action-first universal labels (`3-Way Laser`, `Pierce Beam`, `Slow Trap`) + fun stories.
+    #[default]
+    Friendly,
+    /// Classic Linux / CLI jargon (`grep 3-Way`, `gcc -O3`, `Swap Lag`, `Livepatch`).
+    Hacker,
+}
+
+impl TerminologyMode {
+    pub fn toggle(self) -> Self {
+        match self {
+            TerminologyMode::Friendly => TerminologyMode::Hacker,
+            TerminologyMode::Hacker => TerminologyMode::Friendly,
+        }
+    }
+
+    pub fn display_name(self, is_de: bool) -> &'static str {
+        match (self, is_de) {
+            (TerminologyMode::Friendly, true) => "Einsteiger (Klar)",
+            (TerminologyMode::Friendly, false) => "Friendly (Clear)",
+            (TerminologyMode::Hacker, true) => "Hacker (Linux CLI)",
+            (TerminologyMode::Hacker, false) => "Hacker (Linux CLI)",
+        }
+    }
+}
+
+fn default_screen_shake() -> f32 {
+    1.0
+}
+
 #[derive(Resource, Debug, Clone, Serialize, Deserialize)]
 pub struct AppSettings {
     pub quality: GraphicsQuality,
@@ -64,6 +97,10 @@ pub struct AppSettings {
     pub language: LanguagePreference,
     #[serde(default)]
     pub show_fps: bool,
+    #[serde(default)]
+    pub terminology: TerminologyMode,
+    #[serde(default = "default_screen_shake")]
+    pub screen_shake: f32,
 }
 
 impl Default for AppSettings {
@@ -75,6 +112,8 @@ impl Default for AppSettings {
             season_preference: SeasonPreference::Auto,
             language: LanguagePreference::Auto,
             show_fps: false,
+            terminology: TerminologyMode::Friendly,
+            screen_shake: 1.0,
         }
     }
 }

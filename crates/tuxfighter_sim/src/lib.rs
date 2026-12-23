@@ -10,13 +10,14 @@ pub mod level;
 pub mod powerups;
 pub mod seasons;
 pub mod spatial_hash;
+pub mod tutorial;
 pub mod waves;
 
 use bevy::prelude::*;
 
 use crate::components::{
-    DefenseGarrison, MatchState, MatchStats, PlayerInputState, RepositoryUpgrades, ShowcasePause,
-    SimConfig, SimFeedback, WaveDirector,
+    DefenseGarrison, ImpactJuice, MatchState, MatchStats, PlayerInputState, RepositoryUpgrades,
+    ShowcasePause, SimConfig, SimFeedback, TutorialState, WaveDirector,
 };
 use crate::endless::EndlessRunState;
 use crate::gates::SimRng;
@@ -51,6 +52,8 @@ impl Plugin for TuxFighterSimPlugin {
             .init_resource::<DefenseGarrison>()
             .init_resource::<WaveDirector>()
             .init_resource::<ShowcasePause>()
+            .init_resource::<TutorialState>()
+            .init_resource::<ImpactJuice>()
             .init_resource::<SpatialHashGrid>()
             .init_resource::<SimRng>()
             .init_resource::<MatchStats>()
@@ -61,6 +64,7 @@ impl Plugin for TuxFighterSimPlugin {
                     powerups::tick_powerups,
                     crowd::update_launcher,
                     heroes::handle_ultimate_trigger,
+                    tutorial::run_tutorial_director,
                     gates::update_gates,
                     crowd::update_obstacles,
                     waves::spawn_enemy_waves,
@@ -1202,6 +1206,66 @@ mod tests {
         assert!(
             app.world().resource::<MatchStats>().commits_earned >= before_commits + 35,
             "Firewall Breach should award +35 Commits"
+        );
+    }
+
+    #[test]
+    fn difficulty_modes_and_playable_tutorial_progress_cleanly() {
+        use crate::components::DifficultyMode;
+        use crate::tutorial::spawn_tutorial_stage;
+
+        // 1. DifficultyMode multipliers scale monotonically Relaxed < Standard < RootMode.
+        let mut up = RepositoryUpgrades {
+            difficulty: DifficultyMode::Relaxed,
+            ..Default::default()
+        };
+        assert!(up.enemy_hp_mult() < 0.8);
+        assert!(up.enemy_speed_mult() < 0.85);
+        assert!(up.debuff_duration_mult() < 0.6);
+
+        up.difficulty = DifficultyMode::RootMode;
+        assert!(up.enemy_hp_mult() > 1.25);
+        assert!(up.enemy_speed_mult() > 1.15);
+        assert!(up.commits_bonus_mult() > 1.3);
+
+        // 2. Stage 0 playable tutorial spawns cleanly and advances through Beat 0 -> Beat 1 on steer.
+        let mut app = test_app();
+        {
+            let config = app.world().resource::<SimConfig>().clone();
+            let upgrades = RepositoryUpgrades::default();
+            let mut garrison = DefenseGarrison::default();
+            let mut director = WaveDirector::default();
+            let mut stats = MatchStats::default();
+            let mut powerups = ActivePowerUps::default();
+            let mut tutorial = TutorialState::default();
+            let mut world_cmds = app.world_mut().commands();
+            spawn_tutorial_stage(
+                &mut world_cmds,
+                &config,
+                &upgrades,
+                &mut garrison,
+                &mut director,
+                &mut stats,
+                &mut powerups,
+                &mut tutorial,
+            );
+            assert!(tutorial.active);
+            assert_eq!(tutorial.step, 0);
+            *app.world_mut().resource_mut::<DefenseGarrison>() = garrison;
+            *app.world_mut().resource_mut::<WaveDirector>() = director;
+            *app.world_mut().resource_mut::<MatchStats>() = stats;
+            *app.world_mut().resource_mut::<TutorialState>() = tutorial;
+        }
+        app.world_mut().flush();
+
+        // Steer right for ~0.4s so steered_distance exceeds 3.0 -> advances to Step 1 & spawns +3 Gate!
+        app.world_mut().resource_mut::<PlayerInputState>().move_axis = 1.0;
+        for _ in 0..30 {
+            step_fixed(&mut app);
+        }
+        assert!(
+            app.world().resource::<TutorialState>().step >= 1,
+            "Steering Tux in Beat 0 should advance playable tutorial to Beat 1"
         );
     }
 }

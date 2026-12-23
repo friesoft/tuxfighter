@@ -1027,21 +1027,41 @@ fn gate_banner_spec(gate: &Gate, reveal_trojans: bool) -> (String, [u8; 4], [u8;
         .replace("| xz ", "XZ ");
 
     if repainted {
-        return (compact, [70, 230, 255, 255], [10, 36, 58, 245]);
+        return (
+            format!("^ {compact}"),
+            [70, 230, 255, 255],
+            [10, 36, 58, 245],
+        );
     }
     match gate.kind {
-        GateKind::Multiply(_) | GateKind::Add(_) => {
-            (compact, [56, 212, 255, 255], [10, 32, 56, 245])
-        }
-        GateKind::Subtract(_) | GateKind::Divide(_) => {
-            (compact, [255, 72, 90, 255], [56, 12, 22, 245])
-        }
-        GateKind::Livepatch => (compact, [255, 214, 64, 255], [54, 40, 10, 245]),
+        GateKind::Multiply(_) | GateKind::Add(_) => (
+            format!("^ {compact}"),
+            [56, 212, 255, 255],
+            [10, 32, 56, 245],
+        ),
+        GateKind::Subtract(_) | GateKind::Divide(_) => (
+            format!("! {compact}"),
+            [255, 72, 90, 255],
+            [56, 12, 22, 245],
+        ),
+        GateKind::Livepatch => (
+            format!("+ {compact}"),
+            [255, 214, 64, 255],
+            [54, 40, 10, 245],
+        ),
         GateKind::TrojanXz { cleansed, .. } => {
             if cleansed {
-                (compact, [72, 245, 168, 255], [10, 46, 36, 245])
+                (
+                    format!("^ {compact}"),
+                    [72, 245, 168, 255],
+                    [10, 46, 36, 245],
+                )
             } else if reveal_trojans {
-                (compact, [255, 72, 90, 255], [56, 12, 22, 245])
+                (
+                    format!("! {compact}"),
+                    [255, 72, 90, 255],
+                    [56, 12, 22, 245],
+                )
             } else {
                 (compact, [68, 232, 138, 255], [12, 42, 30, 245])
             }
@@ -2305,11 +2325,20 @@ pub fn attach_pickup_visuals(
 /// and destructible solid `LaneObstacle` barricades!
 #[allow(clippy::type_complexity)]
 pub fn sync_unit_hp_bars(
+    time: Res<Time>,
     units_q: Query<(&SwarmUnit, &Children)>,
-    obs_q: Query<(&LaneObstacle, &Children), Without<SwarmUnit>>,
+    mut obs_q: Query<
+        (&LaneObstacle, &Children, &mut Transform),
+        (
+            Without<SwarmUnit>,
+            Without<UnitHpFillVisual>,
+            Without<ObstacleHpFillVisual>,
+        ),
+    >,
     mut hp_q: Query<(&UnitHpFillVisual, &mut Transform), Without<ObstacleHpFillVisual>>,
     mut obs_hp_q: Query<(&ObstacleHpFillVisual, &mut Transform), Without<UnitHpFillVisual>>,
 ) {
+    let t = time.elapsed_secs();
     for (unit, children) in &units_q {
         if !matches!(unit.kind, UnitKind::KernelOgre | UnitKind::Boss(_)) {
             continue;
@@ -2328,8 +2357,22 @@ pub fn sync_unit_hp_bars(
         }
     }
 
-    for (obs, children) in &obs_q {
+    for (obs, children, mut obs_tf) in &mut obs_q {
         let frac = (obs.hp / obs.max_hp.max(1.0)).clamp(0.0, 1.0);
+        // 3-stage wall damage feedback: crisp hit recoil + critical pulse below 35% HP!
+        let hit_kick = (obs.hit_timer / 0.14).clamp(0.0, 1.0);
+        let crit_pulse = if frac < 0.35 {
+            1.0 + (t * 22.0).sin() * 0.06
+        } else if frac < 0.65 {
+            1.0 + (t * 10.0).sin() * 0.02
+        } else {
+            1.0
+        };
+        obs_tf.scale = Vec3::new(
+            crit_pulse * (1.0 + hit_kick * 0.07),
+            (1.0 - hit_kick * 0.08).max(0.85),
+            crit_pulse * (1.0 - hit_kick * 0.10),
+        );
         for child in children.iter() {
             if let Ok((bar, mut tf)) = obs_hp_q.get_mut(child) {
                 tf.scale.x = frac.max(0.001);

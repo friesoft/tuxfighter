@@ -142,7 +142,9 @@ pub fn play_sim_feedback_audio(
                 };
                 spawn_sfx(&mut commands, handle, vol * 0.78);
             }
-            SimFeedback::TeamUpUnleashed { .. } | SimFeedback::ObstacleDestroyed { .. } => {
+            SimFeedback::TeamUpUnleashed { .. }
+            | SimFeedback::ObstacleDestroyed { .. }
+            | SimFeedback::BossDefeatedSlowMo { .. } => {
                 spawn_sfx(&mut commands, sfx.teamup_boom.clone(), vol);
             }
             SimFeedback::CveAdvisory { .. } => {

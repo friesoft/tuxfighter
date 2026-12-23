@@ -5,8 +5,8 @@ use bevy::text::{FontSize, FontSource};
 use tuxfighter_sim::achievements::{ACHIEVEMENT_CATALOG, AchievementProgress};
 use tuxfighter_sim::components::{
     DefenseGarrison, DistroKind, EditorPath, HeroId, MatchState, MatchStats, PlayerInputState,
-    PlayerLauncher, RepositoryUpgrades, ShowcaseKind, ShowcasePause, SimFeedback, WaveDirector,
-    WeaponKind,
+    PlayerLauncher, RepositoryUpgrades, ShowcaseKind, ShowcasePause, SimFeedback, TutorialState,
+    WaveDirector, WeaponKind,
 };
 use tuxfighter_sim::endless::EndlessRunState;
 use tuxfighter_sim::heroes::{HeroLoadout, TeamUpKind};
@@ -17,11 +17,11 @@ use crate::achievements::{
     AchievementToastQueue, open_platform_achievements_ui, platform_achievements_available,
 };
 use crate::i18n::{
-    ActiveLanguage, ResolvedLang, UiKey, tr, tr_achievement_desc, tr_fps_mode,
-    tr_kernel_module_desc, tr_season_pref, tr_season_short, tr_stage_debrief,
+    ActiveLanguage, ResolvedLang, UiKey, tr, tr_achievement_desc, tr_kernel_module_desc,
+    tr_season_pref, tr_season_short, tr_stage_debrief,
 };
 use crate::save::{SaveProfile, save_profile};
-use crate::settings::{AppSettings, DisplayLayoutInfo, GraphicsQuality};
+use crate::settings::{AppSettings, DisplayLayoutInfo, GraphicsQuality, TerminologyMode};
 use crate::textures::{
     make_countdown_ring_texture, make_distro_wheel_texture, make_ui_icon_bolt, make_ui_icon_commit,
     make_ui_icon_fortress, make_ui_icon_menu, make_ui_icon_shield, update_countdown_ring_image,
@@ -49,6 +49,8 @@ pub struct LocalizedLabel(pub UiKey);
 #[derive(Resource, Default)]
 pub struct StageActionQueue {
     pub start_match: bool,
+    pub start_tutorial: bool,
+    pub skip_tutorial: bool,
     pub return_to_title: bool,
     pub load_stage: Option<usize>,
     pub start_endless: bool,
@@ -57,6 +59,12 @@ pub struct StageActionQueue {
     pub restart_current: bool,
     pub toggle_repository: bool,
 }
+
+#[derive(Component)]
+pub struct TutorialBannerBox;
+
+#[derive(Component)]
+pub struct TutorialBannerText;
 
 #[derive(Resource, Default)]
 pub struct RepositoryMenuOpen(pub bool);
@@ -833,7 +841,95 @@ pub fn spawn_hud(
                             TextColor(Color::WHITE),
                         ));
                     });
+
+                    row.spawn((
+                        Node {
+                            padding: UiRect::axes(Val::Px(18.0), Val::Px(10.0)),
+                            border_radius: BorderRadius::all(Val::Px(12.0)),
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgb(0.16, 0.56, 0.44)),
+                    ))
+                    .observe(
+                        |_click: On<PointerClick>, mut queue: ResMut<StageActionQueue>| {
+                            queue.start_tutorial = true;
+                        },
+                    )
+                    .with_children(|btn| {
+                        btn.spawn((
+                            LocalizedLabel(UiKey::PlayTutorialBtn),
+                            Text::new("WARM-UP"),
+                            TextFont {
+                                font_size: FontSize::Px(14.0),
+                                ..default()
+                            },
+                            TextColor(Color::WHITE),
+                        ));
+                    });
                 });
+        });
+
+    // Interactive Playable Stage 0 Warm-Up Banner (clean single-line prompt + SKIP button).
+    commands
+        .spawn((
+            TutorialBannerBox,
+            Node {
+                position_type: PositionType::Absolute,
+                top: Val::Px(56.0),
+                left: Val::Px(14.0),
+                right: Val::Px(14.0),
+                justify_content: JustifyContent::Center,
+                display: Display::None,
+                ..default()
+            },
+        ))
+        .with_children(|wrap| {
+            wrap.spawn((
+                Node {
+                    padding: UiRect::axes(Val::Px(16.0), Val::Px(10.0)),
+                    border_radius: BorderRadius::all(Val::Px(14.0)),
+                    border: UiRect::all(Val::Px(2.0)),
+                    align_items: AlignItems::Center,
+                    column_gap: Val::Px(12.0),
+                    ..default()
+                },
+                BackgroundColor(Color::srgba(0.05, 0.14, 0.24, 0.94)),
+                BorderColor::all(Color::srgb(0.32, 0.94, 1.0)),
+            ))
+            .with_children(|pill| {
+                pill.spawn((
+                    TutorialBannerText,
+                    Text::new(""),
+                    TextFont {
+                        font_size: FontSize::Px(15.0),
+                        ..default()
+                    },
+                    TextColor(Color::srgb(0.95, 0.98, 1.0)),
+                ));
+                pill.spawn((
+                    Node {
+                        padding: UiRect::axes(Val::Px(10.0), Val::Px(5.0)),
+                        border_radius: BorderRadius::all(Val::Px(8.0)),
+                        ..default()
+                    },
+                    BackgroundColor(Color::srgb(0.28, 0.34, 0.48)),
+                ))
+                .observe(
+                    |_click: On<PointerClick>, mut queue: ResMut<StageActionQueue>| {
+                        queue.skip_tutorial = true;
+                    },
+                )
+                .with_children(|btn| {
+                    btn.spawn((
+                        Text::new("SKIP"),
+                        TextFont {
+                            font_size: FontSize::Px(12.0),
+                            ..default()
+                        },
+                        TextColor(Color::WHITE),
+                    ));
+                });
+            });
         });
 
     // Centered Coin-Flip Zoom-In Showcase Popup (pauses wave for 5s on new Weapon or Boss arrival!).
@@ -1943,6 +2039,48 @@ fn spawn_repository_drawer(commands: &mut Commands) {
                             );
                             spawn_localized_btn(
                                 row,
+                                UiKey::CycleDifficulty,
+                                Color::srgb(0.76, 0.46, 0.14),
+                                |_click: On<PointerClick>,
+                                 mut upgrades: ResMut<RepositoryUpgrades>,
+                                 mut profile: ResMut<SaveProfile>| {
+                                    upgrades.difficulty = upgrades.difficulty.next();
+                                    profile.upgrades.difficulty = upgrades.difficulty;
+                                    save_profile(&profile);
+                                },
+                            );
+                            spawn_localized_btn(
+                                row,
+                                UiKey::ToggleTerminology,
+                                Color::srgb(0.14, 0.56, 0.64),
+                                |_click: On<PointerClick>,
+                                 mut settings: ResMut<AppSettings>,
+                                 mut profile: ResMut<SaveProfile>| {
+                                    settings.terminology = settings.terminology.toggle();
+                                    profile.settings = settings.clone();
+                                    save_profile(&profile);
+                                },
+                            );
+                            spawn_localized_btn(
+                                row,
+                                UiKey::CycleScreenShake,
+                                Color::srgb(0.36, 0.34, 0.54),
+                                |_click: On<PointerClick>,
+                                 mut settings: ResMut<AppSettings>,
+                                 mut profile: ResMut<SaveProfile>| {
+                                    settings.screen_shake = if settings.screen_shake > 0.75 {
+                                        0.5
+                                    } else if settings.screen_shake > 0.25 {
+                                        0.0
+                                    } else {
+                                        1.0
+                                    };
+                                    profile.settings = settings.clone();
+                                    save_profile(&profile);
+                                },
+                            );
+                            spawn_localized_btn(
+                                row,
                                 UiKey::ToggleAudio,
                                 Color::srgb(0.50, 0.30, 0.42),
                                 |_click: On<PointerClick>,
@@ -2202,6 +2340,8 @@ pub fn update_weapon_and_title_ui(
     repo_open: Res<RepositoryMenuOpen>,
     intro_open: Res<IntroModalOpen>,
     wheel: Res<DistroWheelModal>,
+    settings: Res<AppSettings>,
+    active_lang: Res<ActiveLanguage>,
     stats: Res<MatchStats>,
     garrison: Res<DefenseGarrison>,
     powerups: Res<ActivePowerUps>,
@@ -2290,12 +2430,16 @@ pub fn update_weapon_and_title_ui(
     }
 
     if let Ok(mut text) = weapon_text_q.single_mut() {
+        let base_label = match settings.terminology {
+            TerminologyMode::Friendly => garrison.weapon.friendly_hud_label(active_lang.is_de()),
+            TerminologyMode::Hacker => garrison.weapon.hud_label(),
+        };
         if powerups.memory_leak_secs > 0.0 {
-            **text = format!("{} [LEAK!]", garrison.weapon.hud_label());
+            **text = format!("{base_label} [SLOW FIRE!]");
         } else if powerups.kernel_lag_secs > 0.0 {
-            **text = format!("{} [LAG!]", garrison.weapon.hud_label());
+            **text = format!("{base_label} [SLOW!]");
         } else {
-            **text = garrison.weapon.hud_label().to_string();
+            **text = base_label.to_string();
         }
     }
 }
@@ -2493,13 +2637,15 @@ pub fn update_repository_drawer(
                 } else {
                     "OFF"
                 };
+                let shake_pct = (settings.screen_shake * 100.0).round() as u32;
                 format!(
-                    "{}  ·  Season: {} ({})  ·  {:?}  ·  {}  ·  FPS: {fps_vis}  ·  Audio: {audio}",
+                    "{}  ·  {}  ·  {}  ·  Shake: {shake_pct}%  ·  {:?}  ·  FPS: {fps_vis}  ·  Audio: {audio}  ·  Season: {} ({})",
                     lang.code(),
+                    upgrades.difficulty.display_name(is_de),
+                    settings.terminology.display_name(is_de),
+                    settings.quality,
                     tr_season_pref(lang, settings.season_preference),
                     tr_season_short(lang, season.season),
-                    settings.quality,
-                    tr_fps_mode(lang, settings.frame_rate_mode),
                 )
             }
         };
@@ -2980,7 +3126,8 @@ pub fn update_showcase_popup(
     }
 }
 
-/// Populates the Post-Stage Security Debrief / Linux Field Notes box on the Victory overlay.
+/// Populates the Post-Stage Security Debrief / Linux Field Notes box on the Victory overlay,
+/// including the earned 1-3 Star stage rating!
 pub fn update_victory_debrief(
     state: Res<State<MatchState>>,
     stats: Res<MatchStats>,
@@ -2993,7 +3140,51 @@ pub fn update_victory_debrief(
         node.display = if show { Display::Flex } else { Display::None };
     }
     if show && let Ok(mut text) = text_q.single_mut() {
-        **text = tr_stage_debrief(active_lang.lang, stats.level_index.max(1)).to_string();
+        let stars = stats.stars_earned.clamp(1, 3);
+        let filled = "*".repeat(stars as usize);
+        let empty = "-".repeat((3 - stars) as usize);
+        let star_line = if active_lang.is_de() {
+            format!("BEWERTUNG: [{filled}{empty}] ({stars}/3 STERNE)\n\n")
+        } else {
+            format!("STAGE RATING: [{filled}{empty}] ({stars}/3 STARS)\n\n")
+        };
+        **text = format!(
+            "{star_line}{}",
+            tr_stage_debrief(active_lang.lang, stats.level_index.max(1))
+        );
+    }
+}
+
+/// Shows crisp, friendly single-line interactive instructions during the Stage 0 playable Warm-Up!
+pub fn update_tutorial_banner(
+    state: Res<State<MatchState>>,
+    tutorial: Res<TutorialState>,
+    active_lang: Res<ActiveLanguage>,
+    mut box_q: Query<&mut Node, With<TutorialBannerBox>>,
+    mut text_q: Query<&mut Text, With<TutorialBannerText>>,
+) {
+    let show = *state.get() == MatchState::Playing && tutorial.active;
+    if let Ok(mut node) = box_q.single_mut() {
+        node.display = if show { Display::Flex } else { Display::None };
+    }
+    if !show {
+        return;
+    }
+    let is_de = active_lang.is_de();
+    if let Ok(mut t) = text_q.single_mut() {
+        **t = match (tutorial.step, is_de) {
+            (0, true) => "SCHRITT 1/4: Ziehe links/rechts (oder A/D), um Tux zu steuern!",
+            (0, false) => "STEP 1/4: Drag left/right (or press A/D) to steer Tux!",
+            (1, true) => "SCHRITT 2/4: Laufe durch das blaue +3 Gate für mehr Tux-Helfer!",
+            (1, false) => "STEP 2/4: Pass through the blue +3 Gate to grow your squad!",
+            (2, true) => "SCHRITT 3/4: Schieße/berühre die blaue Waffen-Kiste (3-Fach Laser)!",
+            (2, false) => "STEP 3/4: Shoot or grab the blue 3-Way Laser Weapon Crate!",
+            (3, true) => "SCHRITT 4/4: Zerstöre die orangene Wand — sie sprengt die Bots dahinter!",
+            (3, false) => "STEP 4/4: Blast the orange Shield Wall to clear the bots behind it!",
+            (_, true) => "BEREIT! Starte Stage 01...",
+            (_, false) => "MISSION READY! Launching Stage 01...",
+        }
+        .to_string();
     }
 }
 
@@ -3058,7 +3249,8 @@ pub fn update_intro_and_distro_wheel(
     // Sync compact active build summary on the Title screen.
     if let Ok(mut t) = title_build_q.single_mut() {
         **t = format!(
-            "{}  ·  {}",
+            "{}  ·  {}  ·  {}",
+            res.upgrades.difficulty.display_name(is_de),
             res.upgrades.editor_path.display_name(),
             res.upgrades.active_distro.display_name(),
         );

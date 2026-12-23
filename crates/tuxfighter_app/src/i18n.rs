@@ -175,6 +175,10 @@ pub enum UiKey {
     BootKernelBtn,
     SpinWheelBtn,
     CloseBtn,
+    CycleDifficulty,
+    ToggleTerminology,
+    CycleScreenShake,
+    PlayTutorialBtn,
 }
 
 pub fn tr(lang: ResolvedLang, key: UiKey) -> &'static str {
@@ -255,6 +259,14 @@ pub fn tr(lang: ResolvedLang, key: UiKey) -> &'static str {
         (ResolvedLang::De, UiKey::SpinWheelBtn) => "DISTRO-RAD DREHEN!",
         (ResolvedLang::En, UiKey::CloseBtn) => "DONE",
         (ResolvedLang::De, UiKey::CloseBtn) => "FERTIG",
+        (ResolvedLang::En, UiKey::CycleDifficulty) => "DIFFICULTY",
+        (ResolvedLang::De, UiKey::CycleDifficulty) => "SCHWIERIGKEIT",
+        (ResolvedLang::En, UiKey::ToggleTerminology) => "LABELS: FRIENDLY / HACKER",
+        (ResolvedLang::De, UiKey::ToggleTerminology) => "BEGRIFFE: KLAR / HACKER",
+        (ResolvedLang::En, UiKey::CycleScreenShake) => "SCREEN SHAKE",
+        (ResolvedLang::De, UiKey::CycleScreenShake) => "KAMERA-SHAKE",
+        (ResolvedLang::En, UiKey::PlayTutorialBtn) => "WARM-UP",
+        (ResolvedLang::De, UiKey::PlayTutorialBtn) => "TUTORIAL",
     }
 }
 

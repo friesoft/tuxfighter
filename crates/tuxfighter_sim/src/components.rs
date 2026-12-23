@@ -218,11 +218,75 @@ impl DistroKind {
     }
 }
 
+/// Player-selectable difficulty tier for universal approachability (Relaxed -> Standard -> Root Mode).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum DifficultyMode {
+    /// Forgiving speed & enemy HP, gentle debuffs — ideal for casual or younger players.
+    Relaxed,
+    /// Balanced classic arcade challenge (default).
+    #[default]
+    Standard,
+    /// Faster waves, tougher enemies, +35% Commits bonus for veterans!
+    RootMode,
+}
+
+impl DifficultyMode {
+    pub fn next(self) -> Self {
+        match self {
+            DifficultyMode::Relaxed => DifficultyMode::Standard,
+            DifficultyMode::Standard => DifficultyMode::RootMode,
+            DifficultyMode::RootMode => DifficultyMode::Relaxed,
+        }
+    }
+
+    pub fn display_name(self, is_de: bool) -> &'static str {
+        match (self, is_de) {
+            (DifficultyMode::Relaxed, true) => "Entspannt",
+            (DifficultyMode::Relaxed, false) => "Relaxed",
+            (DifficultyMode::Standard, _) => "Standard",
+            (DifficultyMode::RootMode, true) => "Root-Modus (Schwer)",
+            (DifficultyMode::RootMode, false) => "Root Mode (Hard)",
+        }
+    }
+
+    pub fn enemy_hp_mult(self) -> f32 {
+        match self {
+            DifficultyMode::Relaxed => 0.72,
+            DifficultyMode::Standard => 1.0,
+            DifficultyMode::RootMode => 1.32,
+        }
+    }
+
+    pub fn enemy_speed_mult(self) -> f32 {
+        match self {
+            DifficultyMode::Relaxed => 0.80,
+            DifficultyMode::Standard => 1.0,
+            DifficultyMode::RootMode => 1.18,
+        }
+    }
+
+    pub fn debuff_mult(self) -> f32 {
+        match self {
+            DifficultyMode::Relaxed => 0.55,
+            DifficultyMode::Standard => 1.0,
+            DifficultyMode::RootMode => 1.25,
+        }
+    }
+
+    pub fn commits_mult(self) -> f32 {
+        match self {
+            DifficultyMode::Relaxed => 0.90,
+            DifficultyMode::Standard => 1.0,
+            DifficultyMode::RootMode => 1.35,
+        }
+    }
+}
+
 fn default_level_one() -> u8 {
     1
 }
 
-/// Persistent Repository Upgrades + chosen Editor Path & Distro Wheel bonus.
+/// Persistent Repository Upgrades + chosen Editor Path, Distro Wheel & Difficulty tier.
 #[derive(Resource, Debug, Clone, Serialize, Deserialize)]
 pub struct RepositoryUpgrades {
     pub fire_rate_level: u8,
@@ -234,6 +298,8 @@ pub struct RepositoryUpgrades {
     pub editor_path: EditorPath,
     #[serde(default)]
     pub active_distro: DistroKind,
+    #[serde(default)]
+    pub difficulty: DifficultyMode,
     pub selected_launcher: LauncherKind,
     pub unlocked_launchers: Vec<LauncherKind>,
 }
@@ -247,6 +313,7 @@ impl Default for RepositoryUpgrades {
             garrison_level: 1,
             editor_path: EditorPath::Nano,
             active_distro: DistroKind::Ubuntu,
+            difficulty: DifficultyMode::Standard,
             selected_launcher: LauncherKind::AptCannon,
             unlocked_launchers: vec![LauncherKind::AptCannon],
         }
@@ -308,11 +375,12 @@ impl RepositoryUpgrades {
     }
 
     pub fn debuff_duration_mult(&self) -> f32 {
-        if self.active_distro == DistroKind::Debian {
+        let distro = if self.active_distro == DistroKind::Debian {
             0.65
         } else {
             1.0
-        }
+        };
+        distro * self.difficulty.debuff_mult()
     }
 
     pub fn weapon_drop_interval_mult(&self) -> f32 {
@@ -324,11 +392,20 @@ impl RepositoryUpgrades {
     }
 
     pub fn commits_bonus_mult(&self) -> f32 {
-        if self.active_distro == DistroKind::Ubuntu {
+        let distro = if self.active_distro == DistroKind::Ubuntu {
             1.20
         } else {
             1.0
-        }
+        };
+        distro * self.difficulty.commits_mult()
+    }
+
+    pub fn enemy_hp_mult(&self) -> f32 {
+        self.difficulty.enemy_hp_mult()
+    }
+
+    pub fn enemy_speed_mult(&self) -> f32 {
+        self.difficulty.enemy_speed_mult()
     }
 
     pub fn bonus_gate_tux(&self) -> usize {
@@ -743,7 +820,7 @@ impl WeaponKind {
         }
     }
 
-    /// Compact label displayed in the bottom HUD weapon pill.
+    /// Compact label displayed in the bottom HUD weapon pill (Hacker / Linux CLI mode).
     pub fn hud_label(self) -> &'static str {
         match self {
             WeaponKind::PingPistol => "ping Pistol (Weak)",
@@ -752,6 +829,24 @@ impl WeaponKind {
             WeaponKind::GccRailgun => "gcc -O3 Railgun",
             WeaponKind::SystemdMinigun => "systemd Minigun",
             WeaponKind::RmRfPlasma => "rm -rf Plasma",
+        }
+    }
+
+    /// Plain-language action label for Friendly Mode (approachable for non-technical players).
+    pub fn friendly_hud_label(self, is_de: bool) -> &'static str {
+        match (self, is_de) {
+            (WeaponKind::PingPistol, true) => "Leicht-Blaster (ping)",
+            (WeaponKind::PingPistol, false) => "Light Blaster (ping)",
+            (WeaponKind::ShPeaShooter, true) => "Puls-Blaster (sh)",
+            (WeaponKind::ShPeaShooter, false) => "Pulse Blaster (sh)",
+            (WeaponKind::GrepTriSpread, true) => "3-Fach Laser (grep)",
+            (WeaponKind::GrepTriSpread, false) => "3-Way Laser (grep)",
+            (WeaponKind::GccRailgun, true) => "Durchschlag-Strahl (gcc)",
+            (WeaponKind::GccRailgun, false) => "Pierce Beam (gcc)",
+            (WeaponKind::SystemdMinigun, true) => "Schnellfeuer-MG (systemd)",
+            (WeaponKind::SystemdMinigun, false) => "Rapid Minigun (systemd)",
+            (WeaponKind::RmRfPlasma, true) => "Plasma-Bombe (rm -rf)",
+            (WeaponKind::RmRfPlasma, false) => "Plasma Bomb (rm -rf)",
         }
     }
 
@@ -766,8 +861,8 @@ impl WeaponKind {
 
     pub fn short_desc(self, is_de: bool) -> &'static str {
         match (self, is_de) {
-            (WeaponKind::PingPistol, true) => "SCHWACH · Schnelle leichte Ping-Schüsse",
-            (WeaponKind::PingPistol, false) => "WEAK · Rapid light ping packets",
+            (WeaponKind::PingPistol, true) => "SCHWACH · Schnelle leichte Schüsse",
+            (WeaponKind::PingPistol, false) => "WEAK · Rapid light energy shots",
             (WeaponKind::ShPeaShooter, true) => "STANDARD · Ausgewogener Starter-Blaster",
             (WeaponKind::ShPeaShooter, false) => "STARTER · Balanced energy blaster",
             (WeaponKind::GrepTriSpread, true) => "MITTEL · 3-Fach Fächer-Schuss gegen Schwärme",
@@ -802,6 +897,19 @@ impl PowerDownKind {
             PowerDownKind::DowngradeWeapon => "DOWNGRADE!",
             PowerDownKind::KernelLag => "SWAP LAG!",
             PowerDownKind::ForkShrink => "KILL -15!",
+        }
+    }
+
+    pub fn friendly_sign_label(self, is_de: bool) -> &'static str {
+        match (self, is_de) {
+            (PowerDownKind::MemoryLeak, true) => "FEUER-STOPP!",
+            (PowerDownKind::MemoryLeak, false) => "SLOW FIRE!",
+            (PowerDownKind::DowngradeWeapon, true) => "WAFFE -1!",
+            (PowerDownKind::DowngradeWeapon, false) => "WEAPON -1!",
+            (PowerDownKind::KernelLag, true) => "BREMSE!",
+            (PowerDownKind::KernelLag, false) => "SLOW TRAP!",
+            (PowerDownKind::ForkShrink, true) => "-3 TUX!",
+            (PowerDownKind::ForkShrink, false) => "-3 TUX!",
         }
     }
 
@@ -1102,6 +1210,8 @@ pub struct MatchStats {
     pub root2shell_hijacks: u32,
     pub boss_stage: bool,
     pub commits_earned: u32,
+    pub powerdowns_hit: u32,
+    pub stars_earned: u8,
     pub elapsed_secs: f32,
     pub last_advisory: Option<String>,
     pub advisory_timer: f32,
@@ -1284,4 +1394,61 @@ pub enum SimFeedback {
         pos: Vec2,
         half_extents: Vec2,
     },
+    BossDefeatedSlowMo {
+        pos: Vec2,
+    },
+}
+
+/// Interactive 45-second playable warm-up lane (Stage 0: First Boot) so new players learn
+/// steering, blue gates, weapon crates, and firewall breaches by doing — zero text walls!
+#[derive(Resource, Debug, Clone, Default)]
+pub struct TutorialState {
+    pub active: bool,
+    /// 0 = Steer Tux left/right, 1 = Grab +3 Blue Gate, 2 = Grab 3-Way Weapon, 3 = Smash Wall, 4 = Done!
+    pub step: u8,
+    pub step_timer: f32,
+    pub steered_distance: f32,
+    pub spawned_for_step: bool,
+    pub completed: bool,
+}
+
+impl TutorialState {
+    pub fn start(&mut self) {
+        self.active = true;
+        self.step = 0;
+        self.step_timer = 0.0;
+        self.steered_distance = 0.0;
+        self.spawned_for_step = false;
+        self.completed = false;
+    }
+
+    pub fn stop(&mut self) {
+        self.active = false;
+        self.step = 0;
+        self.step_timer = 0.0;
+        self.steered_distance = 0.0;
+        self.spawned_for_step = false;
+        self.completed = false;
+    }
+}
+
+/// Controls tactile combat juice: brief hitstop freeze-frames on heavy impacts and dramatic
+/// Boss-defeat slow-motion before the Victory screen appears!
+#[derive(Resource, Debug, Clone, Default)]
+pub struct ImpactJuice {
+    /// > 0.0 briefly freezes combat simulation (~25-35ms) for punchy heavy hits.
+    pub hitstop_timer: f32,
+    /// > 0.0 slows down simulation ticks after defeating the final Boss before Victory triggers.
+    pub victory_slowmo_timer: f32,
+    pub pending_victory: bool,
+    pub slowmo_accumulator: f32,
+}
+
+impl ImpactJuice {
+    pub fn reset(&mut self) {
+        self.hitstop_timer = 0.0;
+        self.victory_slowmo_timer = 0.0;
+        self.pending_victory = false;
+        self.slowmo_accumulator = 0.0;
+    }
 }

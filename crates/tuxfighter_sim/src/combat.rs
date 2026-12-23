@@ -595,6 +595,7 @@ pub fn resolve_combat_and_victory(
                         Some("BOSS DEFEATED! Clear remaining hostiles!".to_string());
                     stats.advisory_timer = 3.0;
                     feedback.write(SimFeedback::CveNeutralized { pos: pos.current });
+                    feedback.write(SimFeedback::BossDefeatedSlowMo { pos: pos.current });
                 } else if matches!(unit.kind, UnitKind::KernelOgre) {
                     stats.commits_earned += 14;
                     garrison.reinforce_progress = garrison.reinforce_progress.saturating_add(3);
@@ -661,6 +662,15 @@ pub fn resolve_combat_and_victory(
             * endless.commits_mult()
             * res.upgrades.commits_bonus_mult();
         stats.commits_earned += (raw_bonus as f32 * mult).round() as u32;
+        // 3-Star Stage Rating: ★ Cleared, ★★ Healthy Squad (>= 6 Tuxes), ★★★ Zero Power-Downs Hit!
+        let mut stars = 1_u8;
+        if garrison.active_count >= 6 {
+            stars += 1;
+            if stats.powerdowns_hit == 0 {
+                stars += 1;
+            }
+        }
+        stats.stars_earned = stars;
         next_state.set(MatchState::Victory);
     } else if player_breached {
         next_state.set(MatchState::KernelPanic);

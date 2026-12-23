@@ -25,8 +25,26 @@ pub struct SaveProfile {
     #[serde(default)]
     pub achievements: AchievementProgress,
     #[serde(default)]
+    pub stage_stars: Vec<u8>,
+    #[serde(default)]
     pub intro_seen: bool,
     pub settings: AppSettings,
+}
+
+impl SaveProfile {
+    pub fn stars_for_stage(&self, stage_idx: usize) -> u8 {
+        self.stage_stars.get(stage_idx).copied().unwrap_or(0)
+    }
+
+    pub fn record_stage_stars(&mut self, stage_idx: usize, stars: u8) {
+        if self.stage_stars.len() <= stage_idx {
+            self.stage_stars.resize(stage_idx + 1, 0);
+        }
+        let clamped = stars.min(3);
+        if clamped > self.stage_stars[stage_idx] {
+            self.stage_stars[stage_idx] = clamped;
+        }
+    }
 }
 
 impl Default for SaveProfile {
@@ -44,6 +62,7 @@ impl Default for SaveProfile {
             partner_hero: Some(HeroId::Ferris),
             upgrades: RepositoryUpgrades::default(),
             achievements: AchievementProgress::default(),
+            stage_stars: Vec::new(),
             intro_seen: false,
             settings: AppSettings::default(),
         }

@@ -17,14 +17,16 @@ use bevy::prelude::*;
 use tuxfighter_sim::TuxFighterSimPlugin;
 use tuxfighter_sim::components::{
     CaptureRelay, CronGear, CursedCrate, DefenderSentinel, DefenseGarrison, EnemyBase, Gate,
-    LaneObstacle, MatchState, MatchStats, PlayerLauncher, PowerUpCrate, Projectile,
-    RepositoryUpgrades, ShowcasePause, SimConfig, SpeedPad, SwarmUnit, WaveDirector, WeaponCrate,
+    ImpactJuice, LaneObstacle, MatchState, MatchStats, PlayerLauncher, PowerUpCrate, Projectile,
+    RepositoryUpgrades, ShowcasePause, SimConfig, SpeedPad, SwarmUnit, TutorialState, WaveDirector,
+    WeaponCrate,
 };
 use tuxfighter_sim::endless::{EndlessRunState, generate_endless_stage};
 use tuxfighter_sim::heroes::HeroLoadout;
 use tuxfighter_sim::level::{CampaignCatalog, spawn_level};
 use tuxfighter_sim::powerups::ActivePowerUps;
 use tuxfighter_sim::seasons::ActiveSeason;
+use tuxfighter_sim::tutorial::spawn_tutorial_stage;
 
 use crate::achievements::{AchievementToastQueue, evaluate_victory_achievements};
 use crate::i18n::ActiveLanguage;
@@ -45,7 +47,6 @@ impl Plugin for TuxFighterAppPlugin {
         let active_season =
             ActiveSeason::from_ymd(year, month, day, profile.settings.season_preference);
         let active_lang = ActiveLanguage::from_preference(profile.settings.language);
-        let show_intro_on_boot = !profile.intro_seen;
 
         app.add_plugins((TuxFighterSimPlugin, FrameTimeDiagnosticsPlugin::default()))
             .insert_resource(active_season)
@@ -57,7 +58,7 @@ impl Plugin for TuxFighterAppPlugin {
                 partner: profile.partner_hero,
                 unlocked_heroes: profile.unlocked_heroes.clone(),
             })
-            .insert_resource(IntroModalOpen(show_intro_on_boot))
+            .insert_resource(IntroModalOpen(false))
             .insert_resource(DistroWheelModal::default())
             .insert_resource(profile)
             .init_resource::<DisplayLayoutInfo>()
@@ -106,6 +107,8 @@ impl Plugin for TuxFighterAppPlugin {
                     interpolation::animate_character_limbs,
                     vfx::spawn_feedback_vfx,
                     vfx::tick_vfx_and_shake,
+                    vfx::tick_floating_popups,
+                    vfx::tick_impact_juice,
                 ),
             )
             .add_systems(
@@ -120,6 +123,7 @@ impl Plugin for TuxFighterAppPlugin {
                     ui::update_defender_badge,
                     ui::update_weapon_and_title_ui,
                     ui::update_intro_and_distro_wheel,
+                    ui::update_tutorial_banner,
                     ui::update_showcase_popup,
                     ui::update_ultimate_button,
                     ui::update_repository_drawer,
@@ -189,6 +193,8 @@ fn award_victory_progression(
         }
         endless.roll_module_draft();
     } else {
+        let stage_idx = profile.current_stage;
+        profile.record_stage_stars(stage_idx, stats.stars_earned);
         let next = (profile.current_stage + 1).min(catalog.levels.len());
         if next > profile.highest_unlocked_stage {
             profile.highest_unlocked_stage = next;
@@ -215,6 +221,8 @@ struct StageSpawnRes<'w> {
     garrison: ResMut<'w, DefenseGarrison>,
     director: ResMut<'w, WaveDirector>,
     showcase: ResMut<'w, ShowcasePause>,
+    tutorial: ResMut<'w, TutorialState>,
+    juice: ResMut<'w, ImpactJuice>,
     endless: ResMut<'w, EndlessRunState>,
     stats: ResMut<'w, MatchStats>,
     powerups: ResMut<'w, ActivePowerUps>,
@@ -259,9 +267,25 @@ fn handle_stage_and_menu_actions(
     let garrison = &mut spawn_res.garrison;
     let director = &mut spawn_res.director;
     let showcase = &mut spawn_res.showcase;
+    let tutorial = &mut spawn_res.tutorial;
+    let juice = &mut spawn_res.juice;
     let endless = &mut spawn_res.endless;
     let stats = &mut spawn_res.stats;
     let powerups = &mut spawn_res.powerups;
+
+    // Tutorial completion or SKIP -> mark intro_seen and launch Stage 1 cleanly!
+    if tutorial.active && (tutorial.completed || queue.skip_tutorial) {
+        queue.skip_tutorial = false;
+        tutorial.stop();
+        juice.reset();
+        showcase.dismiss();
+        if !profile.intro_seen {
+            profile.intro_seen = true;
+            save_profile(&profile);
+        }
+        queue.load_stage = Some(profile.current_stage);
+    }
+    queue.skip_tutorial = false;
 
     // Return cleanly to the Start Menu (Title screen) from any running or ended match!
     if queue.return_to_title {
@@ -269,6 +293,8 @@ fn handle_stage_and_menu_actions(
         repo_open.0 = false;
         active_tab.0 = RepoTab::Upgrades;
         showcase.dismiss();
+        tutorial.stop();
+        juice.reset();
         for entity in &cleanup_q {
             commands.entity(entity).despawn();
         }
@@ -292,8 +318,32 @@ fn handle_stage_and_menu_actions(
         return;
     }
 
+    // Explicit WARM-UP button on Title launches the 45s interactive playable Stage 0 tutorial!
+    if queue.start_tutorial {
+        queue.start_tutorial = false;
+        repo_open.0 = false;
+        showcase.dismiss();
+        juice.reset();
+        for entity in &cleanup_q {
+            commands.entity(entity).despawn();
+        }
+        spawn_tutorial_stage(
+            &mut commands,
+            config,
+            upgrades,
+            garrison,
+            director,
+            stats,
+            powerups,
+            tutorial,
+        );
+        next_state.set(MatchState::Playing);
+        return;
+    }
+
     // Start playing from the Title screen when tapping PLAY or pressing Enter/Space!
-    // Re-spawns the current stage so any Editor Path / Distro Wheel changes take effect immediately.
+    // On a player's very first run (!profile.intro_seen), launches the 45s interactive Warm-Up
+    // automatically so anyone can learn by playing in seconds (with a 1-tap SKIP button)!
     if *state.get() == MatchState::Title
         && !repo_open.0
         && !intro_open.0
@@ -303,8 +353,23 @@ fn handle_stage_and_menu_actions(
             || keys.just_pressed(KeyCode::Space))
     {
         queue.start_match = false;
+        juice.reset();
         for entity in &cleanup_q {
             commands.entity(entity).despawn();
+        }
+        if !profile.intro_seen {
+            spawn_tutorial_stage(
+                &mut commands,
+                config,
+                upgrades,
+                garrison,
+                director,
+                stats,
+                powerups,
+                tutorial,
+            );
+            next_state.set(MatchState::Playing);
+            return;
         }
         let clamped = profile
             .current_stage

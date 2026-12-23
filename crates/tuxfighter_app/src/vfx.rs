@@ -1,7 +1,11 @@
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
-use tuxfighter_sim::components::{SimFeedback, Team};
+use bevy::text::FontSize;
+use tuxfighter_sim::components::{ImpactJuice, SimFeedback, Team};
 use tuxfighter_sim::seasons::{ActiveSeason, SeasonId};
+
+use crate::camera::MainBattleCamera;
+use crate::settings::AppSettings;
 
 #[derive(Resource, Default)]
 pub struct CameraShake {
@@ -12,6 +16,14 @@ impl CameraShake {
     pub fn add_trauma(&mut self, amount: f32) {
         self.trauma = (self.trauma + amount).min(1.0);
     }
+}
+
+/// Crisp, throttled world-to-screen floating combat popup (`+3!`, `BREACH!`, `NEW WEAPON!`).
+#[derive(Component)]
+pub struct FloatingPopup {
+    pub world_pos: Vec3,
+    pub age: f32,
+    pub max_age: f32,
 }
 
 #[derive(Resource)]
@@ -96,12 +108,17 @@ pub fn spawn_feedback_vfx(
     mut commands: Commands,
     time: Res<Time>,
     season: Res<ActiveSeason>,
+    settings: Res<AppSettings>,
     mut assets: ResMut<VfxAssets>,
     mut shake: ResMut<CameraShake>,
+    mut juice: ResMut<ImpactJuice>,
     mut feedback: MessageReader<SimFeedback>,
     existing_particles: Query<(), With<VfxParticle>>,
+    existing_popups: Query<(), With<FloatingPopup>>,
 ) {
     let mut budget = 170_usize.saturating_sub(existing_particles.iter().len());
+    let mut popup_budget = 10_usize.saturating_sub(existing_popups.iter().len());
+    let shake_mult = settings.screen_shake.clamp(0.0, 1.0);
     let new_year_fireworks = season.season == SeasonId::NewYear;
 
     for ev in feedback.read() {
@@ -122,7 +139,17 @@ pub fn spawn_feedback_vfx(
                     &mut budget,
                 );
             }
-            SimFeedback::GateTriggered { pos, positive, .. } => {
+            SimFeedback::GateTriggered {
+                pos,
+                label,
+                positive,
+            } => {
+                let popup_col = if *positive {
+                    Color::srgb(0.42, 0.96, 1.0)
+                } else {
+                    Color::srgb(1.0, 0.36, 0.42)
+                };
+                spawn_floating_popup(&mut commands, *pos, label, popup_col, &mut popup_budget);
                 let mat = if *positive {
                     if new_year_fireworks {
                         assets.mat_gold.clone()
@@ -158,7 +185,14 @@ pub fn spawn_feedback_vfx(
             }
             SimFeedback::PowerUpActivated { pos, .. } => {
                 // Juicy crate shatter + rising golden shockwave ring when the crate vanishes!
-                shake.add_trauma(0.30);
+                shake.add_trauma(0.30 * shake_mult);
+                spawn_floating_popup(
+                    &mut commands,
+                    *pos,
+                    "POWER-UP!",
+                    Color::srgb(1.0, 0.88, 0.30),
+                    &mut popup_budget,
+                );
                 spawn_ring(
                     &mut commands,
                     &assets.ring_mesh,
@@ -179,7 +213,14 @@ pub fn spawn_feedback_vfx(
                 );
             }
             SimFeedback::WeaponEquipped { pos, .. } => {
-                shake.add_trauma(0.24);
+                shake.add_trauma(0.24 * shake_mult);
+                spawn_floating_popup(
+                    &mut commands,
+                    *pos,
+                    "NEW WEAPON!",
+                    Color::srgb(0.45, 0.98, 1.0),
+                    &mut popup_budget,
+                );
                 spawn_ring(
                     &mut commands,
                     &assets.ring_mesh,
@@ -200,7 +241,14 @@ pub fn spawn_feedback_vfx(
                 );
             }
             SimFeedback::PowerDownHit { pos, .. } => {
-                shake.add_trauma(0.42);
+                shake.add_trauma(0.42 * shake_mult);
+                spawn_floating_popup(
+                    &mut commands,
+                    *pos,
+                    "TRAP!",
+                    Color::srgb(1.0, 0.30, 0.50),
+                    &mut popup_budget,
+                );
                 spawn_ring(
                     &mut commands,
                     &assets.ring_mesh,
@@ -375,8 +423,16 @@ pub fn spawn_feedback_vfx(
                 spawn_burst(&mut commands, mesh, mat, *pos, 3, 4.8, &mut budget);
             }
             SimFeedback::ObstacleDestroyed { pos, half_extents } => {
-                // Dramatic armored wall shatter explosion: dual shockwaves + flying debris chunks!
-                shake.add_trauma(0.52);
+                // Dramatic armored wall shatter explosion + punchy 30ms hitstop + BREACH! popup!
+                shake.add_trauma(0.52 * shake_mult);
+                juice.hitstop_timer = juice.hitstop_timer.max(0.030);
+                spawn_floating_popup(
+                    &mut commands,
+                    *pos,
+                    "BREACH! +1 TUX",
+                    Color::srgb(1.0, 0.88, 0.28),
+                    &mut popup_budget,
+                );
                 spawn_ring(
                     &mut commands,
                     &assets.ring_mesh,
@@ -414,8 +470,38 @@ pub fn spawn_feedback_vfx(
                     &mut budget,
                 );
             }
+            SimFeedback::BossDefeatedSlowMo { pos } => {
+                // Dramatic Boss-kill slow-mo celebration + golden explosion!
+                shake.add_trauma(0.85 * shake_mult);
+                juice.victory_slowmo_timer = 0.95;
+                spawn_floating_popup(
+                    &mut commands,
+                    *pos,
+                    "BOSS CLEARED!",
+                    Color::srgb(0.45, 1.0, 0.65),
+                    &mut popup_budget,
+                );
+                spawn_ring(
+                    &mut commands,
+                    &assets.ring_mesh,
+                    assets.mat_gold.clone(),
+                    *pos,
+                    0.85,
+                    8.5,
+                    1.8,
+                );
+                spawn_burst(
+                    &mut commands,
+                    &assets.shard_mesh,
+                    assets.mat_gold.clone(),
+                    *pos,
+                    22,
+                    10.5,
+                    &mut budget,
+                );
+            }
             SimFeedback::BaseDamaged { .. } => {
-                shake.add_trauma(0.11);
+                shake.add_trauma(0.11 * shake_mult);
             }
             SimFeedback::UnitFired { pos } => {
                 if budget >= 1 {
@@ -629,5 +715,84 @@ pub fn tick_vfx_and_shake(
         let thickness = (1.0 - frac).max(0.05);
         tf.translation.y += ring.rise_speed * dt;
         tf.scale = Vec3::new(s, thickness, s);
+    }
+}
+
+fn spawn_floating_popup(
+    commands: &mut Commands,
+    pos: Vec2,
+    label: &str,
+    color: Color,
+    budget: &mut usize,
+) {
+    if *budget == 0 {
+        return;
+    }
+    *budget -= 1;
+    commands.spawn((
+        FloatingPopup {
+            world_pos: Vec3::new(pos.x, 2.2, pos.y),
+            age: 0.0,
+            max_age: 0.92,
+        },
+        Node {
+            position_type: PositionType::Absolute,
+            left: Val::Px(-200.0),
+            top: Val::Px(-200.0),
+            ..default()
+        },
+        Text::new(label.to_string()),
+        TextFont {
+            font_size: FontSize::Px(19.0),
+            ..default()
+        },
+        TextColor(color),
+    ));
+}
+
+/// Projects world-space `FloatingPopup` callouts onto the screen, floating smoothly upward and
+/// fading out cleanly without cluttering the viewport.
+pub fn tick_floating_popups(
+    mut commands: Commands,
+    time: Res<Time<Real>>,
+    cam_q: Query<(&Camera, &GlobalTransform), With<MainBattleCamera>>,
+    mut popups_q: Query<(Entity, &mut FloatingPopup, &mut Node, &mut TextColor)>,
+) {
+    let dt = time.delta_secs();
+    let cam = cam_q.single().ok();
+    for (ent, mut popup, mut node, mut color) in &mut popups_q {
+        popup.age += dt;
+        if popup.age >= popup.max_age {
+            commands.entity(ent).despawn();
+            continue;
+        }
+        popup.world_pos.y += dt * 2.1;
+        let alpha = (1.0 - (popup.age / popup.max_age).powf(1.8)).clamp(0.0, 1.0);
+        color.0.set_alpha(alpha);
+        if let Some((camera, cam_gtf)) = cam
+            && let Ok(vp) = camera.world_to_viewport(cam_gtf, popup.world_pos)
+        {
+            node.left = Val::Px(vp.x - 42.0);
+            node.top = Val::Px(vp.y - 12.0);
+        }
+    }
+}
+
+/// Drives real-time `Time<Virtual>` speed modulation for crisp 30ms impact hitstop and dramatic
+/// Boss-defeat slow-motion!
+pub fn tick_impact_juice(
+    real_time: Res<Time<Real>>,
+    mut virtual_time: ResMut<Time<Virtual>>,
+    mut juice: ResMut<ImpactJuice>,
+) {
+    let dt = real_time.delta_secs();
+    if juice.hitstop_timer > 0.0 {
+        juice.hitstop_timer = (juice.hitstop_timer - dt).max(0.0);
+        virtual_time.set_relative_speed(0.08);
+    } else if juice.victory_slowmo_timer > 0.0 {
+        juice.victory_slowmo_timer = (juice.victory_slowmo_timer - dt).max(0.0);
+        virtual_time.set_relative_speed(0.32);
+    } else if (virtual_time.relative_speed() - 1.0).abs() > 0.01 {
+        virtual_time.set_relative_speed(1.0);
     }
 }

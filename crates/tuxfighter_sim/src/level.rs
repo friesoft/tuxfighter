@@ -209,11 +209,12 @@ pub fn spawn_level(
     // Configure multi-wave stage progression (~95-145s stages) culminating in an animated mobile 3D Boss!
     // Stage 1 starts noticeably gentler so new players can ramp up cleanly before Waves 4-6 & Boss.
     let total_waves = (5 + level_index_1based as u16).clamp(6, 10);
-    let enemy_hp_scale = match level_index_1based {
+    let base_hp_scale = match level_index_1based {
         1 => 0.68,
         2 => 0.92,
         n => 1.12 + (n.saturating_sub(3) as f32) * 0.22,
     };
+    let enemy_hp_scale = base_hp_scale * upgrades.enemy_hp_mult();
     *director = WaveDirector {
         active: true,
         stage_index: level_index_1based,

@@ -397,6 +397,7 @@ pub fn resolve_weapon_and_cursed_crates(
                         garrison.active_count = garrison.active_count.saturating_sub(3).max(1);
                     }
                 }
+                stats.powerdowns_hit = stats.powerdowns_hit.saturating_add(1);
                 stats.last_advisory = Some(cc.kind.advisory_label().to_string());
                 stats.advisory_timer = 2.8;
                 feedback.write(SimFeedback::PowerDownHit {
