@@ -398,6 +398,7 @@ pub fn resolve_weapon_and_cursed_crates(
                     }
                 }
                 stats.powerdowns_hit = stats.powerdowns_hit.saturating_add(1);
+                stats.flow_streak = 0;
                 stats.last_advisory = Some(cc.kind.advisory_label().to_string());
                 stats.advisory_timer = 2.8;
                 feedback.write(SimFeedback::PowerDownHit {

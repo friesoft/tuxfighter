@@ -1212,9 +1212,33 @@ pub struct MatchStats {
     pub commits_earned: u32,
     pub powerdowns_hit: u32,
     pub stars_earned: u8,
+    pub flow_streak: u32,
     pub elapsed_secs: f32,
     pub last_advisory: Option<String>,
     pub advisory_timer: f32,
+}
+
+impl MatchStats {
+    /// Active Flow Combo multiplier (1x -> 2x -> 3x -> 4x) from chaining kills & dodging Boss strikes!
+    pub fn flow_mult(&self) -> u32 {
+        if self.flow_streak >= 45 {
+            4
+        } else if self.flow_streak >= 25 {
+            3
+        } else if self.flow_streak >= 10 {
+            2
+        } else {
+            1
+        }
+    }
+}
+
+/// Telegraphed dodgeable Boss attack zone on the deck — steer your Tux Squad out before detonation!
+#[derive(Component, Debug, Clone)]
+pub struct BossHazardZone {
+    pub radius: f32,
+    pub fuse_remaining: f32,
+    pub max_fuse: f32,
 }
 
 /// Frontline Tux Defender Sentinel standing guard along the player's defense line.

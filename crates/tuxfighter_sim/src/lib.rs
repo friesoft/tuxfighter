@@ -68,6 +68,7 @@ impl Plugin for TuxFighterSimPlugin {
                     gates::update_gates,
                     crowd::update_obstacles,
                     waves::spawn_enemy_waves,
+                    waves::tick_boss_hazard_zones,
                     crowd::step_crowd_physics,
                     gates::process_gate_crossings,
                     powerups::resolve_powerup_crates,

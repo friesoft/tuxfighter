@@ -4,9 +4,10 @@ use bevy::light::NotShadowCaster;
 use bevy::math::Affine2;
 use bevy::prelude::*;
 use tuxfighter_sim::components::{
-    BossKind, CaptureRelay, CronGear, CursedCrate, DefenderSentinel, DefenseGarrison, EnemyBase,
-    Gate, GateKind, HeroId, LaneObstacle, MatchState, MatchStats, PowerUpCrate, Projectile,
-    SimConfig, SimPosition, SpeedPad, SwarmUnit, Team, UnitKind, WeaponCrate, WeaponKind,
+    BossHazardZone, BossKind, CaptureRelay, CronGear, CursedCrate, DefenderSentinel,
+    DefenseGarrison, EnemyBase, Gate, GateKind, HeroId, LaneObstacle, MatchState, MatchStats,
+    PowerUpCrate, Projectile, SimConfig, SimPosition, SpeedPad, SwarmUnit, Team, UnitKind,
+    WeaponCrate, WeaponKind,
 };
 use tuxfighter_sim::endless::{ArenaBiome, EndlessRunState};
 use tuxfighter_sim::heroes::HeroLoadout;
@@ -215,6 +216,9 @@ pub struct RelayVisualAttached;
 
 #[derive(Component)]
 pub struct BaseVisualAttached;
+
+#[derive(Component)]
+pub struct BossHazardVisualAttached;
 
 pub fn setup_render_assets_and_arena(
     mut commands: Commands,
@@ -2801,5 +2805,35 @@ pub fn sync_arena_theme(
         commands.entity(anchor).with_children(|parent| {
             spawn_seasonal_tux_hat(parent, &assets, Vec3::ZERO, 1.48, season.season);
         });
+    }
+}
+
+/// Attaches and animates pulsing 3D crimson warning rings on the deck for telegraphed Boss strikes!
+#[allow(clippy::type_complexity)]
+pub fn sync_boss_hazard_visuals(
+    mut commands: Commands,
+    assets: Res<BattleRenderAssets>,
+    new_zones: Query<(Entity, &BossHazardZone, &SimPosition), Without<BossHazardVisualAttached>>,
+    mut active_zones: Query<(&BossHazardZone, &mut Transform), With<BossHazardVisualAttached>>,
+) {
+    for (ent, zone, pos) in &new_zones {
+        commands.entity(ent).insert((
+            BossHazardVisualAttached,
+            NotShadowCaster,
+            Mesh3d(assets.halo_torus_mesh.clone()),
+            MeshMaterial3d(assets.mat_gate_negative.clone()),
+            Transform::from_xyz(pos.current.x, 0.14, pos.current.y).with_scale(Vec3::new(
+                zone.radius * 2.1,
+                0.25,
+                zone.radius * 2.1,
+            )),
+        ));
+    }
+
+    for (zone, mut tf) in &mut active_zones {
+        let frac = 1.0 - (zone.fuse_remaining / zone.max_fuse.max(0.1)).clamp(0.0, 1.0);
+        let pulse = 1.0 + (frac * std::f32::consts::TAU * 4.0).sin() * 0.08;
+        let s = zone.radius * 2.1 * (0.45 + 0.55 * frac) * pulse;
+        tf.scale = Vec3::new(s, 0.28 + frac * 0.35, s);
     }
 }

@@ -2,8 +2,8 @@ use bevy::prelude::*;
 use rand::Rng;
 
 use crate::components::{
-    BossModifier, EnemyBase, MatchStats, SimConfig, SimFeedback, SimPosition, SimVelocity,
-    SwarmUnit, Team, UnitKind, WaveDirector,
+    BossHazardZone, BossModifier, DefenseGarrison, EnemyBase, MatchStats, PlayerLauncher,
+    SimConfig, SimFeedback, SimPosition, SimVelocity, SwarmUnit, Team, UnitKind, WaveDirector,
 };
 use crate::gates::SimRng;
 use crate::powerups::ActivePowerUps;
@@ -486,4 +486,68 @@ fn spawn_scaled_enemy(
         SimPosition::new(pos),
         SimVelocity(Vec2::new(0.0, speed)),
     ));
+}
+
+/// Spawns and resolves telegraphed, dodgeable Boss Hazard Zones on the player's lane!
+/// Steering out of the crimson warning ring before detonation awards a `DODGED! +15` Flow bonus.
+#[allow(clippy::too_many_arguments)]
+pub fn tick_boss_hazard_zones(
+    mut commands: Commands,
+    time: Res<Time<Fixed>>,
+    config: Res<SimConfig>,
+    mut director: ResMut<WaveDirector>,
+    mut garrison: ResMut<DefenseGarrison>,
+    mut stats: ResMut<MatchStats>,
+    launcher_q: Query<&PlayerLauncher>,
+    mut zones_q: Query<(Entity, &mut BossHazardZone, &SimPosition)>,
+    mut feedback: MessageWriter<SimFeedback>,
+) {
+    let dt = time.delta_secs();
+    let player_x = launcher_q.single().map(|l| l.x).unwrap_or(0.0);
+    let squad_pos = Vec2::new(player_x, config.player_z - 0.85);
+
+    // 1. Spawn a telegraphed crimson strike ring every ~5.2s while the Stage Boss is alive!
+    if director.active && director.boss_spawned && !director.boss_defeated {
+        director.juggernaut_timer -= dt;
+        if director.juggernaut_timer <= 0.0 && zones_q.iter().len() < 2 {
+            director.juggernaut_timer = 5.2;
+            let clamped_x =
+                player_x.clamp(-config.lane_half_width + 2.4, config.lane_half_width - 2.4);
+            commands.spawn((
+                BossHazardZone {
+                    radius: 2.35,
+                    fuse_remaining: 1.55,
+                    max_fuse: 1.55,
+                },
+                SimPosition::new(Vec2::new(clamped_x, config.player_z - 0.85)),
+            ));
+        }
+    }
+
+    // 2. Tick active hazard zones -> detonate & reward clean dodges!
+    for (ent, mut zone, pos) in &mut zones_q {
+        zone.fuse_remaining -= dt;
+        if zone.fuse_remaining <= 0.0 {
+            let dist = squad_pos.distance(pos.current);
+            if dist <= zone.radius + 0.35 && garrison.active_count > 0 {
+                let loss = if garrison.hardened_timer > 0.0 { 1 } else { 2 };
+                garrison.active_count = garrison.active_count.saturating_sub(loss).max(1);
+                stats.flow_streak = 0;
+                feedback.write(SimFeedback::DefenderClash {
+                    defender_pos: squad_pos,
+                    enemy_pos: pos.current,
+                    defender_fell: true,
+                });
+            } else {
+                stats.commits_earned += 15 * stats.flow_mult();
+                stats.flow_streak = stats.flow_streak.saturating_add(4);
+                feedback.write(SimFeedback::GateTriggered {
+                    pos: squad_pos,
+                    label: "DODGED! +15".to_string(),
+                    positive: true,
+                });
+            }
+            commands.entity(ent).despawn();
+        }
+    }
 }

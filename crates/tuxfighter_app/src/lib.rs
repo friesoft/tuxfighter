@@ -16,10 +16,10 @@ use bevy::diagnostic::FrameTimeDiagnosticsPlugin;
 use bevy::prelude::*;
 use tuxfighter_sim::TuxFighterSimPlugin;
 use tuxfighter_sim::components::{
-    CaptureRelay, CronGear, CursedCrate, DefenderSentinel, DefenseGarrison, EnemyBase, Gate,
-    ImpactJuice, LaneObstacle, MatchState, MatchStats, PlayerLauncher, PowerUpCrate, Projectile,
-    RepositoryUpgrades, ShowcasePause, SimConfig, SpeedPad, SwarmUnit, TutorialState, WaveDirector,
-    WeaponCrate,
+    BossHazardZone, CaptureRelay, CronGear, CursedCrate, DefenderSentinel, DefenseGarrison,
+    EnemyBase, Gate, ImpactJuice, LaneObstacle, MatchState, MatchStats, PlayerLauncher,
+    PowerUpCrate, Projectile, RepositoryUpgrades, ShowcasePause, SimConfig, SpeedPad, SwarmUnit,
+    TutorialState, WaveDirector, WeaponCrate,
 };
 use tuxfighter_sim::endless::{EndlessRunState, generate_endless_stage};
 use tuxfighter_sim::heroes::HeroLoadout;
@@ -101,6 +101,7 @@ impl Plugin for TuxFighterAppPlugin {
                     render::animate_scrolling_world,
                     render::sync_dynamic_materials,
                     render::sync_unit_hp_bars,
+                    render::sync_boss_hazard_visuals,
                     render::sync_arena_theme,
                     interpolation::interpolate_battle_transforms,
                     interpolation::interpolate_pickup_crates,
@@ -128,6 +129,7 @@ impl Plugin for TuxFighterAppPlugin {
                     ui::update_showcase_popup,
                     ui::update_ultimate_button,
                     ui::update_repository_drawer,
+                    ui::sync_world_map_stars,
                     ui::update_overlay_and_toasts,
                     ui::update_victory_debrief,
                     handle_stage_and_menu_actions,
@@ -257,6 +259,7 @@ fn handle_stage_and_menu_actions(
             With<SpeedPad>,
             With<CaptureRelay>,
             With<EnemyBase>,
+            With<BossHazardZone>,
             With<PlayerLauncher>,
         )>,
     >,

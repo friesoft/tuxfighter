@@ -1867,6 +1867,7 @@ fn spawn_repository_drawer(commands: &mut Commands) {
                         });
 
                     // TAB 3: STAGES, ENDLESS & DAILY BUILD
+                    // TAB 3: 5-BIOME 3-STAR WORLD MAP, ENDLESS & DAILY BUILD
                     panel
                         .spawn((
                             RepoTabPanel(RepoTab::Stages),
@@ -1879,16 +1880,43 @@ fn spawn_repository_drawer(commands: &mut Commands) {
                             },
                         ))
                         .with_children(|row| {
+                            let biomes: [(&str, Color); 5] = [
+                                ("VALLEY", Color::srgb(0.14, 0.44, 0.68)),
+                                ("CLOUD", Color::srgb(0.66, 0.44, 0.16)),
+                                ("FOUNDRY", Color::srgb(0.68, 0.24, 0.16)),
+                                ("ABYSS", Color::srgb(0.12, 0.48, 0.40)),
+                                ("CITADEL", Color::srgb(0.42, 0.34, 0.66)),
+                            ];
                             for stage_idx in 0..10 {
-                                spawn_plain_btn(
-                                    row,
-                                    &format!("S{:02}", stage_idx + 1),
-                                    Color::srgb(0.18, 0.28, 0.44),
+                                let (biome_tag, bg_col) = biomes[stage_idx / 2];
+                                row.spawn((
+                                    Node {
+                                        padding: UiRect::axes(Val::Px(11.0), Val::Px(8.0)),
+                                        border_radius: BorderRadius::all(Val::Px(10.0)),
+                                        ..default()
+                                    },
+                                    BackgroundColor(bg_col),
+                                ))
+                                .observe(
                                     move |_click: On<PointerClick>,
                                           mut queue: ResMut<StageActionQueue>| {
                                         queue.load_stage = Some(stage_idx);
                                     },
-                                );
+                                )
+                                .with_children(|btn| {
+                                    btn.spawn((
+                                        StageStarLabel(stage_idx),
+                                        Text::new(format!(
+                                            "S{:02} {biome_tag}\n[---]",
+                                            stage_idx + 1
+                                        )),
+                                        TextFont {
+                                            font_size: FontSize::Px(12.0),
+                                            ..default()
+                                        },
+                                        TextColor(Color::WHITE),
+                                    ));
+                                });
                             }
                             spawn_plain_btn(
                                 row,
@@ -2301,7 +2329,12 @@ pub fn update_hud_status(
     }
 
     if let Ok(mut text) = commits_q.single_mut() {
-        **text = format!("+{}", stats.commits_earned);
+        let mult = stats.flow_mult();
+        if mult >= 2 {
+            **text = format!("+{} x{mult}", stats.commits_earned);
+        } else {
+            **text = format!("+{}", stats.commits_earned);
+        }
     }
 
     if let Ok(mut pill) = fps_pill_q.single_mut() {
@@ -3376,5 +3409,23 @@ pub fn update_intro_and_distro_wheel(
             let d = res.upgrades.active_distro;
             **t = format!("{}: {}", d.display_name(), d.bonus_desc(is_de));
         }
+    }
+}
+
+#[derive(Component, Clone, Copy)]
+pub struct StageStarLabel(pub usize);
+
+/// Keeps every 5-Biome World Map stage button updated with its persistent 3-Star medal rating!
+pub fn sync_world_map_stars(profile: Res<SaveProfile>, mut q: Query<(&StageStarLabel, &mut Text)>) {
+    if !profile.is_changed() {
+        return;
+    }
+    let tags = ["VALLEY", "CLOUD", "FOUNDRY", "ABYSS", "CITADEL"];
+    for (slot, mut text) in &mut q {
+        let stars = profile.stars_for_stage(slot.0).min(3) as usize;
+        let filled = "*".repeat(stars);
+        let empty = "-".repeat(3 - stars);
+        let tag = tags.get(slot.0 / 2).copied().unwrap_or("STAGE");
+        **text = format!("S{:02} {tag}\n[{filled}{empty}]", slot.0 + 1);
     }
 }

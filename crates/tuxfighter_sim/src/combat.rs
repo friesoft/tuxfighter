@@ -585,7 +585,8 @@ pub fn resolve_combat_and_victory(
             });
             if unit.team == Team::Enemy {
                 stats.enemies_defeated += 1;
-                stats.commits_earned += 2;
+                stats.flow_streak = stats.flow_streak.saturating_add(1);
+                stats.commits_earned += 2 * stats.flow_mult();
                 garrison.reinforce_progress = garrison.reinforce_progress.saturating_add(1);
                 if matches!(unit.kind, UnitKind::Boss(_)) {
                     director.boss_defeated = true;
