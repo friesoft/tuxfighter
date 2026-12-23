@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.3](https://github.com/friesoft/tuxfighter/compare/v0.2.2...v0.2.3) (2026-12-23)
+
+
+### Bug Fixes
+
+* **web:** detect Safari WebGPU WGSL incompatibility and harden WebGL2 for iOS ([31f51a6](https://github.com/friesoft/tuxfighter/commit/31f51a6a90cafb69622991e6bea57fcb1a70bbf1))
+
 ## [0.2.2](https://github.com/friesoft/tuxfighter/compare/v0.2.1...v0.2.2) (2026-12-23)
 
 
