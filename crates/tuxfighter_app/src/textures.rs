@@ -664,3 +664,19 @@ pub fn make_distro_wheel_texture() -> Image {
         ]
     })
 }
+
+/// Soft radial-gradient grounded contact shadow disc (64x64 RGBA) so every Tux, enemy, and Boss
+/// stays crisply anchored to the 3D deck even on Low/Medium mobile quality without shadow maps.
+pub fn make_contact_shadow_texture() -> Image {
+    make_rgba_icon(64, |u, v| {
+        let dx = (u - 0.5) * 2.0;
+        let dy = (v - 0.5) * 2.0;
+        let r = (dx * dx + dy * dy).sqrt();
+        if r >= 1.0 {
+            [0, 0, 0, 0]
+        } else {
+            let alpha = ((1.0 - r * r).powf(1.6) * 145.0).clamp(0.0, 145.0) as u8;
+            [6, 10, 20, alpha]
+        }
+    })
+}

@@ -5,18 +5,19 @@ use bevy::math::Affine2;
 use bevy::prelude::*;
 use tuxfighter_sim::components::{
     BossKind, CaptureRelay, CronGear, CursedCrate, DefenderSentinel, DefenseGarrison, EnemyBase,
-    Gate, GateKind, HeroId, LaneObstacle, MatchState, PowerUpCrate, Projectile, SimConfig,
-    SimPosition, SpeedPad, SwarmUnit, Team, UnitKind, WeaponCrate, WeaponKind,
+    Gate, GateKind, HeroId, LaneObstacle, MatchState, MatchStats, PowerUpCrate, Projectile,
+    SimConfig, SimPosition, SpeedPad, SwarmUnit, Team, UnitKind, WeaponCrate, WeaponKind,
 };
 use tuxfighter_sim::endless::{ArenaBiome, EndlessRunState};
 use tuxfighter_sim::heroes::HeroLoadout;
 use tuxfighter_sim::seasons::{ActiveSeason, SeasonId};
 
-use crate::camera::MainBattleCamera;
+use crate::camera::{KeyDirectionalLight, MainBattleCamera};
 use crate::interpolation::LauncherVisual;
 use crate::textures::{
-    make_arena_deck_texture, make_crate_texture, make_gate_banner_texture,
-    make_gate_curtain_texture, make_hazard_stripe_texture, make_speed_pad_texture,
+    make_arena_deck_texture, make_contact_shadow_texture, make_crate_texture,
+    make_gate_banner_texture, make_gate_curtain_texture, make_hazard_stripe_texture,
+    make_speed_pad_texture,
 };
 
 /// Shared smooth high-segment PBR meshes, procedural textures, and materials so hundreds of units
@@ -34,6 +35,7 @@ pub struct BattleRenderAssets {
     pub halo_torus_mesh: Handle<Mesh>,
     pub hat_cone_mesh: Handle<Mesh>,
     pub bunny_ear_mesh: Handle<Mesh>,
+    pub shadow_disc_mesh: Handle<Mesh>,
     pub bolt_mesh: Handle<Mesh>,
     pub bolt_core_mesh: Handle<Mesh>,
     pub plasma_orb_mesh: Handle<Mesh>,
@@ -49,6 +51,7 @@ pub struct BattleRenderAssets {
     pub mat_deck: Handle<StandardMaterial>,
     pub mat_rail: Handle<StandardMaterial>,
     pub mat_pillar_body: Handle<StandardMaterial>,
+    pub mat_contact_shadow: Handle<StandardMaterial>,
     pub mat_tux_dark: Handle<StandardMaterial>,
     pub mat_tux_belly: Handle<StandardMaterial>,
     pub mat_tux_beak: Handle<StandardMaterial>,
@@ -309,6 +312,16 @@ pub fn setup_render_assets_and_arena(
         ..default()
     });
 
+    let contact_shadow_tex = images.add(make_contact_shadow_texture());
+    let shadow_disc_mesh = meshes.add(Plane3d::default().mesh().size(1.15, 1.15));
+    let mat_contact_shadow = materials.add(StandardMaterial {
+        base_color: Color::WHITE,
+        base_color_texture: Some(contact_shadow_tex),
+        alpha_mode: AlphaMode::Blend,
+        unlit: true,
+        ..default()
+    });
+
     let assets = BattleRenderAssets {
         unit_body_mesh,
         unit_head_mesh,
@@ -321,6 +334,7 @@ pub fn setup_render_assets_and_arena(
         halo_torus_mesh,
         hat_cone_mesh,
         bunny_ear_mesh,
+        shadow_disc_mesh,
         bolt_mesh,
         bolt_core_mesh,
         plasma_orb_mesh,
@@ -336,6 +350,7 @@ pub fn setup_render_assets_and_arena(
         mat_deck: deck_mat.clone(),
         mat_rail: rail_mat.clone(),
         mat_pillar_body: pillar_body_mat.clone(),
+        mat_contact_shadow,
         mat_tux_dark: materials.add(StandardMaterial {
             base_color: Color::srgb(0.08, 0.10, 0.15),
             perceptual_roughness: 0.22,
@@ -868,12 +883,27 @@ fn spawn_cute_tux_parts(
     season: SeasonId,
     anim_phase: f32,
 ) {
+    // Grounded contact shadow disc so Tux stays crisply anchored even on Low/Medium mobile quality.
+    parent.spawn((
+        NotShadowCaster,
+        Mesh3d(assets.shadow_disc_mesh.clone()),
+        MeshMaterial3d(assets.mat_contact_shadow.clone()),
+        Transform::from_translation(offset + Vec3::new(0.0, -0.34, 0.0) * scale)
+            .with_scale(Vec3::splat(scale)),
+    ));
     // Plump pear-shaped black penguin body.
     parent.spawn((
         Mesh3d(assets.unit_body_mesh.clone()),
         MeshMaterial3d(assets.mat_tux_dark.clone()),
         Transform::from_translation(offset + Vec3::new(0.0, -0.02, 0.02) * scale)
             .with_scale(Vec3::new(1.08, 1.14, 0.98) * scale),
+    ));
+    // Stylized cyan Hero Scarf collar so Tux's silhouette pops brightly against every biome!
+    parent.spawn((
+        Mesh3d(assets.halo_torus_mesh.clone()),
+        MeshMaterial3d(assets.mat_bolt_cyan.clone()),
+        Transform::from_translation(offset + Vec3::new(0.0, 0.24, -0.01) * scale)
+            .with_scale(Vec3::new(0.60, 0.85, 0.58) * scale),
     ));
     // Cute little black penguin tail tuft sticking out the back (+Z) so Tux reads cleanly from behind too!
     parent.spawn((
@@ -2547,85 +2577,173 @@ pub fn sync_dynamic_materials(
 }
 
 /// Dynamically updates the textured PBR arena deck tint, glowing rails, crate colors, camera sky,
-/// atmospheric distance fog, and launcher Cute Tux hat whenever Season or Distro Biome changes.
+/// Dynamically updates the textured PBR arena deck tint, glowing rails, roadside pillars,
+/// crate colors, camera sky, atmospheric distance fog, directional key light, and Tux hat
+/// across 5 distinct Campaign Biomes (Stages 1-10), Endless Biomes, and Seasonal events!
 #[allow(clippy::too_many_arguments)]
 pub fn sync_arena_theme(
     mut commands: Commands,
     season: Res<ActiveSeason>,
     endless: Res<EndlessRunState>,
+    stats: Res<MatchStats>,
     assets: Res<BattleRenderAssets>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut cam_q: Query<(&mut Camera, &mut DistanceFog), With<MainBattleCamera>>,
+    mut key_light_q: Query<&mut DirectionalLight, With<KeyDirectionalLight>>,
     hat_anchor_q: Query<(Entity, Option<&Children>), With<LauncherHatAnchor>>,
 ) {
-    if !season.is_changed() && !endless.is_changed() {
+    if !season.is_changed() && !endless.is_changed() && !stats.is_changed() {
         return;
     }
 
-    let (deck_rgb, rail_rgb, rail_emissive, sky_rgb) = match season.season {
-        SeasonId::Christmas => (
-            Color::srgb(0.84, 0.90, 0.98),
-            Color::srgb(0.95, 0.16, 0.22),
-            LinearRgba::rgb(2.4, 0.25, 0.35),
-            Color::srgb(0.05, 0.10, 0.20),
-        ),
-        SeasonId::NewYear => (
-            Color::srgb(0.24, 0.26, 0.42),
-            Color::srgb(1.0, 0.84, 0.24),
-            LinearRgba::rgb(3.0, 2.2, 0.32),
-            Color::srgb(0.04, 0.05, 0.14),
-        ),
-        SeasonId::Easter => (
-            Color::srgb(0.46, 0.68, 0.52),
-            Color::srgb(1.0, 0.72, 0.86),
-            LinearRgba::rgb(2.0, 0.95, 1.45),
-            Color::srgb(0.10, 0.18, 0.26),
-        ),
-        SeasonId::Halloween => (
-            Color::srgb(0.32, 0.22, 0.42),
-            Color::srgb(1.0, 0.44, 0.10),
-            LinearRgba::rgb(2.8, 0.95, 0.12),
-            Color::srgb(0.07, 0.03, 0.12),
-        ),
-        SeasonId::KernelDay => (
-            Color::srgb(0.30, 0.38, 0.52),
-            Color::srgb(1.0, 0.82, 0.18),
-            LinearRgba::rgb(2.6, 1.95, 0.28),
-            Color::srgb(0.05, 0.09, 0.18),
-        ),
-        SeasonId::None => match endless.biome {
-            ArenaBiome::KernelForge => (
-                Color::srgb(0.30, 0.36, 0.48),
-                Color::srgb(0.18, 0.84, 1.0),
-                LinearRgba::rgb(0.45, 2.0, 3.0),
-                Color::srgb(0.05, 0.08, 0.16),
+    let (deck_rgb, rail_rgb, rail_emissive, sky_rgb, pillar_rgb, sun_rgb, sun_lux) =
+        match season.season {
+            SeasonId::Christmas => (
+                Color::srgb(0.84, 0.90, 0.98),
+                Color::srgb(0.95, 0.16, 0.22),
+                LinearRgba::rgb(2.4, 0.25, 0.35),
+                Color::srgb(0.05, 0.10, 0.20),
+                Color::srgb(0.18, 0.24, 0.36),
+                Color::srgb(0.94, 0.96, 1.0),
+                17_000.0,
             ),
-            ArenaBiome::ArcticGlacier => (
-                Color::srgb(0.46, 0.62, 0.76),
-                Color::srgb(0.48, 0.96, 1.0),
-                LinearRgba::rgb(0.75, 2.4, 3.2),
-                Color::srgb(0.06, 0.13, 0.22),
+            SeasonId::NewYear => (
+                Color::srgb(0.24, 0.26, 0.42),
+                Color::srgb(1.0, 0.84, 0.24),
+                LinearRgba::rgb(3.0, 2.2, 0.32),
+                Color::srgb(0.04, 0.05, 0.14),
+                Color::srgb(0.16, 0.16, 0.28),
+                Color::srgb(1.0, 0.95, 0.82),
+                16_500.0,
             ),
-            ArenaBiome::NeonWayland => (
-                Color::srgb(0.30, 0.22, 0.46),
-                Color::srgb(0.94, 0.26, 0.98),
-                LinearRgba::rgb(2.6, 0.40, 2.8),
-                Color::srgb(0.06, 0.04, 0.15),
+            SeasonId::Easter => (
+                Color::srgb(0.46, 0.68, 0.52),
+                Color::srgb(1.0, 0.72, 0.86),
+                LinearRgba::rgb(2.0, 0.95, 1.45),
+                Color::srgb(0.10, 0.18, 0.26),
+                Color::srgb(0.22, 0.34, 0.28),
+                Color::srgb(1.0, 0.98, 0.90),
+                18_500.0,
             ),
-            ArenaBiome::ContainerDock => (
-                Color::srgb(0.34, 0.38, 0.42),
-                Color::srgb(1.0, 0.64, 0.16),
-                LinearRgba::rgb(2.4, 1.25, 0.20),
-                Color::srgb(0.06, 0.08, 0.11),
+            SeasonId::Halloween => (
+                Color::srgb(0.32, 0.22, 0.42),
+                Color::srgb(1.0, 0.44, 0.10),
+                LinearRgba::rgb(2.8, 0.95, 0.12),
+                Color::srgb(0.07, 0.03, 0.12),
+                Color::srgb(0.16, 0.10, 0.22),
+                Color::srgb(1.0, 0.84, 0.72),
+                14_500.0,
             ),
-            ArenaBiome::MainframeCitadel => (
-                Color::srgb(0.34, 0.24, 0.32),
-                Color::srgb(1.0, 0.24, 0.36),
-                LinearRgba::rgb(2.8, 0.35, 0.48),
-                Color::srgb(0.08, 0.04, 0.08),
+            SeasonId::KernelDay => (
+                Color::srgb(0.30, 0.38, 0.52),
+                Color::srgb(1.0, 0.82, 0.18),
+                LinearRgba::rgb(2.6, 1.95, 0.28),
+                Color::srgb(0.05, 0.09, 0.18),
+                Color::srgb(0.16, 0.22, 0.32),
+                Color::srgb(1.0, 0.97, 0.88),
+                17_500.0,
             ),
-        },
-    };
+            SeasonId::None if endless.active => match endless.biome {
+                ArenaBiome::KernelForge => (
+                    Color::srgb(0.30, 0.36, 0.48),
+                    Color::srgb(0.18, 0.84, 1.0),
+                    LinearRgba::rgb(0.45, 2.0, 3.0),
+                    Color::srgb(0.05, 0.08, 0.16),
+                    Color::srgb(0.14, 0.18, 0.26),
+                    Color::srgb(1.0, 0.97, 0.92),
+                    16_500.0,
+                ),
+                ArenaBiome::ArcticGlacier => (
+                    Color::srgb(0.46, 0.62, 0.76),
+                    Color::srgb(0.48, 0.96, 1.0),
+                    LinearRgba::rgb(0.75, 2.4, 3.2),
+                    Color::srgb(0.06, 0.13, 0.22),
+                    Color::srgb(0.20, 0.30, 0.42),
+                    Color::srgb(0.92, 0.97, 1.0),
+                    18_500.0,
+                ),
+                ArenaBiome::NeonWayland => (
+                    Color::srgb(0.30, 0.22, 0.46),
+                    Color::srgb(0.94, 0.26, 0.98),
+                    LinearRgba::rgb(2.6, 0.40, 2.8),
+                    Color::srgb(0.06, 0.04, 0.15),
+                    Color::srgb(0.16, 0.12, 0.28),
+                    Color::srgb(0.96, 0.88, 1.0),
+                    15_500.0,
+                ),
+                ArenaBiome::ContainerDock => (
+                    Color::srgb(0.34, 0.38, 0.42),
+                    Color::srgb(1.0, 0.64, 0.16),
+                    LinearRgba::rgb(2.4, 1.25, 0.20),
+                    Color::srgb(0.06, 0.08, 0.11),
+                    Color::srgb(0.20, 0.22, 0.26),
+                    Color::srgb(1.0, 0.92, 0.82),
+                    17_000.0,
+                ),
+                ArenaBiome::MainframeCitadel => (
+                    Color::srgb(0.34, 0.24, 0.32),
+                    Color::srgb(1.0, 0.24, 0.36),
+                    LinearRgba::rgb(2.8, 0.35, 0.48),
+                    Color::srgb(0.08, 0.04, 0.08),
+                    Color::srgb(0.20, 0.14, 0.18),
+                    Color::srgb(1.0, 0.90, 0.88),
+                    16_000.0,
+                ),
+            },
+            // 5 Hand-Crafted 3D Campaign Biomes across Stages 1-10 (plus Stage 0 Warm-Up)!
+            SeasonId::None => match stats.level_index {
+                // Stages 0-2: Boot Sector Valley — bright, welcoming sunlit sky & crisp cyan highway!
+                0..=2 => (
+                    Color::srgb(0.42, 0.56, 0.72),
+                    Color::srgb(0.22, 0.92, 1.0),
+                    LinearRgba::rgb(0.45, 2.2, 3.2),
+                    Color::srgb(0.10, 0.24, 0.44),
+                    Color::srgb(0.20, 0.32, 0.48),
+                    Color::srgb(1.0, 0.98, 0.92),
+                    19_500.0,
+                ),
+                // Stages 3-4: Package Cloud Expressway — golden sunset highway & amber rails!
+                3..=4 => (
+                    Color::srgb(0.46, 0.42, 0.54),
+                    Color::srgb(1.0, 0.72, 0.20),
+                    LinearRgba::rgb(2.8, 1.55, 0.25),
+                    Color::srgb(0.20, 0.12, 0.24),
+                    Color::srgb(0.26, 0.20, 0.30),
+                    Color::srgb(1.0, 0.88, 0.74),
+                    18_000.0,
+                ),
+                // Stages 5-6: Firewall Foundry — dramatic volcanic obsidian & molten orange forge!
+                5..=6 => (
+                    Color::srgb(0.32, 0.24, 0.26),
+                    Color::srgb(1.0, 0.36, 0.12),
+                    LinearRgba::rgb(3.2, 0.75, 0.15),
+                    Color::srgb(0.14, 0.05, 0.06),
+                    Color::srgb(0.22, 0.14, 0.14),
+                    Color::srgb(1.0, 0.82, 0.70),
+                    16_000.0,
+                ),
+                // Stages 7-8: Root Abyss — deep bioluminescent cyber-cavern & emerald-teal glow!
+                7..=8 => (
+                    Color::srgb(0.22, 0.36, 0.40),
+                    Color::srgb(0.18, 1.0, 0.68),
+                    LinearRgba::rgb(0.35, 2.8, 1.65),
+                    Color::srgb(0.03, 0.10, 0.14),
+                    Color::srgb(0.10, 0.22, 0.26),
+                    Color::srgb(0.84, 1.0, 0.96),
+                    15_500.0,
+                ),
+                // Stages 9-10+: Kernel Citadel — sleek pearl-and-gold orbital data cathedral!
+                _ => (
+                    Color::srgb(0.56, 0.58, 0.68),
+                    Color::srgb(1.0, 0.84, 0.28),
+                    LinearRgba::rgb(3.0, 2.2, 0.40),
+                    Color::srgb(0.06, 0.08, 0.18),
+                    Color::srgb(0.30, 0.32, 0.42),
+                    Color::srgb(1.0, 0.97, 0.88),
+                    20_500.0,
+                ),
+            },
+        };
 
     if let Some(mut mat) = materials.get_mut(&assets.mat_deck) {
         mat.base_color = deck_rgb;
@@ -2633,6 +2751,13 @@ pub fn sync_arena_theme(
     if let Some(mut mat) = materials.get_mut(&assets.mat_rail) {
         mat.base_color = rail_rgb;
         mat.emissive = rail_emissive;
+    }
+    if let Some(mut mat) = materials.get_mut(&assets.mat_pillar_body) {
+        mat.base_color = pillar_rgb;
+    }
+    if let Ok(mut light) = key_light_q.single_mut() {
+        light.color = sun_rgb;
+        light.illuminance = sun_lux;
     }
     if let Some(mut mat) = materials.get_mut(&assets.mat_crate) {
         let (crate_rgb, crate_emissive) = match season.season {

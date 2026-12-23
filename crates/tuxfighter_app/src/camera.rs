@@ -131,6 +131,7 @@ pub fn apply_graphics_quality(
 #[allow(clippy::too_many_arguments)]
 pub fn update_adaptive_camera(
     time: Res<Time>,
+    state: Res<State<tuxfighter_sim::components::MatchState>>,
     config: Res<SimConfig>,
     shake: Res<CameraShake>,
     launcher_q: Query<&PlayerLauncher>,
@@ -203,13 +204,18 @@ pub fn update_adaptive_camera(
         base_pose.target = target;
     }
 
-    // Smooth horizontal parallax follow as the player steers Cute Tux across the vertical highway.
+    // Smooth horizontal parallax follow as the player steers Cute Tux across the vertical highway,
+    // or a gentle live 3D showcase orbit while on the Title Screen!
     let dt = time.delta_secs();
-    let desired_sway = launcher_q.single().map(|l| l.x * 0.16).unwrap_or(0.0);
+    let t = time.elapsed_secs();
+    let desired_sway = if *state.get() == tuxfighter_sim::components::MatchState::Title {
+        (t * 0.45).sin() * 2.8
+    } else {
+        launcher_q.single().map(|l| l.x * 0.16).unwrap_or(0.0)
+    };
     base_pose.smooth_sway_x += (desired_sway - base_pose.smooth_sway_x) * (dt * 7.0).min(1.0);
 
     // Apply subtle trauma-squared camera shake on top of the adaptive chase pose.
-    let t = time.elapsed_secs();
     let mag = shake.trauma * shake.trauma * 0.45;
     let shake_offset = Vec3::new((t * 47.0).sin() * mag, (t * 53.0).cos() * mag * 0.6, 0.0);
     let sway_eye = Vec3::new(base_pose.smooth_sway_x, 0.0, 0.0);
