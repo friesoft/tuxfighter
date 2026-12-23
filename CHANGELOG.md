@@ -1,0 +1,31 @@
+# Changelog
+
+## [0.2.0](https://github.com/friesoft/tuxfighter/compare/v0.1.0...v0.2.0) (2026-12-23)
+
+
+### Features
+
+* add 10-stage campaign, CVE bosses, Repository shop UI, procedural audio, VFX & CI fixes ([b76dcc7](https://github.com/friesoft/tuxfighter/commit/b76dcc7ef92da90bb6aa14b9b269ff25a5b7f025))
+* add Defender Garrison, vertical scrolling highway, Tux remodel, animations, UI font/icons, and Android app icon ([96dc50c](https://github.com/friesoft/tuxfighter/commit/96dc50c2b5e82fcf25e3b9632d5e3902fe2f5b98))
+* add destructible solid walls, coin-flip weapon showcase, Start Menu return, and overhauled 3D enemies ([ef71f81](https://github.com/friesoft/tuxfighter/commit/ef71f81df4ec547fa7318f32f708bb46ac1d2706))
+* add onboarding briefing, stage CVE debriefs, weapon shot VFX, firewall breach, Editor paths & Distro wheel ([9c9e170](https://github.com/friesoft/tuxfighter/commit/9c9e170045f3c745878fae1c3ddd756b07001b67))
+* add seasonal events, endless rolling mode, achievements, German i18n, GitHub Pages deploy, and Android compileSdk 37 fix ([b12a8c4](https://github.com/friesoft/tuxfighter/commit/b12a8c46355bb0a4c5daa0a72b605adf142a5f2f))
+* add Title screen, mid-run weapons, power-downs, juggernauts, and mobile 3D wave bosses ([4132f21](https://github.com/friesoft/tuxfighter/commit/4132f21a1ca4dc974eba9746473267bb614e13e5))
+* bootstrap TuxFighter Bevy 0.20 workspace, PBR 3D app, multi-platform targets & CI ([8a521e9](https://github.com/friesoft/tuxfighter/commit/8a521e9a6a62f9e38a77d1eaed97cabdd52a0250))
+* Phase 1 AAA approachability & combat juice (playable Stage 0 warm-up, Friendly/Hacker labels, Difficulty modes, hitstop, slow-mo, floating popups, 3-star ratings) ([0ed9c47](https://github.com/friesoft/tuxfighter/commit/0ed9c4783f7c1a93c2894a8496ece22eb12e542a))
+* Phase 2 adaptive soundtrack, per-weapon Foley, Tux chirps, wheel peg ticks & Android JNI haptics ([2dea3c9](https://github.com/friesoft/tuxfighter/commit/2dea3c96343d2c3f1331098213d32656fcba762a))
+* Phase 3 five 3D Campaign Biomes, grounded contact shadows, Tux Hero Scarf & live Title showcase camera ([672d414](https://github.com/friesoft/tuxfighter/commit/672d414a7184783ffdf1c972b066eb471a583c3e))
+* Phase 4 telegraphed Boss hazard rings, Flow combo multiplier & 5-Biome 3-Star World Map ([ec4c1ce](https://github.com/friesoft/tuxfighter/commit/ec4c1cecd18da1d9538d6d7d8f063c6efc9b3c4b))
+* Phase 5 full Gamepad/Steam Deck support, collectible Security Field Guide Codex & unlockable Tux Scarf cosmetics ([6cfce47](https://github.com/friesoft/tuxfighter/commit/6cfce47950fff7502103032bf5c7068bdea31308))
+* unify Tux Squad fighters/defenders, fire plasma munition bolts, scroll & vanish gates, and fix portrait HUD ([6e4f011](https://github.com/friesoft/tuxfighter/commit/6e4f011c18228b3194cf03b2e1e411a7870d29a2))
+
+
+### Bug Fixes
+
+* **android:** pass --platform 26 to cargo-ndk for libaaudio linking ([758253c](https://github.com/friesoft/tuxfighter/commit/758253c0a84a49cb30baa862432c510580a669ae))
+* **android:** pin Kotlin 2.5.0 on Gradle classpath for Java 25 JVM target ([1cf0de3](https://github.com/friesoft/tuxfighter/commit/1cf0de34be2bc73c7decf911a04c4092cc867147))
+* **ci:** create immutable-safe draft-then-publish snapshot releases and upgrade artifact actions ([9008c40](https://github.com/friesoft/tuxfighter/commit/9008c40f9e9fe59d530934c1626c1b3b29a31d52))
+* **ci:** enable Bevy android-game-activity feature and Trunk wasm-opt bulk-memory flags ([176de99](https://github.com/friesoft/tuxfighter/commit/176de9996c52facb1cb8c30a8550d0ff03d089bd))
+* **deps:** update dependency org.jetbrains.kotlinx:kotlinx-coroutines-android to v1.11.0 ([51cb1ef](https://github.com/friesoft/tuxfighter/commit/51cb1ef564ee3fef4fc03d725194cc7510cf1d58))
+* **deps:** update dependency org.jetbrains.kotlinx:kotlinx-coroutines-android to v1.11.0 ([20aa317](https://github.com/friesoft/tuxfighter/commit/20aa317c51fc3640ab3e871d564c181add157379))
+* fix Android WAV audio crash & relaunch, overhaul 3D visuals and declutter HUD ([a90f47a](https://github.com/friesoft/tuxfighter/commit/a90f47a4fcce0cfbbf28c61593776c4f6862c5fc))
