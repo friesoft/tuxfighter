@@ -37,7 +37,6 @@ pub fn spawn_battle_camera(mut commands: Commands) {
     });
 
     let initial_sky = Color::srgb(0.05, 0.08, 0.16);
-    #[allow(unused_variables)]
     let cam_entity = commands
         .spawn((
             MainBattleCamera,
@@ -54,10 +53,6 @@ pub fn spawn_battle_camera(mut commands: Commands) {
                 },
                 ..default()
             },
-            Bloom {
-                intensity: 0.20,
-                ..Bloom::NATURAL
-            },
             Projection::Perspective(PerspectiveProjection {
                 fov: 43.0_f32.to_radians(),
                 near: 0.2,
@@ -68,8 +63,20 @@ pub fn spawn_battle_camera(mut commands: Commands) {
         ))
         .id();
 
+    #[cfg(not(all(target_arch = "wasm32", feature = "webgl2", not(feature = "webgpu"))))]
+    commands.entity(cam_entity).insert(Bloom {
+        intensity: 0.20,
+        ..Bloom::NATURAL
+    });
+
+    // Pure WebGL2 (Firefox Linux, Chrome Flatpak, iOS Safari): omit HDR Bloom (`Rg11b10Ufloat` /
+    // `Rgba16Float`), disable MSAA, and use analytic ACES tonemapping so Apple/Mesa WebGL2 drivers
+    // never fail on float framebuffer attachments or 3D LUT textures.
     #[cfg(all(target_arch = "wasm32", feature = "webgl2", not(feature = "webgpu")))]
-    commands.entity(cam_entity).insert(Msaa::Off);
+    commands.entity(cam_entity).insert((
+        Msaa::Off,
+        bevy::core_pipeline::tonemapping::Tonemapping::AcesFitted,
+    ));
 
     // Warm sunlit key light casting soft shadows along the vertical lane.
     commands.spawn((

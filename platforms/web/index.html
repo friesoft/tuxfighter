@@ -154,6 +154,7 @@
       touch-action: none;
       user-select: none;
       -webkit-user-select: none;
+      -webkit-touch-callout: none;
       outline: none;
     }
 
@@ -424,23 +425,61 @@
       ]);
     }
 
-    async function probeWebGpu() {
+    async function probeWebGpu(skipShaderCompatCheck = false) {
       if (!("gpu" in navigator) || !navigator.gpu) {
         return false;
       }
+      let device = null;
       try {
         const adapter = await withTimeout(navigator.gpu.requestAdapter(), 3000);
         if (!adapter) {
           return false;
         }
-        const device = await withTimeout(adapter.requestDevice(), 3000);
+        device = await withTimeout(adapter.requestDevice(), 3000);
         if (!device) {
           return false;
         }
-        device.destroy?.();
-        return true;
+        if (skipShaderCompatCheck) {
+          return true;
+        }
+
+        // Feature-detect Bevy 0.20 WESL compatibility (bevyengine/bevy#26378):
+        // Safari/WebKit 26 strictly rejects binding texture/sampler handles via WGSL `let`
+        // declarations, which causes Bevy 0.20 StandardMaterial shaders to fail on WebGPU.
+        // Testing that exact WGSL pattern automatically routes Safari (iOS + macOS) to the
+        // pure WebGL2 bundle while keeping pure WebGPU for Chrome/Edge/Firefox WebGPU.
+        const compatShaderCode = `
+          @group(0) @binding(0) var t: texture_2d<f32>;
+          @group(0) @binding(1) var s: sampler;
+          @fragment fn fs() -> @location(0) vec4<f32> {
+            let tx = t;
+            let sm = s;
+            return textureSample(tx, sm, vec2<f32>(0.0, 0.0));
+          }
+        `;
+        device.pushErrorScope?.("validation");
+        const module = device.createShaderModule({ code: compatShaderCode });
+        if (typeof module.getCompilationInfo !== "function") {
+          return false;
+        }
+        const [info, scopeError] = await withTimeout(
+          Promise.all([
+            module.getCompilationInfo(),
+            typeof device.popErrorScope === "function"
+              ? device.popErrorScope()
+              : Promise.resolve(null)
+          ]),
+          3000
+        );
+        if (scopeError) {
+          return false;
+        }
+        const hasCompileError = (info?.messages || []).some((m) => m.type === "error");
+        return !hasCompileError;
       } catch (_) {
         return false;
+      } finally {
+        device?.destroy?.();
       }
     }
 
@@ -472,7 +511,10 @@
       const params = new URLSearchParams(window.location.search);
       const forcedBackend = (params.get("backend") || "").toLowerCase();
 
-      const hasWebGpu = forcedBackend === "webgl2" ? false : await probeWebGpu();
+      const hasWebGpu =
+        forcedBackend === "webgl2"
+          ? false
+          : await probeWebGpu(forcedBackend === "webgpu");
       const hasWebGl2 = probeWebGl2();
 
       const candidates = [];
