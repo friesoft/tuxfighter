@@ -6,7 +6,8 @@ license.workspace = true
 
 [features]
 default = []
-webgpu = ["bevy/webgpu", "bevy/webgl2"]
+webgpu = ["bevy/webgpu"]
+webgl2 = ["bevy/webgl2"]
 dynamic_linking = ["bevy/dynamic_linking"]
 
 [dependencies]

@@ -148,10 +148,10 @@ jobs:
           path: dist-android/*
 
   build-desktop-and-web-release:
-    name: 🖥️ Build Desktop & WebGPU Release (${{ matrix.target }})
+    name: 🖥️ Build Desktop & Web Release (${{ matrix.target }})
     runs-on: ${{ matrix.os }}
     needs: build-android-release
-    timeout-minutes: 35
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -205,15 +205,14 @@ jobs:
         with:
           tool: trunk
 
-      - name: Build WebGPU Release
+      - name: Build Web (WebGPU + WebGL2) Release
         if: matrix.target == 'webgpu'
         run: |
-          (cd platforms/web && trunk build --release --public-url ./)
-          touch platforms/web/dist/.nojekyll
+          (cd platforms/web && ./build_web.sh)
           mkdir -p dist
           tar -czf "dist/tuxfighter-webgpu-${{ needs.build-android-release.outputs.tag }}.tar.gz" -C platforms/web/dist .
 
-      - name: Upload GitHub Pages artifact (WebGPU)
+      - name: Upload GitHub Pages artifact (WebGPU + WebGL2)
         if: matrix.target == 'webgpu'
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
         with:

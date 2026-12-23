@@ -1,5 +1,6 @@
+# Use ./build_web.sh to build the full dual WebGPU + WebGL2 distribution in dist/.
 [build]
-target = "index.html"
+target = "webgpu.html"
 dist = "dist"
 
 [watch]

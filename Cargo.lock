@@ -5565,10 +5565,7 @@ dependencies = [
  "bevy",
  "console_error_panic_hook",
  "getrandom 0.3.4",
- "js-sys",
  "tuxfighter_app",
- "wasm-bindgen",
- "wasm-bindgen-futures",
  "web-sys",
 ]
 

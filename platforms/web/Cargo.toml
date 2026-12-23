@@ -4,14 +4,16 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+default = ["webgpu"]
+webgpu = ["tuxfighter_app/webgpu", "bevy/webgpu"]
+webgl2 = ["tuxfighter_app/webgl2", "bevy/webgl2"]
+
 [dependencies]
-tuxfighter_app = { workspace = true, features = ["webgpu"] }
-bevy = { workspace = true, features = ["3d", "ui", "audio", "webgpu", "webgl2"] }
+tuxfighter_app = { workspace = true }
+bevy = { workspace = true, features = ["3d", "ui", "audio"] }
 console_error_panic_hook = "0.1"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 getrandom = { version = "0.3", features = ["wasm_js"] }
-wasm-bindgen = "0.2"
-wasm-bindgen-futures = "0.4"
-js-sys = "0.3"
-web-sys = { version = "0.3", features = ["Window", "Document", "Element", "Location", "Navigator"] }
+web-sys = { version = "0.3", features = ["Window", "Document", "Element"] }

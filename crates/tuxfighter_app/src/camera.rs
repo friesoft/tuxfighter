@@ -37,33 +37,39 @@ pub fn spawn_battle_camera(mut commands: Commands) {
     });
 
     let initial_sky = Color::srgb(0.05, 0.08, 0.16);
-    commands.spawn((
-        MainBattleCamera,
-        Camera3d::default(),
-        Camera {
-            clear_color: ClearColorConfig::Custom(initial_sky),
-            ..default()
-        },
-        DistanceFog {
-            color: initial_sky,
-            falloff: FogFalloff::Linear {
-                start: 40.0,
-                end: 98.0,
+    #[allow(unused_variables)]
+    let cam_entity = commands
+        .spawn((
+            MainBattleCamera,
+            Camera3d::default(),
+            Camera {
+                clear_color: ClearColorConfig::Custom(initial_sky),
+                ..default()
             },
-            ..default()
-        },
-        Bloom {
-            intensity: 0.20,
-            ..Bloom::NATURAL
-        },
-        Projection::Perspective(PerspectiveProjection {
-            fov: 43.0_f32.to_radians(),
-            near: 0.2,
-            far: 200.0,
-            ..default()
-        }),
-        Transform::from_translation(eye).looking_at(target, Vec3::Y),
-    ));
+            DistanceFog {
+                color: initial_sky,
+                falloff: FogFalloff::Linear {
+                    start: 40.0,
+                    end: 98.0,
+                },
+                ..default()
+            },
+            Bloom {
+                intensity: 0.20,
+                ..Bloom::NATURAL
+            },
+            Projection::Perspective(PerspectiveProjection {
+                fov: 43.0_f32.to_radians(),
+                near: 0.2,
+                far: 200.0,
+                ..default()
+            }),
+            Transform::from_translation(eye).looking_at(target, Vec3::Y),
+        ))
+        .id();
+
+    #[cfg(all(target_arch = "wasm32", feature = "webgl2", not(feature = "webgpu")))]
+    commands.entity(cam_entity).insert(Msaa::Off);
 
     // Warm sunlit key light casting soft shadows along the vertical lane.
     commands.spawn((

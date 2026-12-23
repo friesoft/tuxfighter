@@ -4,10 +4,9 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="color-scheme" content="dark" />
-  <meta name="description" content="TuxFighter — 3D Linux & Open-Source Swarm Siege built in Rust + Bevy with WebGPU, high-refresh FPS, seasonal events, Endless Rolling Release, and Achievements." />
-  <title>TuxFighter — Open-Source 3D Swarm Siege (WebGPU)</title>
-  <link data-trunk rel="rust" href="Cargo.toml" data-wasm-opt="z" data-wasm-opt-params="--enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals --enable-reference-types" data-cargo-profile="wasm-release" />
-  <link data-trunk rel="copy-dir" href="../../assets" />
+  <meta name="description" content="TuxFighter — 3D Linux & Open-Source Swarm Siege built in Rust + Bevy with WebGPU and WebGL2 fallback, high-refresh FPS, seasonal events, Endless Rolling Release, and Achievements." />
+  <title>TuxFighter — Open-Source 3D Swarm Siege</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230ea5e9'/%3E%3Cellipse cx='32' cy='36' rx='18' ry='21' fill='%230f172a'/%3E%3Cellipse cx='32' cy='40' rx='11' ry='14' fill='%23f8fafc'/%3E%3Ccircle cx='26' cy='25' r='3' fill='%23ffffff'/%3E%3Ccircle cx='38' cy='25' r='3' fill='%23ffffff'/%3E%3Ccircle cx='26.5' cy='25' r='1.5' fill='%230f172a'/%3E%3Ccircle cx='38.5' cy='25' r='1.5' fill='%230f172a'/%3E%3Cpolygon points='27,31 37,31 32,37' fill='%23f59e0b'/%3E%3C/svg%3E" />
   <style>
     :root {
       color-scheme: dark;
@@ -266,11 +265,11 @@
         <div class="brand-badge" aria-hidden="true">TX</div>
         <div>
           <h1>TuxFighter</h1>
-          <p data-i18n="subtitle">3D Linux &amp; Open-Source Swarm Siege — Rust + Bevy + WebGPU</p>
+          <p data-i18n="subtitle">3D Linux &amp; Open-Source Swarm Siege — Rust + Bevy (WebGPU / WebGL2)</p>
         </div>
       </div>
       <div class="actions">
-        <span id="backend-badge" class="pill" style="align-self:center;">Loading 3D…</span>
+        <span id="backend-badge" class="pill" style="align-self:center;">Detecting 3D…</span>
         <button id="btn-lang" class="btn" type="button">DE / EN</button>
         <button id="btn-fullscreen" class="btn primary" type="button" data-i18n="fullscreen">Fullscreen</button>
         <a class="btn" href="https://github.com/friesoft/tuxfighter/releases/latest" target="_blank" rel="noopener noreferrer" data-i18n="downloads">Downloads</a>
@@ -284,7 +283,7 @@
       <div id="loading-overlay" class="overlay-msg">
         <div class="overlay-card">
           <h2>TuxFighter 3D</h2>
-          <p data-i18n="loadingBody">Loading WebGPU / WebGL2 engine…</p>
+          <p id="loading-status" data-i18n="loadingBody">Loading WebGPU / WebGL2 engine…</p>
         </div>
       </div>
 
@@ -292,7 +291,7 @@
         <div class="overlay-card">
           <h2 data-i18n="webgpuTitle">3D Graphics Required</h2>
           <p data-i18n="webgpuBody1">TuxFighter uses <strong>WebGPU</strong> (with automatic <strong>WebGL2</strong> fallback) for smooth 3D graphics.</p>
-          <p data-i18n="webgpuBody2">Your browser has neither WebGPU nor WebGL2 enabled — please enable hardware acceleration or grab the native Linux Flatpak, Windows, or Android build on GitHub Releases.</p>
+          <p id="fallback-detail" data-i18n="webgpuBody2">Your browser has neither WebGPU nor WebGL2 enabled — please enable hardware acceleration or grab the native Linux Flatpak, Windows, or Android build on GitHub Releases.</p>
         </div>
       </div>
     </section>
@@ -336,7 +335,7 @@
     </footer>
   </main>
 
-  <script>
+  <script type="module">
     const I18N = {
       en: {
         subtitle: "3D Linux & Open-Source Swarm Siege — Rust + Bevy (WebGPU / WebGL2)",
@@ -412,25 +411,137 @@
       }
     });
 
-    // Only show fallback if NEITHER WebGPU NOR WebGL2 is supported!
-    (function checkGraphicsSupport() {
-      const hasWebGpu = "gpu" in navigator;
-      let hasWebGl2 = false;
-      try {
-        const probe = document.createElement("canvas");
-        hasWebGl2 = !!probe.getContext("webgl2");
-      } catch (_) {}
-      if (!hasWebGpu && !hasWebGl2) {
-        document.getElementById("loading-overlay").hidden = true;
-        document.getElementById("webgpu-fallback").hidden = false;
-      }
-    })();
-
-    // Ensure iOS Safari unlocks Web Audio on first tap/pointer gesture.
+    // Ensure iOS Safari & desktop browsers focus the canvas / unlock Web Audio on first gesture.
     window.addEventListener("pointerdown", () => {
       const canvas = document.getElementById("tuxfighter-canvas");
       canvas?.focus?.();
     }, { once: true });
+
+    function withTimeout(promise, ms) {
+      return Promise.race([
+        promise,
+        new Promise((_, reject) => setTimeout(() => reject(new Error("WebGPU probe timeout")), ms))
+      ]);
+    }
+
+    async function probeWebGpu() {
+      if (!("gpu" in navigator) || !navigator.gpu) {
+        return false;
+      }
+      try {
+        const adapter = await withTimeout(navigator.gpu.requestAdapter(), 3000);
+        if (!adapter) {
+          return false;
+        }
+        const device = await withTimeout(adapter.requestDevice(), 3000);
+        if (!device) {
+          return false;
+        }
+        device.destroy?.();
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    function probeWebGl2() {
+      try {
+        const probe = document.createElement("canvas");
+        const gl = probe.getContext("webgl2");
+        if (!gl) {
+          return false;
+        }
+        gl.getExtension("WEBGL_lose_context")?.loseContext();
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    function isWinitControlFlow(err) {
+      const msg = String(err?.message ?? err ?? "");
+      return msg.includes("Using exceptions for control flow");
+    }
+
+    async function bootTuxFighter() {
+      const badge = document.getElementById("backend-badge");
+      const loadingOverlay = document.getElementById("loading-overlay");
+      const loadingStatus = document.getElementById("loading-status");
+      const fallbackOverlay = document.getElementById("webgpu-fallback");
+
+      const params = new URLSearchParams(window.location.search);
+      const forcedBackend = (params.get("backend") || "").toLowerCase();
+
+      const hasWebGpu = forcedBackend === "webgl2" ? false : await probeWebGpu();
+      const hasWebGl2 = probeWebGl2();
+
+      const candidates = [];
+      if (forcedBackend === "webgl2") {
+        if (hasWebGl2) candidates.push("webgl2");
+      } else if (forcedBackend === "webgpu") {
+        if (hasWebGpu) candidates.push("webgpu");
+        if (hasWebGl2) candidates.push("webgl2");
+      } else {
+        if (hasWebGpu) candidates.push("webgpu");
+        if (hasWebGl2) candidates.push("webgl2");
+      }
+
+      if (candidates.length === 0) {
+        badge.textContent = "No 3D Backend";
+        loadingOverlay.hidden = true;
+        fallbackOverlay.hidden = false;
+        return;
+      }
+
+      let manifest;
+      try {
+        const resp = await fetch("./manifest.json", { cache: "no-store" });
+        if (!resp.ok) {
+          throw new Error(`HTTP ${resp.status} loading manifest.json`);
+        }
+        manifest = await resp.json();
+      } catch (err) {
+        console.error("[TuxFighter] Failed to fetch manifest.json:", err);
+        badge.textContent = "Load Error";
+        loadingOverlay.hidden = true;
+        fallbackOverlay.hidden = false;
+        return;
+      }
+
+      for (const backend of candidates) {
+        const entry = manifest[backend];
+        if (!entry?.js || !entry?.wasm) {
+          continue;
+        }
+        const label = backend === "webgpu" ? "WebGPU" : "WebGL2";
+        badge.textContent = `Loading ${label}…`;
+        loadingStatus.textContent =
+          currentLang === "de"
+            ? `Lade ${label} 3D-Engine…`
+            : `Loading ${label} 3D engine…`;
+
+        try {
+          const mod = await import(`./${entry.js}`);
+          await mod.default({ module_or_path: `./${entry.wasm}` });
+          badge.textContent = `Renderer: ${label}`;
+          loadingOverlay.hidden = true;
+          return;
+        } catch (err) {
+          if (isWinitControlFlow(err)) {
+            badge.textContent = `Renderer: ${label}`;
+            loadingOverlay.hidden = true;
+            return;
+          }
+          console.warn(`[TuxFighter] ${label} bundle failed, trying fallback:`, err);
+        }
+      }
+
+      badge.textContent = "3D Init Failed";
+      loadingOverlay.hidden = true;
+      fallbackOverlay.hidden = false;
+    }
+
+    bootTuxFighter();
   </script>
 </body>
 </html>

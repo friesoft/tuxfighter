@@ -244,10 +244,10 @@ jobs:
           retention-days: 14
 
   build-webgpu:
-    name: 🌐 Build Web (WASM + WebGPU)
+    name: 🌐 Build Web (WASM WebGPU + WebGL2)
     runs-on: ubuntu-latest
     needs: validate
-    timeout-minutes: 30
+    timeout-minutes: 45
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -259,10 +259,10 @@ jobs:
         uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2
         with:
           tool: trunk
-      - name: Build WebGPU WASM bundle
+      - name: Build WebGPU + WebGL2 WASM bundles
         working-directory: platforms/web
-        run: trunk build --release --public-url ./
-      - name: Package WebGPU bundle
+        run: ./build_web.sh
+      - name: Package Web bundle
         run: |
           mkdir -p dist
           tar -czf dist/tuxfighter-webgpu.tar.gz -C platforms/web/dist .
