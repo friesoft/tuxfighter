@@ -36,3 +36,8 @@ platforms/android/local.properties
 flatpak-build-dir/
 flatpak-repo/
 *.flatpak
+
+# Playwright Web E2E outputs
+platforms/web/e2e/node_modules/
+platforms/web/e2e/test-results/
+platforms/web/e2e/playwright-report/

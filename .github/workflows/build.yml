@@ -272,13 +272,61 @@ jobs:
           path: dist/tuxfighter-webgpu.tar.gz
           retention-days: 14
 
+  test-web-e2e:
+    name: 🎭 Web 3D E2E (Playwright)
+    runs-on: ubuntu-latest
+    needs: build-webgpu
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Download built Web bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: tuxfighter-webgpu
+          path: web-artifact
+
+      - name: Extract Web bundle
+        run: |
+          mkdir -p platforms/web/dist
+          tar -xzf web-artifact/tuxfighter-webgpu.tar.gz -C platforms/web/dist
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: platforms/web/e2e/package-lock.json
+
+      - name: Install Playwright & Chromium
+        working-directory: platforms/web/e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Run Playwright Web 3D E2E tests
+        working-directory: platforms/web/e2e
+        run: npm test
+
+      - name: Upload Playwright screenshots & report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: web-e2e-report
+          path: |
+            platforms/web/e2e/test-results/
+            platforms/web/e2e/playwright-report/
+          if-no-files-found: ignore
+          retention-days: 7
+
   # =================================================================
   # 3. SNAPSHOT PRE-RELEASE (Main Branch) & PREPARED PLAY STORE HOOK
   # =================================================================
   release-snapshot:
     name: 📦 Snapshot Pre-Release
     runs-on: ubuntu-latest
-    needs: [validate, build-android, build-linux, build-windows, build-webgpu]
+    needs: [validate, build-android, build-linux, build-windows, build-webgpu, test-web-e2e]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     timeout-minutes: 15
 
@@ -329,7 +377,7 @@ jobs:
           - **Android:** APK (sideloading) + AAB (Google Play)
           - **Linux:** Flatpak bundle (\`.flatpak\`) & portable archive (\`.tar.gz\`)
           - **Windows:** Portable zip (\`.zip\`)
-          - **Web:** WASM + WebGPU bundle (\`.tar.gz\`)
+          - **Web:** WASM WebGPU + WebGL2 bundle (\`.tar.gz\`)
 
           ### Verification
           \`\`\`bash
@@ -383,7 +431,7 @@ jobs:
   notify:
     name: 📢 Build Summary
     runs-on: ubuntu-latest
-    needs: [validate, build-android, build-linux, build-windows, build-webgpu, release-snapshot]
+    needs: [validate, build-android, build-linux, build-windows, build-webgpu, test-web-e2e, release-snapshot]
     if: always()
     timeout-minutes: 5
 
@@ -396,5 +444,6 @@ jobs:
           echo "- Android (APK & AAB): \`${{ needs.build-android.result }}\`" >> "$GITHUB_STEP_SUMMARY"
           echo "- Linux Desktop: \`${{ needs.build-linux.result }}\`" >> "$GITHUB_STEP_SUMMARY"
           echo "- Windows Desktop: \`${{ needs.build-windows.result }}\`" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Web (WebGPU): \`${{ needs.build-webgpu.result }}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Web (WebGPU + WebGL2): \`${{ needs.build-webgpu.result }}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Web 3D E2E (Playwright): \`${{ needs.test-web-e2e.result }}\`" >> "$GITHUB_STEP_SUMMARY"
           echo "- Snapshot Release: \`${{ needs.release-snapshot.result }}\`" >> "$GITHUB_STEP_SUMMARY"
