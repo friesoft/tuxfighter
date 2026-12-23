@@ -17,8 +17,8 @@ use bevy::prelude::*;
 use tuxfighter_sim::TuxFighterSimPlugin;
 use tuxfighter_sim::components::{
     CaptureRelay, CronGear, DefenderSentinel, DefenseGarrison, EnemyBase, Gate, LaneObstacle,
-    MatchState, MatchStats, PlayerLauncher, PowerUpCrate, RepositoryUpgrades, SimConfig, SpeedPad,
-    SwarmUnit,
+    MatchState, MatchStats, PlayerLauncher, PowerUpCrate, Projectile, RepositoryUpgrades,
+    SimConfig, SpeedPad, SwarmUnit,
 };
 use tuxfighter_sim::endless::{EndlessRunState, generate_endless_stage};
 use tuxfighter_sim::heroes::HeroLoadout;
@@ -89,6 +89,7 @@ impl Plugin for TuxFighterAppPlugin {
                     camera::update_adaptive_camera,
                     input::gather_player_input,
                     render::attach_sim_visuals,
+                    render::attach_projectile_visuals,
                     render::animate_scrolling_world,
                     render::sync_dynamic_materials,
                     render::sync_arena_theme,
@@ -218,6 +219,7 @@ fn handle_stage_and_menu_actions(
         Or<(
             With<SwarmUnit>,
             With<DefenderSentinel>,
+            With<Projectile>,
             With<Gate>,
             With<LaneObstacle>,
             With<PowerUpCrate>,

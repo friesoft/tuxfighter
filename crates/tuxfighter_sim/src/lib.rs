@@ -133,6 +133,9 @@ mod tests {
                 sway_amplitude: 0.0,
                 sway_speed: 0.0,
                 phase: 0.0,
+                scroll_speed: 0.0,
+                hit_accumulator: 0.0,
+                row_group: 0,
                 repainted_timer: 0.0,
                 pulse_timer: 0.0,
                 trigger_count: 0,
@@ -213,6 +216,9 @@ mod tests {
                 sway_amplitude: 0.0,
                 sway_speed: 0.0,
                 phase: 0.0,
+                scroll_speed: 0.0,
+                hit_accumulator: 0.0,
+                row_group: 0,
                 repainted_timer: 0.0,
                 pulse_timer: 0.0,
                 trigger_count: 0,
@@ -268,6 +274,9 @@ mod tests {
                     sway_amplitude: 0.0,
                     sway_speed: 0.0,
                     phase: 0.0,
+                    scroll_speed: 0.0,
+                    hit_accumulator: 0.0,
+                    row_group: 0,
                     repainted_timer: 0.0,
                     pulse_timer: 0.0,
                     trigger_count: 0,
@@ -487,21 +496,17 @@ mod tests {
 
     #[test]
     fn defenders_intercept_breaching_enemies_and_prevent_instant_loss() {
-        use crate::components::DefenderSentinel;
-
         let mut app = test_app();
         let config = app.world().resource::<SimConfig>().clone();
-        let def_pos = DefenseGarrison::slot_position(3, 8, &config);
-        app.world_mut()
-            .spawn((DefenderSentinel::new(3, false), SimPosition::new(def_pos)));
+        app.world_mut().spawn(PlayerLauncher::default());
         app.world_mut()
             .resource_mut::<DefenseGarrison>()
-            .active_count = 1;
+            .active_count = 3;
 
-        // First breaching heavy enemy takes down the Defender instead of causing instant KernelPanic!
+        // First breaching heavy enemy takes down 2 Tuxes from the unified squad instead of instant KernelPanic!
         app.world_mut().spawn((
             SwarmUnit::spawn_stats(Team::Enemy, UnitKind::BloatwareCube, false, 0.0),
-            SimPosition::new(Vec2::new(def_pos.x, config.player_z - 1.5)),
+            SimPosition::new(Vec2::new(0.0, config.player_z - 0.8)),
             SimVelocity(Vec2::new(0.0, 4.0)),
         ));
 
@@ -511,22 +516,129 @@ mod tests {
         assert_eq!(
             *app.world().resource::<State<MatchState>>().get(),
             MatchState::Playing,
-            "Defender must absorb breach instead of instant KernelPanic"
+            "Unified Tux Squad must absorb clash and shrink instead of instant KernelPanic"
         );
-        assert_eq!(app.world().resource::<DefenseGarrison>().active_count, 0);
+        assert_eq!(app.world().resource::<DefenseGarrison>().active_count, 1);
 
-        // Once ZERO defenders remain, a breaching enemy reaching player_z triggers KernelPanic.
+        // When the last Tux in the squad is taken down (0 remaining), KernelPanic triggers!
         app.world_mut().spawn((
             SwarmUnit::spawn_stats(Team::Enemy, UnitKind::TelemetryDrone, false, 0.0),
-            SimPosition::new(Vec2::new(0.0, config.player_z + 0.1)),
+            SimPosition::new(Vec2::new(0.0, config.player_z - 0.8)),
             SimVelocity(Vec2::new(0.0, 4.0)),
         ));
         step_fixed(&mut app);
         app.update();
 
+        assert_eq!(app.world().resource::<DefenseGarrison>().active_count, 0);
         assert_eq!(
             *app.world().resource::<State<MatchState>>().get(),
             MatchState::KernelPanic
+        );
+    }
+
+    #[test]
+    fn scrolling_gate_multiplies_squad_and_vanishes_and_bolts_hit_enemies() {
+        use crate::components::Projectile;
+
+        let mut app = test_app();
+        let config = app.world().resource::<SimConfig>().clone();
+        app.world_mut().spawn(PlayerLauncher::default());
+        app.world_mut()
+            .resource_mut::<DefenseGarrison>()
+            .active_count = 4;
+
+        let gate_x2 = app
+            .world_mut()
+            .spawn((
+                Gate {
+                    id: 10,
+                    kind: GateKind::Multiply(2),
+                    half_width: 2.5,
+                    depth: 0.8,
+                    origin_x: 0.0,
+                    sway_amplitude: 0.0,
+                    sway_speed: 0.0,
+                    phase: 0.0,
+                    scroll_speed: 2.5,
+                    hit_accumulator: 0.0,
+                    row_group: 7,
+                    repainted_timer: 0.0,
+                    pulse_timer: 0.0,
+                    trigger_count: 0,
+                },
+                SimPosition::new(Vec2::new(0.0, config.player_z - 0.85)),
+            ))
+            .id();
+        let sibling_gate = app
+            .world_mut()
+            .spawn((
+                Gate {
+                    id: 11,
+                    kind: GateKind::Subtract(3),
+                    half_width: 2.5,
+                    depth: 0.8,
+                    origin_x: 4.5,
+                    sway_amplitude: 0.0,
+                    sway_speed: 0.0,
+                    phase: 0.0,
+                    scroll_speed: 2.5,
+                    hit_accumulator: 0.0,
+                    row_group: 7,
+                    repainted_timer: 0.0,
+                    pulse_timer: 0.0,
+                    trigger_count: 0,
+                },
+                SimPosition::new(Vec2::new(4.5, config.player_z - 0.85)),
+            ))
+            .id();
+
+        let enemy = app
+            .world_mut()
+            .spawn((
+                SwarmUnit::spawn_stats(Team::Enemy, UnitKind::TelemetryDrone, false, 0.0),
+                SimPosition::new(Vec2::new(-4.0, 2.0)),
+                SimVelocity(Vec2::ZERO),
+            ))
+            .id();
+        let start_hp = app.world().get::<SwarmUnit>(enemy).unwrap().hp;
+        app.world_mut().spawn((
+            Projectile {
+                damage: 25.0,
+                radius: 0.3,
+                speed: 32.0,
+                hardened: false,
+                memory_safe: false,
+                giant: false,
+                ferris_bolt: false,
+                lifetime: 1.0,
+            },
+            SimPosition::new(Vec2::new(-4.0, 2.3)),
+            SimVelocity(Vec2::new(0.0, -32.0)),
+        ));
+
+        step_fixed(&mut app);
+
+        assert_eq!(
+            app.world().resource::<DefenseGarrison>().active_count,
+            8,
+            "x2 gate must double the unified Tux Squad from 4 -> 8"
+        );
+        assert!(
+            app.world().get_entity(gate_x2).is_err(),
+            "Applied x2 gate must vanish immediately"
+        );
+        assert!(
+            app.world().get_entity(sibling_gate).is_err(),
+            "Paired sibling gate in the same choice row must vanish cleanly"
+        );
+        let after_hp = app
+            .world()
+            .get::<SwarmUnit>(enemy)
+            .map(|u| u.hp)
+            .unwrap_or(0.0);
+        assert!(
+            after_hp < start_hp,
+            "Swept plasma munition bolt must reliably damage enemies anywhere in the lane"
         );
     }
 

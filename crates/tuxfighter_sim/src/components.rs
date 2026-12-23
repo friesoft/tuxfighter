@@ -394,12 +394,31 @@ pub struct Gate {
     pub sway_amplitude: f32,
     pub sway_speed: f32,
     pub phase: f32,
+    /// Downward vertical scroll speed (+Z units/sec). Set > 0 for scrolling lane runner gates.
+    pub scroll_speed: f32,
+    /// Damage accumulated from player plasma bolts (upgrades red/add gates & cleanses XZ gates).
+    pub hit_accumulator: f32,
+    /// Optional row pair group ID (> 0) so picking left/right gate cleanly vanishes its paired sibling.
+    pub row_group: u16,
     /// > 0.0 when Cute Tux + Wilber's Open Canvas temporarily flips red gates friendly.
     pub repainted_timer: f32,
-    /// Brief visual pulse timer when units multiply through this gate.
+    /// Brief visual pulse timer when shot or triggered.
     pub pulse_timer: f32,
     /// Crossing counter used by the Endless `--mirror-gates` mutator to flip polarity.
     pub trigger_count: u16,
+}
+
+/// Glowing energy/packet munition bolt fired upward (-Z) by the player's Tux Squad.
+#[derive(Component, Debug, Clone)]
+pub struct Projectile {
+    pub damage: f32,
+    pub radius: f32,
+    pub speed: f32,
+    pub hardened: bool,
+    pub memory_safe: bool,
+    pub giant: bool,
+    pub ferris_bolt: bool,
+    pub lifetime: f32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -573,52 +592,77 @@ impl DefenderSentinel {
     }
 }
 
-/// Tracks the player's buildable line of Defender Tux Sentinels protecting the Launcher.
+/// Tracks the player's unified Cute Tux Squad (both fighters firing plasma bolts AND defenders
+/// absorbing enemy attacks — growing from blue gates/power-ups and shrinking from enemies/red gates).
 #[derive(Resource, Debug, Clone)]
 pub struct DefenseGarrison {
     pub active_count: usize,
     pub max_slots: usize,
+    pub max_visible_squad: usize,
+    /// > 0.0 when the entire Tux Squad is Livepatch-shielded (halves clash losses & blocks Root2Shell).
+    pub hardened_timer: f32,
     pub reinforce_progress: u32,
     pub reinforce_threshold: u32,
     /// Periodic scrolling supply drop timer for fresh mid-match power-up crates.
     pub supply_drop_timer: f32,
+    /// Periodic scrolling gate wave timer so fresh x2 / +N / -N / Livepatch choices keep arriving.
+    pub gate_wave_timer: f32,
+    pub gate_wave_seq: u32,
 }
 
 impl Default for DefenseGarrison {
     fn default() -> Self {
         Self {
-            active_count: 0,
-            max_slots: 8,
+            active_count: 4,
+            max_slots: 99,
+            max_visible_squad: 24,
+            hardened_timer: 0.0,
             reinforce_progress: 0,
-            reinforce_threshold: 7,
-            supply_drop_timer: 14.0,
+            reinforce_threshold: 10,
+            supply_drop_timer: 11.0,
+            gate_wave_timer: 4.5,
+            gate_wave_seq: 10,
         }
     }
 }
 
 impl DefenseGarrison {
-    /// Computes the world XZ guard position for a defender slot along the curved defense line.
-    pub fn slot_position(slot_index: usize, max_slots: usize, config: &SimConfig) -> Vec2 {
-        let slots = max_slots.max(2);
-        let frac = slot_index as f32 / (slots - 1) as f32; // 0.0 .. 1.0
-        let span = config.lane_half_width - 1.15;
-        let x = -span + frac * (span * 2.0);
-        // Gentle forward arc: center defenders stand slightly further forward.
-        let arch = ((frac - 0.5).abs() * 2.0) * 0.55;
-        let z = config.player_z - 2.15 + arch;
-        Vec2::new(x, z)
+    /// Computes the world XZ offset for a Tux Squad member in a tight organic circular/hex phalanx
+    /// moving smoothly with the player's steered squad center.
+    pub fn formation_offset(member_index: usize, total_visible: usize) -> Vec2 {
+        if member_index == 0 {
+            return Vec2::ZERO;
+        }
+        // Golden-angle Vogel spiral keeps any squad size (2..24) tightly & evenly packed!
+        let n = member_index as f32;
+        let max_n = total_visible.max(2) as f32;
+        let spacing = if max_n > 14.0 { 0.78 } else { 0.88 };
+        let radius = spacing * n.sqrt();
+        let angle = n * 2.399_963_1; // golden angle in radians
+        Vec2::new(angle.cos() * radius, angle.sin() * radius * 0.72)
     }
 
-    /// Picks the open slot index closest to the center of the lane.
+    /// Approximate outer collision radius of the unified Tux Squad for gate/enemy/crate contact.
+    pub fn squad_collision_radius(&self) -> f32 {
+        let vis = self.active_count.clamp(1, self.max_visible_squad) as f32;
+        0.72 + (vis - 1.0).sqrt() * 0.36
+    }
+
+    /// Backwards-compatible guard slot position centered around `x = 0.0`.
+    pub fn slot_position(slot_index: usize, max_slots: usize, config: &SimConfig) -> Vec2 {
+        let offset = Self::formation_offset(slot_index, max_slots.min(24));
+        Vec2::new(
+            offset.x.clamp(
+                -(config.lane_half_width - 1.0),
+                config.lane_half_width - 1.0,
+            ),
+            config.player_z - 0.85 + offset.y,
+        )
+    }
+
+    /// Picks the open slot index closest to the center of the formation.
     pub fn pick_open_slot(occupied: &[bool], max_slots: usize) -> Option<usize> {
-        let center = (max_slots as f32 - 1.0) * 0.5;
-        (0..max_slots)
-            .filter(|&i| !occupied.get(i).copied().unwrap_or(false))
-            .min_by(|&a, &b| {
-                (a as f32 - center)
-                    .abs()
-                    .total_cmp(&(b as f32 - center).abs())
-            })
+        (0..max_slots).find(|&i| !occupied.get(i).copied().unwrap_or(false))
     }
 }
 
@@ -627,6 +671,10 @@ impl DefenseGarrison {
 pub enum SimFeedback {
     UnitFired {
         pos: Vec2,
+    },
+    ProjectileHit {
+        pos: Vec2,
+        positive: bool,
     },
     GateTriggered {
         pos: Vec2,

@@ -106,6 +106,22 @@ pub fn spawn_feedback_vfx(
 
     for ev in feedback.read() {
         match ev {
+            SimFeedback::ProjectileHit { pos, positive } => {
+                let mat = if *positive {
+                    assets.mat_cyan.clone()
+                } else {
+                    assets.mat_gold.clone()
+                };
+                spawn_burst(
+                    &mut commands,
+                    &assets.spark_mesh,
+                    mat,
+                    *pos,
+                    2,
+                    4.2,
+                    &mut budget,
+                );
+            }
             SimFeedback::GateTriggered { pos, positive, .. } => {
                 let mat = if *positive {
                     if new_year_fireworks {
@@ -116,17 +132,27 @@ pub fn spawn_feedback_vfx(
                 } else {
                     assets.mat_red.clone()
                 };
+                // Expanding vanish ring when the gate is applied & disappears!
+                spawn_ring(
+                    &mut commands,
+                    &assets.ring_mesh,
+                    mat.clone(),
+                    *pos,
+                    0.42,
+                    3.8,
+                    0.9,
+                );
                 spawn_burst(
                     &mut commands,
                     &assets.spark_mesh,
                     mat,
                     *pos,
                     if new_year_fireworks && *positive {
-                        7
+                        10
                     } else {
-                        4
+                        8
                     },
-                    if new_year_fireworks { 6.2 } else { 4.5 },
+                    if new_year_fireworks { 6.8 } else { 5.8 },
                     &mut budget,
                 );
             }

@@ -2,7 +2,7 @@ use bevy::prelude::*;
 use rand::Rng;
 
 use crate::components::{
-    DefenderSentinel, DefenseGarrison, MatchStats, PlayerLauncher, PowerUpCrate, PowerUpKind,
+    DefenseGarrison, MatchStats, PlayerLauncher, PowerUpCrate, PowerUpKind, Projectile,
     RepositoryUpgrades, SimConfig, SimFeedback, SimPosition, SwarmUnit, Team,
 };
 use crate::endless::EndlessRunState;
@@ -44,9 +44,8 @@ pub fn tick_powerups(time: Res<Time<Fixed>>, mut active: ResMut<ActivePowerUps>)
     active.enemy_freeze_secs = (active.enemy_freeze_secs - dt).max(0.0);
 }
 
-/// Friendly units colliding with battlefield Package Crates immediately smash & collect them so
-/// used power-ups cleanly vanish with a burst animation. Also periodically scrolls fresh supply
-/// drops down the vertical lane during longer battles.
+/// Scrolls Package Crates down the vertical highway and immediately smashes & VANISHES them when
+/// shot by a Tux Squad plasma bolt OR touched by the Tux Squad (or a friendly Champion).
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn resolve_powerup_crates(
     mut commands: Commands,
@@ -60,8 +59,11 @@ pub fn resolve_powerup_crates(
     mut active: ResMut<ActivePowerUps>,
     mut launcher_q: Query<&mut PlayerLauncher>,
     mut crates_q: Query<(Entity, &mut PowerUpCrate, &mut SimPosition)>,
-    mut units_q: Query<(&mut SwarmUnit, &SimPosition), Without<PowerUpCrate>>,
-    defenders_q: Query<&DefenderSentinel>,
+    projectiles_q: Query<(Entity, &Projectile, &SimPosition), Without<PowerUpCrate>>,
+    mut units_q: Query<
+        (&mut SwarmUnit, &SimPosition),
+        (Without<PowerUpCrate>, Without<Projectile>),
+    >,
     mut stats: ResMut<MatchStats>,
     mut feedback: MessageWriter<SimFeedback>,
 ) {
@@ -69,28 +71,65 @@ pub fn resolve_powerup_crates(
     let dur_mult = upgrades.powerup_duration_mult() * endless.powerup_duration_mult();
     let golden_egg = season.modifiers().golden_egg_bonus;
     let mut triggered: Vec<(PowerUpKind, Vec2)> = Vec::new();
+    let mut spent_bolts: Vec<Entity> = Vec::new();
     let mut active_crates = 0_usize;
+
+    let squad_pos = launcher_q
+        .single()
+        .ok()
+        .map(|l| Vec2::new(l.x, config.player_z - 0.85));
+    let squad_r = garrison.squad_collision_radius();
 
     for (crate_entity, mut crate_comp, mut crate_pos) in &mut crates_q {
         crate_pos.snapshot();
-        // Gently scroll crates down the vertical lane so power-ups feel alive & moving.
-        crate_pos.current.y += 0.42 * dt;
-        if crate_pos.current.y > config.player_z - 2.6 {
+        // Scroll crates smoothly down the vertical highway toward the Tux Squad.
+        crate_pos.current.y += 2.35 * dt;
+        if crate_pos.current.y > config.player_z + 2.4 {
             commands.entity(crate_entity).despawn();
             continue;
         }
 
         let mut collected = false;
-        for (unit, unit_pos) in &units_q {
-            if unit.team != Team::Friendly || unit.hp <= 0.0 {
-                continue;
-            }
-            let dist_sq = unit_pos.current.distance_squared(crate_pos.current);
-            let hit_r = unit.radius + crate_comp.radius + 0.35;
-            if dist_sq <= hit_r * hit_r {
+
+        // 1. Direct contact with the unified Tux Squad -> instant collect & vanish!
+        if let Some(spos) = squad_pos
+            && garrison.active_count > 0
+        {
+            let hit_r = squad_r + crate_comp.radius + 0.40;
+            if spos.distance_squared(crate_pos.current) <= hit_r * hit_r {
                 crate_comp.hp = 0.0;
                 collected = true;
-                break;
+            }
+        }
+
+        // 2. Shot by plasma munition bolts -> cracks open cleanly & vanishes!
+        if !collected {
+            for (bolt_ent, bolt, bolt_pos) in &projectiles_q {
+                if spent_bolts.contains(&bolt_ent) {
+                    continue;
+                }
+                let hit_r = bolt.radius + crate_comp.radius + 0.30;
+                if crate_pos.current.distance_squared(bolt_pos.current) <= hit_r * hit_r {
+                    crate_comp.hp = 0.0;
+                    spent_bolts.push(bolt_ent);
+                    collected = true;
+                    break;
+                }
+            }
+        }
+
+        // 3. Contact with friendly Champions / SwarmUnits -> instant collect & vanish!
+        if !collected {
+            for (unit, unit_pos) in &units_q {
+                if unit.team != Team::Friendly || unit.hp <= 0.0 {
+                    continue;
+                }
+                let hit_r = unit.radius + crate_comp.radius + 0.35;
+                if unit_pos.current.distance_squared(crate_pos.current) <= hit_r * hit_r {
+                    crate_comp.hp = 0.0;
+                    collected = true;
+                    break;
+                }
             }
         }
 
@@ -102,39 +141,38 @@ pub fn resolve_powerup_crates(
         }
     }
 
-    // Periodic scrolling supply drop down the vertical cyber highway during active battles.
-    garrison.supply_drop_timer -= dt;
-    if garrison.supply_drop_timer <= 0.0 {
-        garrison.supply_drop_timer = 15.0;
-        if active_crates < 2 {
-            let kinds = [
-                PowerUpKind::NiceOverclock,
-                PowerUpKind::TeeTwinStream,
-                PowerUpKind::ChmodGiant,
-                PowerUpKind::LivepatchDrop,
-                PowerUpKind::IptablesFreeze,
-                PowerUpKind::KillallPing,
-            ];
-            let kind = kinds[rng.0.random_range(0..kinds.len())];
-            let x = rng
-                .0
-                .random_range(-(config.lane_half_width - 1.8)..(config.lane_half_width - 1.8));
-            commands.spawn((
-                PowerUpCrate {
-                    kind,
-                    hp: 1.0,
-                    max_hp: 1.0,
-                    radius: 0.78,
-                },
-                SimPosition::new(Vec2::new(x, config.enemy_base_z + 5.0)),
-            ));
-        }
+    for bolt_ent in spent_bolts {
+        commands.entity(bolt_ent).despawn();
     }
 
-    let mut occupied = vec![false; garrison.max_slots];
-    for d in &defenders_q {
-        if d.slot_index < occupied.len() {
-            occupied[d.slot_index] = true;
+    // Periodic scrolling supply drop down the vertical cyber highway during active battles.
+    if squad_pos.is_some() {
+        garrison.supply_drop_timer -= dt;
+        if garrison.supply_drop_timer <= 0.0 {
+            garrison.supply_drop_timer = 11.5;
+            if active_crates < 2 {
+                let kinds = [
+                    PowerUpKind::NiceOverclock,
+                    PowerUpKind::TeeTwinStream,
+                    PowerUpKind::ChmodGiant,
+                    PowerUpKind::LivepatchDrop,
+                    PowerUpKind::IptablesFreeze,
+                    PowerUpKind::KillallPing,
+                ];
+                let kind = kinds[rng.0.random_range(0..kinds.len())];
+                let x = rng
+                    .0
+                    .random_range(-(config.lane_half_width - 1.8)..(config.lane_half_width - 1.8));
+                commands.spawn((
+                    PowerUpCrate {
+                        kind,
+                        hp: 1.0,
+                        max_hp: 1.0,
+                        radius: 0.80,
+                    },
+                    SimPosition::new(Vec2::new(x, config.enemy_base_z + 3.5)),
+                ));
+            }
         }
     }
 
@@ -145,6 +183,7 @@ pub fn resolve_powerup_crates(
             PowerUpKind::TeeTwinStream => active.twin_stream_secs = 7.0 * dur_mult,
             PowerUpKind::ChmodGiant => {
                 active.giant_swarm_secs = 6.0 * dur_mult;
+                garrison.active_count = (garrison.active_count + 2).min(garrison.max_slots);
                 for (mut unit, _) in &mut units_q {
                     if unit.team == Team::Friendly {
                         unit.max_hp *= 1.35;
@@ -153,17 +192,15 @@ pub fn resolve_powerup_crates(
                 }
             }
             PowerUpKind::LivepatchDrop => {
+                garrison.hardened_timer = garrison.hardened_timer.max(10.0);
+                garrison.active_count = (garrison.active_count + 2).min(garrison.max_slots);
                 for (mut unit, _) in &mut units_q {
                     if unit.team == Team::Friendly {
                         unit.hardened = true;
                     }
                 }
-                // Livepatch supply crate also deploys a fresh Defender Sentinel if a slot is open!
-                if let Some(slot) = DefenseGarrison::pick_open_slot(&occupied, garrison.max_slots) {
-                    occupied[slot] = true;
-                    let def_pos = DefenseGarrison::slot_position(slot, garrison.max_slots, &config);
-                    commands.spawn((DefenderSentinel::new(slot, true), SimPosition::new(def_pos)));
-                    feedback.write(SimFeedback::DefenderDeployed { pos: def_pos });
+                if let Some(spos) = squad_pos {
+                    feedback.write(SimFeedback::DefenderDeployed { pos: spos });
                 }
             }
             PowerUpKind::IptablesFreeze => active.enemy_freeze_secs = 4.5 * dur_mult,
@@ -179,17 +216,14 @@ pub fn resolve_powerup_crates(
                 if count > 0.0 {
                     let target = sum / count;
                     for (mut unit, upos) in &mut units_q {
-                        if unit.team == Team::Enemy && upos.current.distance_squared(target) <= 16.0
+                        if unit.team == Team::Enemy && upos.current.distance_squared(target) <= 20.0
                         {
-                            unit.hp -= 120.0;
+                            unit.hp -= 140.0;
                         }
                     }
                 }
             }
         }
-
-        // Every collected crate also accelerates Defender Garrison build-up!
-        garrison.reinforce_progress = garrison.reinforce_progress.saturating_add(3);
 
         if golden_egg {
             stats.commits_earned += 45;
@@ -197,11 +231,11 @@ pub fn resolve_powerup_crates(
                 launcher.ultimate_charge =
                     (launcher.ultimate_charge + 35.0).min(launcher.ultimate_max);
             }
-            stats.last_advisory = Some(format!("GOLDEN EGG BONUS! +45 Commits & {}", kind.label()));
+            stats.last_advisory = Some(format!("GOLDEN EGG! +45 Commits & {}", kind.label()));
         } else {
             stats.last_advisory = Some(format!("POWER-UP: {}", kind.label()));
         }
-        stats.advisory_timer = 2.6;
+        stats.advisory_timer = 2.4;
         feedback.write(SimFeedback::PowerUpActivated { kind, pos });
     }
 }

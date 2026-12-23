@@ -2,8 +2,9 @@ use bevy::prelude::*;
 use rand::Rng;
 
 use crate::components::{
-    CaptureRelay, DefenderSentinel, DefenseGarrison, EnemyBase, MatchState, MatchStats, SimConfig,
-    SimFeedback, SimPosition, SimVelocity, SwarmUnit, Team, UnitKind,
+    CaptureRelay, DefenderSentinel, DefenseGarrison, EnemyBase, Gate, GateKind, MatchState,
+    MatchStats, PlayerLauncher, Projectile, SimConfig, SimFeedback, SimPosition, SimVelocity,
+    SwarmUnit, Team, UnitKind,
 };
 use crate::cve::escalate_dirty_wrap;
 use crate::endless::{EndlessRunState, StageMutator};
@@ -12,63 +13,238 @@ use crate::heroes::HeroLoadout;
 use crate::seasons::ActiveSeason;
 use crate::spatial_hash::SpatialHashGrid;
 
-/// Resolves opposing team clashes, Capture Relays, Defender Sentinel interceptions & buildup,
-/// Enemy Base damage, TCP UAF echoes, and Win/Lose.
+/// Continuous swept segment-to-circle intersection test so fast plasma bolts NEVER tunnel through
+/// or fail to hit an enemy regardless of framerate or lane position.
+fn segment_circle_hit(p0: Vec2, p1: Vec2, center: Vec2, radius: f32) -> bool {
+    let seg = p1 - p0;
+    let len_sq = seg.length_squared();
+    let closest = if len_sq < 1e-6 {
+        p0
+    } else {
+        let t = ((center - p0).dot(seg) / len_sq).clamp(0.0, 1.0);
+        p0 + seg * t
+    };
+    closest.distance_squared(center) <= radius * radius
+}
+
+#[derive(bevy::ecs::system::SystemParam)]
+pub struct CombatRes<'w> {
+    time: Res<'w, Time<Fixed>>,
+    config: Res<'w, SimConfig>,
+    loadout: Res<'w, HeroLoadout>,
+    endless: Res<'w, EndlessRunState>,
+    season: Res<'w, ActiveSeason>,
+    grid: Res<'w, SpatialHashGrid>,
+    rng: ResMut<'w, SimRng>,
+    garrison: ResMut<'w, DefenseGarrison>,
+    stats: ResMut<'w, MatchStats>,
+    next_state: ResMut<'w, NextState<MatchState>>,
+}
+
+/// Resolves swept plasma bolt hits (against Enemies, Relays, Upgradeable Gates, and the Enemy
+/// Monolith), Champion clashes, Unified Tux Squad vs. Enemy takedowns, and Win/Lose.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn resolve_combat_and_victory(
     mut commands: Commands,
-    time: Res<Time<Fixed>>,
-    config: Res<SimConfig>,
-    loadout: Res<HeroLoadout>,
-    endless: Res<EndlessRunState>,
-    season: Res<ActiveSeason>,
-    grid: Res<SpatialHashGrid>,
-    mut rng: ResMut<SimRng>,
-    mut garrison: ResMut<DefenseGarrison>,
-    mut units_q: Query<(Entity, &mut SwarmUnit, &mut SimPosition)>,
-    mut defenders_q: Query<
-        (Entity, &mut DefenderSentinel, &SimPosition),
+    mut res: CombatRes,
+    launcher_q: Query<&PlayerLauncher>,
+    projectiles_q: Query<(Entity, &Projectile, &SimPosition)>,
+    mut units_q: Query<(Entity, &mut SwarmUnit, &mut SimPosition), Without<Projectile>>,
+    mut squad_q: Query<
+        (&mut DefenderSentinel, &SimPosition),
         (
             Without<SwarmUnit>,
+            Without<Projectile>,
+            Without<CaptureRelay>,
+            Without<EnemyBase>,
+            Without<Gate>,
+        ),
+    >,
+    mut gates_q: Query<
+        (&mut Gate, &SimPosition),
+        (
+            Without<SwarmUnit>,
+            Without<Projectile>,
+            Without<DefenderSentinel>,
             Without<CaptureRelay>,
             Without<EnemyBase>,
         ),
     >,
     mut relays_q: Query<
         (&mut CaptureRelay, &SimPosition),
-        (Without<SwarmUnit>, Without<DefenderSentinel>),
+        (
+            Without<SwarmUnit>,
+            Without<Projectile>,
+            Without<DefenderSentinel>,
+            Without<Gate>,
+        ),
     >,
     mut base_q: Query<
         (&mut EnemyBase, &SimPosition),
         (
             Without<SwarmUnit>,
+            Without<Projectile>,
             Without<CaptureRelay>,
             Without<DefenderSentinel>,
+            Without<Gate>,
         ),
     >,
-    mut stats: ResMut<MatchStats>,
-    mut next_state: ResMut<NextState<MatchState>>,
     mut feedback: MessageWriter<SimFeedback>,
 ) {
-    let dt = time.delta_secs();
+    let dt = res.time.delta_secs();
+    let config = &res.config;
+    let loadout = &res.loadout;
+    let endless = &res.endless;
+    let season = &res.season;
+    let grid = &res.grid;
+    let rng = &mut res.rng;
+    let garrison = &mut res.garrison;
+    let stats = &mut res.stats;
+    let next_state = &mut res.next_state;
+
     stats.elapsed_secs += dt;
     stats.advisory_timer = (stats.advisory_timer - dt).max(0.0);
 
-    // Tick Defender Sentinel animation timers.
-    for (_, mut def, _) in &mut defenders_q {
-        def.lunge_timer = (def.lunge_timer - dt).max(0.0);
-        def.deploy_timer = (def.deploy_timer - dt).max(0.0);
-        def.hit_timer = (def.hit_timer - dt).max(0.0);
-    }
-
     let mods = loadout.modifiers();
     let relay_spawn_interval = if endless.has_mutator(StageMutator::RelayRush) {
-        1.55
+        3.5
     } else {
-        2.8
+        5.5
     };
 
-    // 1. Pairwise damage via spatial hash.
+    // 1. Swept Plasma Munition Bolt collisions -> Enemies, Relays, Upgradeable Gates, & Monolith!
+    let mut memory_safe_killed: Vec<Entity> = Vec::new();
+    let mut damaged_base = false;
+
+    for (bolt_ent, bolt, bolt_pos) in &projectiles_q {
+        let p0 = bolt_pos.previous;
+        let p1 = bolt_pos.current;
+        let mut consumed = false;
+
+        // 1a. Check ALL Enemy units with generous swept collision (every enemy is 100% attackable!).
+        let mut best_enemy: Option<(Entity, f32, Vec2)> = None;
+        for (enemy_ent, unit, epos) in &units_q {
+            if unit.team != Team::Enemy || unit.hp <= 0.0 {
+                continue;
+            }
+            let hit_r = unit.radius + bolt.radius + 0.28;
+            if segment_circle_hit(p0, p1, epos.current, hit_r) {
+                let d_sq = p0.distance_squared(epos.current);
+                if best_enemy.is_none_or(|(_, bd, _)| d_sq < bd) {
+                    best_enemy = Some((enemy_ent, d_sq, epos.current));
+                }
+            }
+        }
+        if let Some((enemy_ent, _, hit_pos)) = best_enemy
+            && let Ok((_, mut unit, _)) = units_q.get_mut(enemy_ent)
+        {
+            unit.hp -= bolt.damage;
+            if bolt.memory_safe && unit.hp <= 0.0 {
+                memory_safe_killed.push(enemy_ent);
+            }
+            feedback.write(SimFeedback::ProjectileHit {
+                pos: hit_pos,
+                positive: false,
+            });
+            consumed = true;
+        }
+
+        // 1b. Check enemy Capture Relays.
+        if !consumed {
+            for (mut relay, rpos) in &mut relays_q {
+                if relay.owner != Team::Enemy {
+                    continue;
+                }
+                if segment_circle_hit(p0, p1, rpos.current, relay.radius + bolt.radius + 0.2) {
+                    relay.hp -= bolt.damage * 1.4;
+                    feedback.write(SimFeedback::ProjectileHit {
+                        pos: rpos.current,
+                        positive: true,
+                    });
+                    consumed = true;
+                    break;
+                }
+            }
+        }
+
+        // 1c. Check upgradeable / cleanseable Gates (shooting red -3 gates upgrades them toward +N!).
+        if !consumed {
+            for (mut gate, gpos) in &mut gates_q {
+                let in_x = (p1.x - gpos.current.x).abs() <= gate.half_width;
+                let crossed_z =
+                    p0.y >= gpos.current.y - gate.depth && p1.y <= gpos.current.y + gate.depth;
+                if in_x && crossed_z {
+                    let upgradeable = matches!(
+                        gate.kind,
+                        GateKind::Subtract(_)
+                            | GateKind::Divide(_)
+                            | GateKind::Add(_)
+                            | GateKind::TrojanXz {
+                                cleansed: false,
+                                ..
+                            }
+                    );
+                    if upgradeable {
+                        gate.hit_accumulator += bolt.damage;
+                        gate.pulse_timer = 0.14;
+                        if gate.hit_accumulator >= 22.0 {
+                            gate.hit_accumulator -= 22.0;
+                            match gate.kind {
+                                GateKind::Subtract(n) if n > 1 => {
+                                    gate.kind = GateKind::Subtract(n - 1);
+                                }
+                                GateKind::Subtract(_) | GateKind::Divide(_) => {
+                                    gate.kind = GateKind::Add(1);
+                                }
+                                GateKind::Add(n) if n < 12 => {
+                                    gate.kind = GateKind::Add(n + 1);
+                                }
+                                GateKind::TrojanXz {
+                                    disguised_mult,
+                                    cleansed: false,
+                                } => {
+                                    gate.kind = GateKind::TrojanXz {
+                                        disguised_mult,
+                                        cleansed: true,
+                                    };
+                                    stats.cves_neutralized += 1;
+                                    feedback
+                                        .write(SimFeedback::CveNeutralized { pos: gpos.current });
+                                }
+                                _ => {}
+                            }
+                        }
+                        feedback.write(SimFeedback::ProjectileHit {
+                            pos: Vec2::new(p1.x, gpos.current.y),
+                            positive: true,
+                        });
+                        consumed = true;
+                        break;
+                    }
+                }
+            }
+        }
+
+        // 1d. Check Enemy Monolith Base!
+        if !consumed
+            && let Ok((mut base, bpos)) = base_q.single_mut()
+            && segment_circle_hit(p0, p1, bpos.current, base.radius + bolt.radius + 0.35)
+        {
+            base.hp = (base.hp - bolt.damage * 0.72).max(0.0);
+            damaged_base = true;
+            feedback.write(SimFeedback::ProjectileHit {
+                pos: Vec2::new(p1.x, bpos.current.y + base.radius * 0.6),
+                positive: false,
+            });
+            consumed = true;
+        }
+
+        if consumed {
+            commands.entity(bolt_ent).despawn();
+        }
+    }
+
+    // 2. Pairwise melee damage (for Hero Champions & unit tests).
     let mut damages: Vec<(Entity, f32, bool)> = Vec::new();
     let mut escalate_targets: Vec<Entity> = Vec::new();
 
@@ -105,7 +281,6 @@ pub fn resolve_combat_and_victory(
         }
     }
 
-    let mut memory_safe_killed: Vec<Entity> = Vec::new();
     for (target, dmg, safe_hit) in damages {
         if let Ok((_, mut unit, _)) = units_q.get_mut(target) {
             unit.hp -= dmg;
@@ -115,24 +290,8 @@ pub fn resolve_combat_and_victory(
         }
     }
 
-    // 2. Intermediate Capture Relays: enemy relays take damage from friendly units; captured relays
-    //    periodically spawn bonus Mini-Tux reinforcements and also deploy a Defender Sentinel!
-    let mut relay_reinforcements: Vec<Vec2> = Vec::new();
-    let mut pending_defender_spawns: usize = 0;
-
-    let friendly_count = units_q
-        .iter()
-        .filter(|(_, u, _)| u.team == Team::Friendly)
-        .count();
-    let friendly_strength_total: u32 = units_q
-        .iter()
-        .filter(|(_, u, _)| u.team == Team::Friendly)
-        .map(|(_, u, _)| u.strength as u32)
-        .sum();
-    stats.peak_friendly_swarm = stats
-        .peak_friendly_swarm
-        .max(friendly_strength_total.max(friendly_count as u32));
-
+    // 3. Intermediate Capture Relays: capturing adds +3 Tuxes to the unified Squad and periodically
+    //    reinforces +1 Tux!
     for (mut relay, relay_pos) in &mut relays_q {
         if relay.owner == Team::Enemy {
             for (_, mut unit, pos) in &mut units_q {
@@ -148,11 +307,11 @@ pub fn resolve_combat_and_victory(
             if relay.hp <= 0.0 {
                 relay.owner = Team::Friendly;
                 relay.hp = relay.max_hp;
-                relay.spawn_timer = 1.0;
+                relay.spawn_timer = relay_spawn_interval;
                 stats.relays_captured += 1;
                 stats.commits_earned += 35;
-                pending_defender_spawns += 1;
-                stats.last_advisory = Some("RELAY CAPTURED! +1 Tux Defender!".to_string());
+                garrison.active_count = (garrison.active_count + 3).min(garrison.max_slots);
+                stats.last_advisory = Some("RELAY CAPTURED! +3 Tuxes joined Squad!".to_string());
                 stats.advisory_timer = 2.4;
                 feedback.write(SimFeedback::RelayCaptured {
                     pos: relay_pos.current,
@@ -162,39 +321,30 @@ pub fn resolve_combat_and_victory(
             relay.spawn_timer -= dt;
             if relay.spawn_timer <= 0.0 {
                 relay.spawn_timer = relay_spawn_interval;
-                if friendly_count + relay_reinforcements.len() < config.max_units_per_team {
-                    relay_reinforcements.push(relay_pos.current + Vec2::new(0.0, -0.9));
+                if garrison.active_count < garrison.max_slots {
+                    garrison.active_count += 1;
+                    feedback.write(SimFeedback::DefenderDeployed {
+                        pos: relay_pos.current,
+                    });
                 }
             }
         }
     }
 
-    for pos in relay_reinforcements {
-        let u = SwarmUnit::spawn_stats(
-            Team::Friendly,
-            loadout.swarm_unit_kind(),
-            mods.spawn_hardened,
-            rng.0.random_range(0.0..std::f32::consts::TAU),
-        );
-        let speed = u.speed;
-        commands.spawn((
-            u,
-            SimPosition::new(pos),
-            SimVelocity(Vec2::new(0.0, -speed)),
-        ));
-        stats.friendly_spawned += 1;
-    }
-
-    // 3. Friendly units hitting Enemy Base & Enemy units engaging Defender Sentinels / breaching.
+    // 4. Friendly Champions hitting Enemy Base & Enemies colliding with the Unified Tux Squad!
     let mut player_breached = false;
     let mut base_destroyed = false;
     let mut uaf_echo_spawns: Vec<Vec2> = Vec::new();
-    let defense_line_z = config.player_z - 2.05;
 
-    let mut damaged_base = false;
+    let squad_center = launcher_q
+        .single()
+        .ok()
+        .map(|l| Vec2::new(l.x, config.player_z - 0.85))
+        .unwrap_or(Vec2::new(0.0, config.player_z - 0.85));
+    let squad_hit_r = garrison.squad_collision_radius();
     let base_info = base_q.single().ok().map(|(b, p)| (b.radius, p.current));
 
-    for (_entity, mut unit, mut pos) in &mut units_q {
+    for (_entity, mut unit, pos) in &mut units_q {
         if unit.hp <= 0.0 {
             continue;
         }
@@ -220,53 +370,57 @@ pub fn resolve_combat_and_victory(
                     }
                 }
             }
-        } else if pos.current.y >= defense_line_z {
-            // Find the nearest standing Defender Sentinel to intercept the breaching enemy!
-            let mut best_defender: Option<(Entity, f32)> = None;
-            for (def_entity, def, def_pos) in &defenders_q {
-                if def.hp <= 0.0 {
-                    continue;
-                }
-                let dx = (def_pos.current.x - pos.current.x).abs();
-                if best_defender.is_none_or(|(_, best_dx)| dx < best_dx) {
-                    best_defender = Some((def_entity, dx));
-                }
-            }
+        } else {
+            // Enemy approaching / colliding with the player's Unified Tux Squad!
+            let hit_squad = pos.current.distance_squared(squad_center)
+                <= (squad_hit_r + unit.radius + 0.30).powi(2);
+            let crossed_line = pos.current.y >= config.player_z - 0.2;
 
-            if let Some((def_entity, _)) = best_defender {
-                if let Ok((_, mut def, def_pos)) = defenders_q.get_mut(def_entity) {
+            if hit_squad || crossed_line {
+                if garrison.active_count > 0 {
                     let is_heavy = matches!(
                         unit.kind,
                         UnitKind::BloatwareCube
                             | UnitKind::Root2ShellElite
                             | UnitKind::DirtyWrapRoot
                     );
-                    let shield_dmg = if is_heavy { 2.0 } else { 1.0 };
-                    def.hp -= shield_dmg;
-                    def.lunge_timer = 0.30;
-                    def.lunge_target = pos.current;
-                    def.hit_timer = 0.28;
+                    let raw_loss = if is_heavy { 2_usize } else { 1_usize };
+                    let loss = if garrison.hardened_timer > 0.0 {
+                        if is_heavy {
+                            1
+                        } else if rng.0.random_bool(0.5) {
+                            0
+                        } else {
+                            1
+                        }
+                    } else {
+                        raw_loss
+                    };
 
-                    let defender_fell = def.hp <= 0.0;
+                    garrison.active_count = garrison.active_count.saturating_sub(loss);
+                    unit.hp = 0.0;
+
+                    // Trigger lunge & hit-recoil animations on nearby Tux Squad members!
+                    for (mut member, mpos) in &mut squad_q {
+                        if mpos.current.distance_squared(pos.current) <= 6.25 {
+                            member.lunge_timer = 0.26;
+                            member.lunge_target = pos.current;
+                            member.hit_timer = 0.25;
+                        }
+                    }
+
                     feedback.write(SimFeedback::DefenderClash {
-                        defender_pos: def_pos.current,
+                        defender_pos: squad_center,
                         enemy_pos: pos.current,
-                        defender_fell,
+                        defender_fell: loss > 0,
                     });
 
-                    if is_heavy && unit.hp > 95.0 {
-                        // Heavy elite survives first defender clash weakened & knocked back.
-                        unit.hp -= 95.0;
-                        pos.current.y -= 2.4;
-                        pos.previous.y = pos.current.y;
-                    } else {
-                        // Standard/weakened enemy is stopped cold by the Defender!
-                        unit.hp = 0.0;
+                    if garrison.active_count == 0 {
+                        player_breached = true;
                     }
+                } else if pos.current.y >= config.player_z {
+                    player_breached = true;
                 }
-            } else if pos.current.y >= config.player_z {
-                // Zero defenders remain and an enemy reached the undefended Launcher!
-                player_breached = true;
             }
         }
     }
@@ -283,21 +437,7 @@ pub fn resolve_combat_and_victory(
         }
     }
 
-    // Despawn fallen Defender Sentinels and track remaining occupied slots.
-    let mut occupied = vec![false; garrison.max_slots];
-    let mut alive_defenders = 0_usize;
-    for (def_entity, def, _) in &defenders_q {
-        if def.hp <= 0.0 {
-            commands.entity(def_entity).despawn();
-        } else {
-            alive_defenders += 1;
-            if def.slot_index < occupied.len() {
-                occupied[def.slot_index] = true;
-            }
-        }
-    }
-
-    // 4. Despawn defeated units, charge Defender reinforcements, and spawn TCP UAF echoes.
+    // 5. Despawn defeated units, charge Tux Squad reinforcements, and spawn TCP UAF echoes.
     let cve_commit_mult = endless.cve_commit_mult();
     for (entity, unit, pos) in &units_q {
         if unit.hp <= 0.0 {
@@ -329,24 +469,14 @@ pub fn resolve_combat_and_victory(
         }
     }
 
-    // Build up fresh Defender Sentinels whenever reinforcement meter fills!
+    // Defeating enemies steadily reinforces your unified Tux Squad (+1 Tux per threshold)!
     while garrison.reinforce_progress >= garrison.reinforce_threshold {
         garrison.reinforce_progress -= garrison.reinforce_threshold;
-        pending_defender_spawns += 1;
-    }
-    for _ in 0..pending_defender_spawns {
-        if alive_defenders >= garrison.max_slots {
-            break;
-        }
-        if let Some(slot) = DefenseGarrison::pick_open_slot(&occupied, garrison.max_slots) {
-            occupied[slot] = true;
-            alive_defenders += 1;
-            let def_pos = DefenseGarrison::slot_position(slot, garrison.max_slots, &config);
-            commands.spawn((DefenderSentinel::new(slot, true), SimPosition::new(def_pos)));
-            feedback.write(SimFeedback::DefenderDeployed { pos: def_pos });
+        if garrison.active_count > 0 && garrison.active_count < garrison.max_slots {
+            garrison.active_count += 1;
+            feedback.write(SimFeedback::DefenderDeployed { pos: squad_center });
         }
     }
-    garrison.active_count = alive_defenders;
 
     for echo_pos in uaf_echo_spawns {
         let echo = SwarmUnit::spawn_stats(
@@ -358,7 +488,7 @@ pub fn resolve_combat_and_victory(
         commands.spawn((
             echo,
             SimPosition::new(echo_pos),
-            SimVelocity(Vec2::new(0.0, 6.0)),
+            SimVelocity(Vec2::new(0.0, 5.6)),
         ));
     }
 

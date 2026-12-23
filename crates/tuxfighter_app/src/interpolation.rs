@@ -1,13 +1,13 @@
 use bevy::prelude::*;
 use tuxfighter_sim::components::{
     CronGear, DefenderSentinel, EnemyBase, Gate, LaneObstacle, MatchState, PlayerLauncher,
-    PowerUpCrate, SimConfig, SimPosition, SwarmUnit, Team, UnitKind,
+    PowerUpCrate, Projectile, SimConfig, SimPosition, SwarmUnit, Team, UnitKind,
 };
 use tuxfighter_sim::powerups::ActivePowerUps;
 
 use crate::render::{LauncherCommanderVisual, SpawnPopAnim, TuxFlipper, TuxFoot};
 
-/// Marker on visual root entities synchronized with `PlayerLauncher`.
+/// Marker on visual root entities synchronized with `PlayerLauncher` (the Tux Squad halo + Partner).
 #[derive(Component)]
 pub struct LauncherVisual;
 
@@ -26,6 +26,7 @@ pub fn interpolate_battle_transforms(
         (
             With<LauncherVisual>,
             Without<SwarmUnit>,
+            Without<Projectile>,
             Without<Gate>,
             Without<LaneObstacle>,
             Without<PowerUpCrate>,
@@ -35,30 +36,32 @@ pub fn interpolate_battle_transforms(
             Without<LauncherCommanderVisual>,
         ),
     >,
-    mut commander_q: Query<
-        &mut Transform,
+    mut projectiles_q: Query<
+        (&Projectile, &SimPosition, &mut Transform),
         (
-            With<LauncherCommanderVisual>,
-            Without<LauncherVisual>,
             Without<SwarmUnit>,
+            Without<DefenderSentinel>,
             Without<Gate>,
             Without<LaneObstacle>,
             Without<PowerUpCrate>,
-            Without<EnemyBase>,
             Without<CronGear>,
-            Without<DefenderSentinel>,
+            Without<LauncherVisual>,
         ),
     >,
-    mut units_q: Query<(
-        &SwarmUnit,
-        &SimPosition,
-        &mut Transform,
-        Option<&mut SpawnPopAnim>,
-    )>,
+    mut units_q: Query<
+        (
+            &SwarmUnit,
+            &SimPosition,
+            &mut Transform,
+            Option<&mut SpawnPopAnim>,
+        ),
+        (Without<Projectile>, Without<DefenderSentinel>),
+    >,
     mut defenders_q: Query<
         (&DefenderSentinel, &SimPosition, &mut Transform),
         (
             Without<SwarmUnit>,
+            Without<Projectile>,
             Without<Gate>,
             Without<LaneObstacle>,
             Without<PowerUpCrate>,
@@ -71,6 +74,7 @@ pub fn interpolate_battle_transforms(
         (&Gate, &SimPosition, &mut Transform),
         (
             Without<SwarmUnit>,
+            Without<Projectile>,
             Without<LaneObstacle>,
             Without<CronGear>,
             Without<DefenderSentinel>,
@@ -81,6 +85,7 @@ pub fn interpolate_battle_transforms(
         (
             With<LaneObstacle>,
             Without<SwarmUnit>,
+            Without<Projectile>,
             Without<CronGear>,
             Without<DefenderSentinel>,
         ),
@@ -89,6 +94,7 @@ pub fn interpolate_battle_transforms(
         (&CronGear, &SimPosition, &mut Transform),
         (
             Without<SwarmUnit>,
+            Without<Projectile>,
             Without<Gate>,
             Without<LaneObstacle>,
             Without<DefenderSentinel>,
@@ -99,6 +105,7 @@ pub fn interpolate_battle_transforms(
         (
             With<PowerUpCrate>,
             Without<SwarmUnit>,
+            Without<Projectile>,
             Without<Gate>,
             Without<LaneObstacle>,
             Without<CronGear>,
@@ -111,48 +118,34 @@ pub fn interpolate_battle_transforms(
     let dt = real_time.delta_secs();
     let is_victory = *state.get() == MatchState::Victory;
 
-    if let Ok(launcher) = launcher_q.single()
-        && let Ok(mut tf) = launcher_vis_q.single_mut()
-    {
+    let mut squad_vx = 0.0_f32;
+    let mut squad_recoil = 0.0_f32;
+    if let Ok(launcher) = launcher_q.single() {
         let x = launcher.previous_x + (launcher.x - launcher.previous_x) * alpha;
-        let vx = (launcher.x - launcher.previous_x) * 4.5;
-        let bank_roll = (-vx * 0.14).clamp(-0.24, 0.24);
-        let bob = (elapsed * 4.5).sin() * 0.05;
-        tf.translation = Vec3::new(x, 0.55 + bob, config.player_z + launcher.recoil * 0.35);
-        tf.rotation = Quat::from_rotation_z(bank_roll);
-        let scale_z = 1.0 - launcher.recoil * 0.14;
-        let scale_xy = 1.0 + launcher.recoil * 0.08;
-        tf.scale = Vec3::new(scale_xy, scale_xy, scale_z);
-
-        // Animate Commander Cute Tux riding the Launcher (cheerful hop, firing tilt, victory dance!).
-        if let Ok(mut ctf) = commander_q.single_mut() {
-            if is_victory {
-                let jump = (elapsed * 7.5).sin().abs() * 0.65;
-                ctf.translation = Vec3::new(0.0, 1.05 + jump, 0.22);
-                ctf.rotation = Quat::from_rotation_y(std::f32::consts::PI + elapsed * 4.2);
-            } else {
-                let cheer_bob = (elapsed * 6.0).sin().abs() * 0.07;
-                let glance = (elapsed * 2.1).sin() * 0.16;
-                ctf.translation = Vec3::new(0.0, 1.05 + cheer_bob, 0.22 + launcher.recoil * 0.08);
-                ctf.rotation = Quat::from_rotation_y(std::f32::consts::PI - 0.32 + glance)
-                    * Quat::from_rotation_x(-launcher.recoil * 0.18);
-            }
+        squad_vx = (launcher.x - launcher.previous_x) * 4.5;
+        squad_recoil = launcher.recoil;
+        if let Ok(mut tf) = launcher_vis_q.single_mut() {
+            tf.translation = Vec3::new(x, 0.06, config.player_z - 0.85);
+            tf.rotation = Quat::from_rotation_y(elapsed * 0.8);
         }
     }
 
-    let giant_mult = if powerups.is_giant_swarm() { 1.28 } else { 1.0 };
+    // 1. Interpolate glowing plasma munition bolts cleanly!
+    for (bolt, sim_pos, mut tf) in &mut projectiles_q {
+        let p = sim_pos.interpolated(alpha);
+        tf.translation = Vec3::new(p.x, 0.88, p.y);
+        let s = if bolt.giant { 1.48 } else { 1.0 };
+        tf.scale = Vec3::splat(s);
+    }
+
+    // 2. Interpolate Enemy units & Hero Champions.
+    let giant_mult = if powerups.is_giant_swarm() { 1.25 } else { 1.0 };
     for (unit, sim_pos, mut tf, pop_opt) in &mut units_q {
         let p = sim_pos.interpolated(alpha);
         let hop_speed = unit.speed * 2.3;
         let stride = elapsed * hop_speed + unit.anim_phase;
-        let hop = stride.sin().abs() * 0.18;
-        let waddle_roll = stride.cos() * 0.16;
-        // Lively penguin waddle yaw lets players catch flashes of Tux's bright orange bill & white belly!
-        let waddle_yaw = if unit.team == Team::Friendly {
-            stride.cos() * 0.34
-        } else {
-            0.0
-        };
+        let hop = stride.sin().abs() * 0.16;
+        let waddle_roll = stride.cos() * 0.14;
 
         let strength_scale = 1.0 + ((unit.strength.saturating_sub(1)) as f32 * 0.08).min(0.65);
         let team_boost = if unit.team == Team::Friendly {
@@ -161,21 +154,19 @@ pub fn interpolate_battle_transforms(
             1.0
         };
         let base_scale = match unit.kind {
-            UnitKind::Champion(_) => 2.15,
+            UnitKind::Champion(_) => 2.25,
             UnitKind::Root2ShellElite | UnitKind::DirtyWrapRoot => 1.65,
-            UnitKind::CompiledTank | UnitKind::BloatwareCube => 1.28,
-            UnitKind::DirtyWrapUnpriv | UnitKind::UafEcho => 0.78,
-            _ => 1.04,
+            UnitKind::CompiledTank | UnitKind::BloatwareCube => 1.32,
+            UnitKind::DirtyWrapUnpriv | UnitKind::UafEcho => 0.82,
+            _ => 1.06,
         };
 
-        // Springy squash-and-stretch pop-in animation when newly fired or cloned through a gate!
         let mut pop_vec = Vec3::ONE;
         if let Some(mut pop) = pop_opt
             && pop.age < pop.duration
         {
             pop.age = (pop.age + dt).min(pop.duration);
             let t = (pop.age / pop.duration).clamp(0.0, 1.0);
-            // Smooth elastic overshoot curve (0.2 -> 1.18 -> 1.0).
             let ease =
                 1.0 - (1.0 - t).powi(3) + (t * std::f32::consts::PI).sin() * 0.22 * (1.0 - t);
             let squash = 1.0 + (t * std::f32::consts::TAU).sin() * 0.14 * (1.0 - t);
@@ -185,7 +176,7 @@ pub fn interpolate_battle_transforms(
         let s = base_scale * strength_scale * team_boost;
         tf.translation = Vec3::new(p.x, 0.44 * s + hop, p.y);
         let yaw = if unit.team == Team::Friendly {
-            waddle_yaw
+            0.0
         } else {
             std::f32::consts::PI
         };
@@ -193,53 +184,64 @@ pub fn interpolate_battle_transforms(
         tf.scale = pop_vec * s;
     }
 
-    // Animate Frontline Defender Tux Sentinels: sky drop-in bounce, guard bob, intercept lunge, recoil!
-    for (defender, sim_pos, mut tf) in &mut defenders_q {
-        let base_pos = sim_pos.current;
-        let phase = (defender.slot_index as f32) * 1.15;
+    // 3. Animate Unified Tux Squad members: marching waddle, sky drop-in bounce, firing recoil,
+    //    intercept lunge, hit shake, and joyful victory jump-spin!
+    let bank_roll = (-squad_vx * 0.14).clamp(-0.24, 0.24);
+    for (member, sim_pos, mut tf) in &mut defenders_q {
+        let p = sim_pos.interpolated(alpha);
+        let phase = (member.slot_index as f32) * 1.15;
 
-        // 1. Sky drop-in bounce when newly deployed onto the defense line.
-        let (drop_y, squash_y, squash_xz) = if defender.deploy_timer > 0.0 {
-            let frac = (defender.deploy_timer / 0.55).clamp(0.0, 1.0);
+        let (drop_y, squash_y, squash_xz) = if member.deploy_timer > 0.0 {
+            let frac = (member.deploy_timer / 0.55).clamp(0.0, 1.0);
             if frac > 0.35 {
                 let fall = ((frac - 0.35) / 0.65).powi(2);
-                (fall * 3.8, 1.0 + fall * 0.25, 1.0 - fall * 0.14)
+                (fall * 3.2, 1.0 + fall * 0.22, 1.0 - fall * 0.12)
             } else {
-                // Landing squash & rebound!
                 let rebound = (frac / 0.35 * std::f32::consts::PI).sin();
-                (0.0, 1.0 - rebound * 0.26, 1.0 + rebound * 0.22)
+                (0.0, 1.0 - rebound * 0.24, 1.0 + rebound * 0.20)
             }
         } else {
             (0.0, 1.0, 1.0)
         };
 
-        // 2. Intercept lunge dash toward breaching enemy.
-        let lunge_offset = if defender.lunge_timer > 0.0 {
-            let frac = (defender.lunge_timer / 0.30).clamp(0.0, 1.0);
+        let lunge_offset = if member.lunge_timer > 0.0 {
+            let frac = (member.lunge_timer / 0.26).clamp(0.0, 1.0);
             let punch = (frac * std::f32::consts::PI).sin();
-            let dir = (defender.lunge_target - base_pos).clamp_length_max(1.8);
-            Vec3::new(dir.x * punch * 0.72, punch * 0.35, dir.y * punch * 0.72)
+            let dir = (member.lunge_target - p).clamp_length_max(1.5);
+            Vec3::new(dir.x * punch * 0.65, punch * 0.32, dir.y * punch * 0.65)
         } else {
             Vec3::ZERO
         };
 
-        // 3. Shield-clash hit shake.
-        let shake_x = if defender.hit_timer > 0.0 {
-            (elapsed * 65.0 + phase).sin() * 0.16 * (defender.hit_timer / 0.28)
+        let shake_x = if member.hit_timer > 0.0 {
+            (elapsed * 65.0 + phase).sin() * 0.16 * (member.hit_timer / 0.25)
         } else {
             0.0
         };
 
-        let guard_bob = (elapsed * 4.2 + phase).sin().abs() * 0.08;
-        let scan_yaw = (elapsed * 1.9 + phase).sin() * 0.18;
+        let stride = elapsed * 10.5 + phase;
+        let march_hop = if is_victory {
+            (elapsed * 7.8 + phase).sin().abs() * 0.58
+        } else {
+            stride.sin().abs() * 0.13
+        };
+        let waddle_roll = stride.cos() * 0.12 + bank_roll;
 
         tf.translation = Vec3::new(
-            base_pos.x + lunge_offset.x + shake_x,
-            0.48 + guard_bob + drop_y + lunge_offset.y,
-            base_pos.y + lunge_offset.z,
+            p.x + lunge_offset.x + shake_x,
+            0.48 + march_hop + drop_y + lunge_offset.y,
+            p.y + lunge_offset.z + squad_recoil * 0.10,
         );
-        tf.rotation = Quat::from_rotation_y(scan_yaw);
-        tf.scale = Vec3::new(squash_xz, squash_y, squash_xz);
+        if is_victory {
+            tf.rotation = Quat::from_rotation_y(elapsed * 4.2 + phase);
+        } else {
+            let glance = (elapsed * 2.2 + phase).sin() * 0.14;
+            tf.rotation = Quat::from_rotation_y(glance)
+                * Quat::from_rotation_z(waddle_roll)
+                * Quat::from_rotation_x(-squad_recoil * 0.12);
+        }
+        let s = if powerups.is_giant_swarm() { 1.18 } else { 1.0 };
+        tf.scale = Vec3::new(squash_xz * s, squash_y * s, squash_xz * s);
     }
 
     for (gate, sim_pos, mut tf) in &mut gates_q {

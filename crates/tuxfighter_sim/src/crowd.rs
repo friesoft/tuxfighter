@@ -1,8 +1,9 @@
 use bevy::prelude::*;
 
 use crate::components::{
-    CronGear, LaneObstacle, MatchStats, PlayerInputState, PlayerLauncher, RepositoryUpgrades,
-    SimConfig, SimFeedback, SimPosition, SimVelocity, SpeedPad, SwarmUnit, Team,
+    CronGear, DefenderSentinel, DefenseGarrison, LaneObstacle, MatchStats, PlayerInputState,
+    PlayerLauncher, Projectile, RepositoryUpgrades, SimConfig, SimFeedback, SimPosition,
+    SimVelocity, SpeedPad, SwarmUnit, Team,
 };
 use crate::endless::{EndlessRunState, KernelModule, StageMutator};
 use crate::heroes::HeroLoadout;
@@ -10,8 +11,10 @@ use crate::powerups::ActivePowerUps;
 use crate::seasons::ActiveSeason;
 use crate::spatial_hash::SpatialHashGrid;
 
-/// Moves the player's Cute Hero launcher and fires streams of friendly units while held.
-#[allow(clippy::too_many_arguments)]
+/// Moves the unified Cute Tux Squad left/right across the vertical scrolling highway, keeps the
+/// visible Tux Squad formation smoothly packed around `launcher.x`, and auto-fires glowing plasma
+/// munition bolts (`Projectile`) straight up the lane.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_launcher(
     mut commands: Commands,
     time: Res<Time<Fixed>>,
@@ -22,99 +25,175 @@ pub fn update_launcher(
     powerups: Res<ActivePowerUps>,
     endless: Res<EndlessRunState>,
     season: Res<ActiveSeason>,
+    mut garrison: ResMut<DefenseGarrison>,
     mut launcher_q: Query<&mut PlayerLauncher>,
-    units_q: Query<&SwarmUnit>,
+    mut squad_q: Query<(Entity, &mut DefenderSentinel, &mut SimPosition)>,
     mut stats: ResMut<MatchStats>,
     mut feedback: MessageWriter<SimFeedback>,
 ) {
     let dt = time.delta_secs();
+    garrison.hardened_timer = (garrison.hardened_timer - dt).max(0.0);
+
     let Ok(mut launcher) = launcher_q.single_mut() else {
         return;
     };
 
     launcher.previous_x = launcher.x;
-    launcher.recoil = (launcher.recoil - dt * 5.0).max(0.0);
+    launcher.recoil = (launcher.recoil - dt * 6.0).max(0.0);
 
-    let max_x = config.lane_half_width - 0.9;
+    let squad_radius = garrison.squad_collision_radius();
+    let max_x = (config.lane_half_width - squad_radius.min(2.2) - 0.35).max(1.5);
     if let Some(target_x) = input.pointer_target_x {
         let clamped = target_x.clamp(-max_x, max_x);
-        let max_step = launcher.move_speed * 2.2 * dt;
+        let max_step = launcher.move_speed * 2.5 * dt;
         let delta = (clamped - launcher.x).clamp(-max_step, max_step);
         launcher.x = (launcher.x + delta).clamp(-max_x, max_x);
     } else if input.move_axis.abs() > 0.01 {
         launcher.x = (launcher.x + input.move_axis * launcher.move_speed * dt).clamp(-max_x, max_x);
     }
 
+    // Keep the visible 3D Tux Squad entities synced to `garrison.active_count` (up to 24 visible)
+    // and smoothly marching in formation around `(launcher.x, config.player_z - 0.85)`!
+    let target_visible = garrison.active_count.min(garrison.max_visible_squad);
+    let mut existing: Vec<(Entity, usize)> =
+        squad_q.iter().map(|(e, d, _)| (e, d.slot_index)).collect();
+    existing.sort_by_key(|&(_, slot)| slot);
+
+    if existing.len() > target_visible {
+        for &(ent, _) in existing.iter().skip(target_visible) {
+            commands.entity(ent).despawn();
+        }
+    } else if existing.len() < target_visible {
+        let mut occupied = vec![false; garrison.max_visible_squad];
+        for &(_, slot) in &existing {
+            if slot < occupied.len() {
+                occupied[slot] = true;
+            }
+        }
+        let needed = target_visible - existing.len();
+        for _ in 0..needed {
+            if let Some(slot) =
+                DefenseGarrison::pick_open_slot(&occupied, garrison.max_visible_squad)
+            {
+                occupied[slot] = true;
+                let off = DefenseGarrison::formation_offset(slot, target_visible);
+                let px = (launcher.x + off.x).clamp(
+                    -(config.lane_half_width - 0.6),
+                    config.lane_half_width - 0.6,
+                );
+                let pz = config.player_z - 0.85 + off.y;
+                commands.spawn((
+                    DefenderSentinel::new(slot, true),
+                    SimPosition::new(Vec2::new(px, pz)),
+                ));
+            }
+        }
+    }
+
+    // Smoothly move every Tux Squad member with the player's steered squad center.
+    let active_vis = target_visible.max(1);
+    for (_, mut member, mut pos) in &mut squad_q {
+        pos.snapshot();
+        member.deploy_timer = (member.deploy_timer - dt).max(0.0);
+        member.lunge_timer = (member.lunge_timer - dt).max(0.0);
+        member.hit_timer = (member.hit_timer - dt).max(0.0);
+
+        let slot = member.slot_index % active_vis;
+        let off = DefenseGarrison::formation_offset(slot, active_vis);
+        let desired = Vec2::new(
+            (launcher.x + off.x).clamp(
+                -(config.lane_half_width - 0.55),
+                config.lane_half_width - 0.55,
+            ),
+            config.player_z - 0.85 + off.y,
+        );
+        pos.current = pos.current.lerp(desired, (dt * 15.0).min(1.0));
+    }
+
+    stats.peak_friendly_swarm = stats.peak_friendly_swarm.max(garrison.active_count as u32);
+
+    // Auto-fire crisp glowing plasma munition bolts continuously while playing (>= 1 Tux alive)!
     launcher.fire_cooldown = (launcher.fire_cooldown - dt).max(0.0);
-    if !input.firing || launcher.fire_cooldown > 0.0 {
+    if garrison.active_count == 0 || launcher.fire_cooldown > 0.0 {
         return;
     }
 
     let mods = loadout.modifiers();
     let season_mods = season.modifiers();
     let effective_rate = launcher.base_fire_rate
+        * 0.82
         * upgrades.fire_rate_mult()
         * mods.fire_rate_mult
         * powerups.fire_rate_multiplier()
         * endless.fire_rate_mult();
-    launcher.fire_cooldown = 1.0 / effective_rate.max(0.5);
-    launcher.recoil = 0.45;
+    launcher.fire_cooldown = 1.0 / effective_rate.max(0.8);
+    launcher.recoil = 0.35;
     launcher.ultimate_charge = (launcher.ultimate_charge
-        + 3.2 * mods.charge_mult * endless.charge_mult() * season_mods.charge_mult)
+        + 2.4 * mods.charge_mult * endless.charge_mult() * season_mods.charge_mult)
         .min(launcher.ultimate_max);
 
-    let friendly_count = units_q.iter().filter(|u| u.team == Team::Friendly).count();
-
+    // Compute parallel bolt stream offsets from launcher + squad size + active power-ups.
     let base_offsets = upgrades.selected_launcher.volley_offsets();
     let extra_fork = endless.extra_volley_projectiles();
-    let mut spawn_offsets: Vec<f32> = Vec::with_capacity(base_offsets.len() * 2 + extra_fork);
+    let squad_bonus_streams = if garrison.active_count >= 16 {
+        2
+    } else if garrison.active_count >= 7 {
+        1
+    } else {
+        0
+    };
+
+    let mut spawn_offsets: Vec<f32> = Vec::with_capacity(base_offsets.len() * 2 + extra_fork + 2);
     if powerups.is_twin_stream() {
         for &ox in base_offsets {
-            spawn_offsets.push(ox - 0.55);
-            spawn_offsets.push(ox + 0.55);
+            spawn_offsets.push(ox - 0.52);
+            spawn_offsets.push(ox + 0.52);
         }
     } else {
         spawn_offsets.extend_from_slice(base_offsets);
     }
-    for i in 0..extra_fork {
+    for i in 0..(extra_fork + squad_bonus_streams) {
         let sign = if i % 2 == 0 { 1.0 } else { -1.0 };
-        spawn_offsets.push(sign * (0.48 + (i as f32) * 0.24));
+        spawn_offsets.push(sign * (0.62 + (i as f32) * 0.28));
     }
 
-    let unit_kind = loadout.swarm_unit_kind();
-    let hp_mult = upgrades.unit_hp_mult() * endless.hp_mult();
-    let dps_mult = endless.dps_mult();
-    let speed_mult = mods.speed_mult * endless.speed_mult();
+    // Bolt damage scales cleanly with total Tux Squad size so growing your squad melts enemies
+    // and the Monolith faster without spawning hundreds of laggy entities.
+    let squad_dmg_mult = 0.72 + (garrison.active_count as f32).powf(0.76) * 0.28;
+    let giant = powerups.is_giant_swarm();
+    let bolt_damage = 14.0
+        * squad_dmg_mult
+        * upgrades.unit_hp_mult()
+        * endless.dps_mult()
+        * if giant { 1.48 } else { 1.0 };
+    let bolt_speed = 32.0 * mods.speed_mult.clamp(0.9, 1.35);
+    let bolt_radius = if giant { 0.44 } else { 0.28 };
     let hot_livepatch = endless.module_count(KernelModule::LivepatchKernel) > 0;
-    let mut fired_any = false;
+    let hardened = mods.spawn_hardened
+        || garrison.hardened_timer > 0.0
+        || (hot_livepatch && (stats.friendly_spawned + 1).is_multiple_of(3));
+    let ferris_bolt = matches!(loadout.primary, crate::components::HeroId::Ferris);
 
-    for (idx, ox) in spawn_offsets.into_iter().enumerate() {
-        if friendly_count + idx >= config.max_units_per_team {
-            break;
-        }
-        let hardened = mods.spawn_hardened
-            || (hot_livepatch && (stats.friendly_spawned + 1).is_multiple_of(3));
-        let mut unit = SwarmUnit::spawn_stats(
-            Team::Friendly,
-            unit_kind,
-            hardened,
-            (stats.friendly_spawned as f32 * 0.73) % std::f32::consts::TAU,
+    let mut fired_any = false;
+    for ox in spawn_offsets {
+        let spawn_x = (launcher.x + ox).clamp(
+            -(config.lane_half_width - 0.4),
+            config.lane_half_width - 0.4,
         );
-        unit.speed *= speed_mult;
-        unit.max_hp *= hp_mult;
-        unit.hp *= hp_mult;
-        unit.dps *= dps_mult;
-        if powerups.is_giant_swarm() {
-            unit.max_hp *= 1.35;
-            unit.hp *= 1.35;
-        }
-        let speed = unit.speed;
-        let spawn_x = (launcher.x + ox).clamp(-max_x, max_x);
-        let spawn_pos = Vec2::new(spawn_x, config.player_z - 1.05);
+        let spawn_pos = Vec2::new(spawn_x, config.player_z - 1.55);
         commands.spawn((
-            unit,
+            Projectile {
+                damage: bolt_damage,
+                radius: bolt_radius,
+                speed: bolt_speed,
+                hardened,
+                memory_safe: mods.memory_safe || ferris_bolt,
+                giant,
+                ferris_bolt,
+                lifetime: 1.5,
+            },
             SimPosition::new(spawn_pos),
-            SimVelocity(Vec2::new(0.0, -speed)),
+            SimVelocity(Vec2::new(0.0, -bolt_speed)),
         ));
         stats.friendly_spawned += 1;
         fired_any = true;
@@ -122,7 +201,7 @@ pub fn update_launcher(
 
     if fired_any {
         feedback.write(SimFeedback::UnitFired {
-            pos: Vec2::new(launcher.x, config.player_z - 1.05),
+            pos: Vec2::new(launcher.x, config.player_z - 1.55),
         });
     }
 }
@@ -150,24 +229,54 @@ pub fn update_obstacles(
     }
 }
 
-/// Rebuilds the spatial hash grid and integrates crowd movement, soft separation, `-O3` speed pads,
-/// rotating `cron` gears, and analytical `iptables` obstacle collisions.
+/// Advances plasma munition bolts (`Projectile`) and steps enemy + champion crowd movement,
+/// separation, speed pads, rotating `cron` gears, and `iptables` obstacles.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn step_crowd_physics(
+    mut commands: Commands,
     time: Res<Time<Fixed>>,
     config: Res<SimConfig>,
     powerups: Res<ActivePowerUps>,
     endless: Res<EndlessRunState>,
     mut grid: ResMut<SpatialHashGrid>,
-    obstacles_q: Query<(&LaneObstacle, &SimPosition), Without<SwarmUnit>>,
-    gears_q: Query<(&CronGear, &SimPosition), (Without<SwarmUnit>, Without<LaneObstacle>)>,
+    launcher_q: Query<&PlayerLauncher>,
+    obstacles_q: Query<(&LaneObstacle, &SimPosition), (Without<SwarmUnit>, Without<Projectile>)>,
+    gears_q: Query<
+        (&CronGear, &SimPosition),
+        (
+            Without<SwarmUnit>,
+            Without<LaneObstacle>,
+            Without<Projectile>,
+        ),
+    >,
     pads_q: Query<
         (&SpeedPad, &SimPosition),
-        (Without<SwarmUnit>, Without<LaneObstacle>, Without<CronGear>),
+        (
+            Without<SwarmUnit>,
+            Without<LaneObstacle>,
+            Without<CronGear>,
+            Without<Projectile>,
+        ),
+    >,
+    mut projectiles_q: Query<
+        (Entity, &mut Projectile, &mut SimPosition, &SimVelocity),
+        Without<SwarmUnit>,
     >,
     mut units_q: Query<(Entity, &mut SwarmUnit, &mut SimPosition, &mut SimVelocity)>,
 ) {
     let dt = time.delta_secs();
+    let player_x = launcher_q.single().map(|l| l.x).unwrap_or(0.0);
+
+    // 1. Advance plasma munition bolts cleanly up the lane (-Z).
+    for (ent, mut bolt, mut pos, vel) in &mut projectiles_q {
+        pos.snapshot();
+        pos.current += vel.0 * dt;
+        bolt.lifetime -= dt;
+        if bolt.lifetime <= 0.0 || pos.current.y < config.enemy_base_z - 3.5 {
+            commands.entity(ent).despawn();
+        }
+    }
+
     let frozen_enemies = powerups.is_enemies_frozen();
     let enemy_overclock_mult = if endless.has_mutator(StageMutator::Overclock) {
         1.22
@@ -229,7 +338,6 @@ pub fn step_crowd_physics(
             continue;
         };
 
-        // Check `-O3` speed pad overlap for friendly units.
         let mut speed_mult: f32 = if unit.speed_boost_timer > 0.0 {
             1.45
         } else {
@@ -254,62 +362,53 @@ pub fn step_crowd_physics(
             unit.speed * enemy_overclock_mult
         };
 
-        let funnel_x = if unit.team == Team::Friendly && pos.current.y < config.enemy_base_z + 5.5 {
+        // Friendly champions funnel into the Enemy Monolith; approaching enemies gently steer
+        // toward the player's Tux Squad so they actively attack!
+        let steer_x = if unit.team == Team::Friendly && pos.current.y < config.enemy_base_z + 5.5 {
             -pos.current.x * 1.1
+        } else if unit.team == Team::Enemy
+            && !frozen_enemies
+            && pos.current.y > config.player_z - 9.5
+        {
+            (player_x - pos.current.x).clamp(-2.8, 2.8) * 0.65
         } else {
             0.0
         };
 
-        let desired_vel = Vec2::new(funnel_x + sep.x, forward_y + sep.y);
-        vel.0 = vel.0.lerp(desired_vel, (dt * 10.0).min(1.0));
+        let desired = Vec2::new(steer_x + sep.x, forward_y + sep.y * 0.45);
+        vel.0 = vel.0.lerp(desired, 0.35);
         pos.current += vel.0 * dt;
 
-        // Rotating `cron` gear radial + tangential deflection.
-        for &(gear_center, gear_r, spin_speed) in &gears {
-            let diff = pos.current - gear_center;
-            let dist_sq = diff.length_squared();
-            let min_r = gear_r + unit.radius;
-            if dist_sq < min_r * min_r {
-                let normal = if dist_sq > 1e-6 {
-                    diff / dist_sq.sqrt()
+        // Analytical push-out from `iptables` obstacles.
+        for &(obs_center, obs_half) in &obstacles {
+            let rel = pos.current - obs_center;
+            let dx = obs_half.x + unit.radius - rel.x.abs();
+            let dy = obs_half.y + unit.radius - rel.y.abs();
+            if dx > 0.0 && dy > 0.0 {
+                if dx < dy {
+                    pos.current.x += if rel.x >= 0.0 { dx } else { -dx };
                 } else {
-                    Vec2::X
-                };
-                pos.current = gear_center + normal * min_r;
-                let tangent = Vec2::new(-normal.y, normal.x) * spin_speed.signum();
-                vel.0 += normal * 3.5 + tangent * 4.5;
-            }
-        }
-
-        // Analytical circle-vs-AABB resolution against `iptables` obstacles.
-        for &(obs_center, half) in &obstacles {
-            let closest = Vec2::new(
-                pos.current
-                    .x
-                    .clamp(obs_center.x - half.x, obs_center.x + half.x),
-                pos.current
-                    .y
-                    .clamp(obs_center.y - half.y, obs_center.y + half.y),
-            );
-            let diff = pos.current - closest;
-            let dist_sq = diff.length_squared();
-            if dist_sq < unit.radius * unit.radius {
-                if dist_sq > 1e-6 {
-                    let dist = dist_sq.sqrt();
-                    pos.current += (diff / dist) * (unit.radius - dist);
-                } else {
-                    let sign = if pos.current.x >= obs_center.x {
-                        1.0
-                    } else {
-                        -1.0
-                    };
-                    pos.current.x = obs_center.x + sign * (half.x + unit.radius);
+                    pos.current.y += if rel.y >= 0.0 { dy } else { -dy };
                 }
             }
         }
 
-        let limit_x = config.lane_half_width - unit.radius;
-        pos.current.x = pos.current.x.clamp(-limit_x, limit_x);
+        // Radial & tangential deflection from rotating `cron` gears.
+        for &(gear_center, gear_r, spin) in &gears {
+            let rel = pos.current - gear_center;
+            let dist = rel.length();
+            let min_d = gear_r + unit.radius + 0.1;
+            if dist < min_d && dist > 1e-4 {
+                let n = rel / dist;
+                pos.current = gear_center + n * min_d;
+                let tangent = Vec2::new(-n.y, n.x) * spin.signum();
+                pos.current += tangent * 2.8 * dt;
+            }
+        }
+
+        // Clamp strictly within playable lane boundaries so NO enemy can ever escape attack range!
+        let max_x = config.lane_half_width - unit.radius - 0.15;
+        pos.current.x = pos.current.x.clamp(-max_x, max_x);
         pos.current.y = pos
             .current
             .y

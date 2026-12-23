@@ -141,7 +141,9 @@ pub fn play_sim_feedback_audio(
             SimFeedback::CveAdvisory { .. } => {
                 spawn_sfx(&mut commands, sfx.cve_alarm.clone(), vol * 0.75);
             }
-            SimFeedback::UnitDefeated { .. } | SimFeedback::BaseDamaged { .. } => {}
+            SimFeedback::UnitDefeated { .. }
+            | SimFeedback::BaseDamaged { .. }
+            | SimFeedback::ProjectileHit { .. } => {}
         }
     }
 }

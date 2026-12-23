@@ -4,8 +4,9 @@ use bevy::light::NotShadowCaster;
 use bevy::math::Affine2;
 use bevy::prelude::*;
 use tuxfighter_sim::components::{
-    CaptureRelay, CronGear, DefenderSentinel, EnemyBase, Gate, GateKind, HeroId, LaneObstacle,
-    MatchState, PowerUpCrate, SimConfig, SimPosition, SpeedPad, SwarmUnit, Team, UnitKind,
+    CaptureRelay, CronGear, DefenderSentinel, DefenseGarrison, EnemyBase, Gate, GateKind, HeroId,
+    LaneObstacle, MatchState, PowerUpCrate, Projectile, SimConfig, SimPosition, SpeedPad,
+    SwarmUnit, Team, UnitKind,
 };
 use tuxfighter_sim::endless::{ArenaBiome, EndlessRunState};
 use tuxfighter_sim::heroes::HeroLoadout;
@@ -33,7 +34,8 @@ pub struct BattleRenderAssets {
     pub halo_torus_mesh: Handle<Mesh>,
     pub hat_cone_mesh: Handle<Mesh>,
     pub bunny_ear_mesh: Handle<Mesh>,
-    pub defender_shield_mesh: Handle<Mesh>,
+    pub bolt_mesh: Handle<Mesh>,
+    pub bolt_core_mesh: Handle<Mesh>,
     pub enemy_sphere_mesh: Handle<Mesh>,
     pub enemy_visor_mesh: Handle<Mesh>,
     pub enemy_padlock_mesh: Handle<Mesh>,
@@ -54,8 +56,10 @@ pub struct BattleRenderAssets {
     pub mat_witch_purple: Handle<StandardMaterial>,
     pub mat_ferris: Handle<StandardMaterial>,
     pub mat_hardened_halo: Handle<StandardMaterial>,
-    pub mat_defender_shield_ok: Handle<StandardMaterial>,
-    pub mat_defender_shield_warn: Handle<StandardMaterial>,
+    pub mat_bolt_cyan: Handle<StandardMaterial>,
+    pub mat_bolt_gold: Handle<StandardMaterial>,
+    pub mat_bolt_ferris: Handle<StandardMaterial>,
+    pub mat_bolt_core: Handle<StandardMaterial>,
     pub mat_enemy_drone: Handle<StandardMaterial>,
     pub mat_enemy_visor: Handle<StandardMaterial>,
     pub mat_enemy_lock: Handle<StandardMaterial>,
@@ -108,7 +112,7 @@ pub struct TuxFoot {
     pub phase: f32,
 }
 
-/// Marker on the Hero Commander Tux mounted on the Launcher (faces 3/4 toward camera!).
+/// Marker on the Hero Commander Tux mounted on the Launcher.
 #[derive(Component)]
 pub struct LauncherCommanderVisual;
 
@@ -146,6 +150,9 @@ pub struct DefenderShieldVisual;
 
 #[derive(Component)]
 pub struct DefenderVisualAttached;
+
+#[derive(Component)]
+pub struct ProjectileVisualAttached;
 
 #[derive(Component)]
 pub struct UnitVisualAttached;
@@ -212,7 +219,18 @@ pub fn setup_render_assets_and_arena(
             .latitudes(10)
             .longitudes(16),
     );
-    let defender_shield_mesh = meshes.add(Cuboid::new(1.18, 0.92, 0.12));
+    let bolt_mesh = meshes.add(
+        Capsule3d::new(0.11, 0.72)
+            .mesh()
+            .latitudes(8)
+            .longitudes(14),
+    );
+    let bolt_core_mesh = meshes.add(
+        Capsule3d::new(0.055, 0.56)
+            .mesh()
+            .latitudes(6)
+            .longitudes(10),
+    );
     let enemy_sphere_mesh = meshes.add(Sphere::new(0.38).mesh().uv(28, 18));
     let enemy_visor_mesh = meshes.add(Cuboid::new(0.56, 0.14, 0.24));
     let enemy_padlock_mesh = meshes.add(Cuboid::new(0.62, 0.56, 0.38));
@@ -265,7 +283,8 @@ pub fn setup_render_assets_and_arena(
         halo_torus_mesh,
         hat_cone_mesh,
         bunny_ear_mesh,
-        defender_shield_mesh,
+        bolt_mesh,
+        bolt_core_mesh,
         enemy_sphere_mesh,
         enemy_visor_mesh,
         enemy_padlock_mesh,
@@ -338,20 +357,28 @@ pub fn setup_render_assets_and_arena(
             metallic: 0.7,
             ..default()
         }),
-        mat_defender_shield_ok: materials.add(StandardMaterial {
-            base_color: Color::srgba(0.18, 0.86, 1.0, 0.56),
-            emissive: LinearRgba::rgb(0.45, 2.2, 3.0),
-            alpha_mode: AlphaMode::Blend,
-            double_sided: true,
-            cull_mode: None,
+        mat_bolt_cyan: materials.add(StandardMaterial {
+            base_color: Color::srgb(0.25, 0.92, 1.0),
+            emissive: LinearRgba::rgb(1.2, 4.2, 5.5),
+            unlit: true,
             ..default()
         }),
-        mat_defender_shield_warn: materials.add(StandardMaterial {
-            base_color: Color::srgba(1.0, 0.54, 0.16, 0.62),
-            emissive: LinearRgba::rgb(2.6, 1.0, 0.2),
-            alpha_mode: AlphaMode::Blend,
-            double_sided: true,
-            cull_mode: None,
+        mat_bolt_gold: materials.add(StandardMaterial {
+            base_color: Color::srgb(1.0, 0.88, 0.32),
+            emissive: LinearRgba::rgb(4.6, 3.2, 0.6),
+            unlit: true,
+            ..default()
+        }),
+        mat_bolt_ferris: materials.add(StandardMaterial {
+            base_color: Color::srgb(1.0, 0.45, 0.18),
+            emissive: LinearRgba::rgb(4.6, 1.5, 0.3),
+            unlit: true,
+            ..default()
+        }),
+        mat_bolt_core: materials.add(StandardMaterial {
+            base_color: Color::WHITE,
+            emissive: LinearRgba::rgb(5.0, 5.0, 5.0),
+            unlit: true,
             ..default()
         }),
         mat_enemy_drone: materials.add(StandardMaterial {
@@ -616,134 +643,42 @@ pub fn setup_render_assets_and_arena(
         Transform::from_xyz(0.0, 5.95, config.enemy_base_z - 1.75),
     ));
 
-    // 4. Sculpted Player Launcher Cannon + Iconic Camera-Facing Cute Tux Commander + Sidecar Ferris!
-    let cannon_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.14, 0.48, 0.92),
-        metallic: 0.64,
-        perceptual_roughness: 0.20,
-        ..default()
-    });
-    let barrel_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.88, 0.92, 0.98),
-        metallic: 0.86,
-        perceptual_roughness: 0.14,
-        ..default()
-    });
-
+    // 4. Sleek Moving Squad Formation Halo Ring + Sidecar Cute Ferris riding alongside your Tux Squad!
     commands
         .spawn((
             BattleSceneVisual,
             LauncherVisual,
-            Transform::from_xyz(0.0, 0.55, config.player_z),
+            Transform::from_xyz(0.0, 0.06, config.player_z - 0.85),
             Visibility::default(),
         ))
         .with_children(|parent| {
-            // Sleek turret hover-sled base.
             parent.spawn((
-                Mesh3d(meshes.add(Cuboid::new(2.3, 0.34, 1.38))),
-                MeshMaterial3d(pillar_body_mat.clone()),
-                Transform::from_xyz(0.0, -0.22, 0.18),
-            ));
-            // Dual glowing side thrusters.
-            for sx in [-1.14_f32, 1.14] {
-                parent.spawn((
-                    Mesh3d(
-                        meshes.add(
-                            Capsule3d::new(0.16, 0.92)
-                                .mesh()
-                                .latitudes(10)
-                                .longitudes(16),
-                        ),
-                    ),
-                    MeshMaterial3d(rail_mat.clone()),
-                    Transform::from_xyz(sx, -0.14, 0.18)
-                        .with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
-                ));
-            }
-            // Main armored cannon housing.
-            parent.spawn((
+                NotShadowCaster,
                 Mesh3d(
                     meshes.add(
-                        Capsule3d::new(0.56, 0.62)
+                        Torus::new(1.38, 1.48)
                             .mesh()
-                            .latitudes(16)
-                            .longitudes(24),
-                    ),
-                ),
-                MeshMaterial3d(cannon_mat),
-                Transform::from_xyz(0.0, 0.08, 0.06)
-                    .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)),
-            ));
-            // Chrome barrel + glowing neon muzzle ring pointing up the lane (-Z).
-            parent.spawn((
-                Mesh3d(meshes.add(Cylinder::new(0.30, 1.25).mesh().resolution(28))),
-                MeshMaterial3d(barrel_mat),
-                Transform::from_xyz(0.0, 0.22, -0.82)
-                    .with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
-            ));
-            parent.spawn((
-                Mesh3d(
-                    meshes.add(
-                        Torus::new(0.28, 0.35)
-                            .mesh()
-                            .minor_resolution(12)
-                            .major_resolution(24),
+                            .minor_resolution(10)
+                            .major_resolution(36),
                     ),
                 ),
                 MeshMaterial3d(rail_mat),
-                Transform::from_xyz(0.0, 0.22, -1.40)
-                    .with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
+                Transform::from_xyz(0.0, 0.02, 0.0),
             ));
 
-            // Hero Commander Cute Tux facing 3/4 toward the player so his iconic white belly,
-            // bright orange bill, big white oval eyes, flapping flippers, and huge orange webbed
-            // feet are unmistakably visible front-and-center!
+            // Cute Ferris partner riding alongside your Tux Squad!
             parent
                 .spawn((
-                    LauncherCommanderVisual,
-                    Transform::from_xyz(0.0, 1.05, 0.22)
-                        .with_rotation(Quat::from_rotation_y(std::f32::consts::PI - 0.32)),
-                    Visibility::default(),
-                ))
-                .with_children(|commander| {
-                    spawn_cute_tux_parts(
-                        commander,
-                        &assets,
-                        Vec3::ZERO,
-                        1.48,
-                        true,
-                        SeasonId::None,
-                        0.0,
-                    );
-                    commander
-                        .spawn((
-                            LauncherHatAnchor,
-                            Transform::IDENTITY,
-                            Visibility::default(),
-                        ))
-                        .with_children(|hat_parent| {
-                            spawn_seasonal_tux_hat(
-                                hat_parent,
-                                &assets,
-                                Vec3::ZERO,
-                                1.48,
-                                season.season,
-                            );
-                        });
-                });
-
-            // Cute Ferris partner perched on the sidecar, also turned 3/4 toward the player!
-            parent
-                .spawn((
-                    Transform::from_xyz(1.26, 0.40, 0.36)
+                    Transform::from_xyz(1.75, 0.44, 0.35)
                         .with_rotation(Quat::from_rotation_y(std::f32::consts::PI + 0.35)),
                     Visibility::default(),
                 ))
                 .with_children(|sidecar| {
-                    spawn_cute_ferris_parts(sidecar, &assets, Vec3::ZERO, 1.0);
+                    spawn_cute_ferris_parts(sidecar, &assets, Vec3::ZERO, 0.96);
                 });
         });
 
+    let _ = season;
     commands.insert_resource(assets);
 }
 
@@ -754,27 +689,27 @@ fn spawn_seasonal_tux_hat(
     scale: f32,
     season: SeasonId,
 ) {
-    let head_top = offset + Vec3::new(0.0, 0.34, 0.0) * scale;
+    let head_top = offset + Vec3::new(0.0, 0.42, 0.0) * scale;
     match season {
         SeasonId::Christmas => {
             parent.spawn((
                 Mesh3d(assets.hat_cone_mesh.clone()),
                 MeshMaterial3d(assets.mat_santa_red.clone()),
-                Transform::from_translation(head_top + Vec3::new(0.0, 0.44, 0.02) * scale)
-                    .with_rotation(Quat::from_rotation_z(-0.18))
-                    .with_scale(Vec3::splat(0.95 * scale)),
+                Transform::from_translation(head_top + Vec3::new(0.02, 0.35, 0.04) * scale)
+                    .with_rotation(Quat::from_rotation_z(-0.22))
+                    .with_scale(Vec3::splat(0.68 * scale)),
             ));
             parent.spawn((
                 Mesh3d(assets.unit_belly_mesh.clone()),
                 MeshMaterial3d(assets.mat_tux_belly.clone()),
-                Transform::from_translation(head_top + Vec3::new(0.0, 0.27, 0.0) * scale)
-                    .with_scale(Vec3::new(0.86, 0.22, 0.86) * scale),
+                Transform::from_translation(head_top + Vec3::new(0.0, 0.24, 0.02) * scale)
+                    .with_scale(Vec3::new(0.66, 0.16, 0.66) * scale),
             ));
             parent.spawn((
                 Mesh3d(assets.unit_eye_mesh.clone()),
                 MeshMaterial3d(assets.mat_tux_belly.clone()),
-                Transform::from_translation(head_top + Vec3::new(0.07, 0.66, 0.02) * scale)
-                    .with_scale(Vec3::splat(1.25 * scale)),
+                Transform::from_translation(head_top + Vec3::new(0.09, 0.51, 0.04) * scale)
+                    .with_scale(Vec3::splat(0.95 * scale)),
             ));
         }
         SeasonId::Easter => {
@@ -1563,11 +1498,11 @@ pub fn attach_sim_visuals(
             });
     }
 
-    // Frontline Defender Tux Sentinels standing guard with glowing Cyber-Shields!
+    // Unified Cute Tux Squad members marching together at the bottom firing plasma bolts!
     for (entity, defender, pos) in &new_defenders {
         let phase = (defender.slot_index as f32) * 1.15;
         let start_y = if defender.deploy_timer > 0.0 {
-            4.0
+            3.6
         } else {
             0.48
         };
@@ -1579,11 +1514,11 @@ pub fn attach_sim_visuals(
                 Visibility::default(),
             ))
             .with_children(|parent| {
-                // Guardian Tux turned slightly 3/4 so players clearly see the adorable Tux face!
+                // Cute Tux turned 3/4 so players clearly see the adorable eyes, orange beak, white belly & feet!
                 parent
                     .spawn((
                         Transform::from_rotation(Quat::from_rotation_y(
-                            std::f32::consts::PI * 0.72,
+                            std::f32::consts::PI * 0.78,
                         )),
                         Visibility::default(),
                     ))
@@ -1592,19 +1527,59 @@ pub fn attach_sim_visuals(
                             tux_p,
                             &assets,
                             Vec3::ZERO,
-                            1.06,
-                            true,
+                            1.08,
+                            false,
                             season.season,
                             phase,
                         );
                     });
-                // Glowing translucent Cyber-Shield floating in front of the Defender (-Z)!
+                // Golden Livepatch Halo ring (only visible when Livepatch Shield is active!).
                 parent.spawn((
                     DefenderShieldVisual,
                     NotShadowCaster,
-                    Mesh3d(assets.defender_shield_mesh.clone()),
-                    MeshMaterial3d(assets.mat_defender_shield_ok.clone()),
-                    Transform::from_xyz(0.0, 0.14, -0.62),
+                    Mesh3d(assets.halo_torus_mesh.clone()),
+                    MeshMaterial3d(assets.mat_hardened_halo.clone()),
+                    Transform::from_xyz(0.0, 0.08, 0.0).with_scale(Vec3::splat(1.15)),
+                    Visibility::Hidden,
+                ));
+            });
+    }
+}
+
+/// Attaches sleek glowing 3D Plasma Packet / Laser Munition Bolts to every `Projectile` entity
+/// fired by the player's Tux Squad (clean energy munition, never Tux-shaped!).
+pub fn attach_projectile_visuals(
+    mut commands: Commands,
+    assets: Res<BattleRenderAssets>,
+    new_bolts: Query<(Entity, &Projectile, &SimPosition), Without<ProjectileVisualAttached>>,
+) {
+    for (entity, bolt, pos) in &new_bolts {
+        let outer_mat = if bolt.hardened {
+            assets.mat_bolt_gold.clone()
+        } else if bolt.ferris_bolt {
+            assets.mat_bolt_ferris.clone()
+        } else {
+            assets.mat_bolt_cyan.clone()
+        };
+        commands
+            .entity(entity)
+            .insert((
+                ProjectileVisualAttached,
+                Transform::from_xyz(pos.current.x, 0.88, pos.current.y),
+                Visibility::default(),
+            ))
+            .with_children(|parent| {
+                parent.spawn((
+                    NotShadowCaster,
+                    Mesh3d(assets.bolt_mesh.clone()),
+                    MeshMaterial3d(outer_mat),
+                    Transform::from_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
+                ));
+                parent.spawn((
+                    NotShadowCaster,
+                    Mesh3d(assets.bolt_core_mesh.clone()),
+                    MeshMaterial3d(assets.mat_bolt_core.clone()),
+                    Transform::from_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
                 ));
             });
     }
@@ -1625,7 +1600,7 @@ pub fn animate_scrolling_world(
     let dt = time.delta_secs();
 
     // Scroll highway floor texture smoothly toward the player (+Z / -V in texture space).
-    assets.deck_scroll_v = (assets.deck_scroll_v + dt * 0.52).rem_euclid(1.0);
+    assets.deck_scroll_v = (assets.deck_scroll_v + dt * 0.56).rem_euclid(1.0);
     if let Some(mut mat) = materials.get_mut(&assets.mat_deck) {
         mat.uv_transform = Affine2::from_translation(Vec2::new(0.0, -assets.deck_scroll_v))
             * Affine2::from_scale(Vec2::new(1.0, 2.6));
@@ -1641,18 +1616,18 @@ pub fn animate_scrolling_world(
     }
 }
 
-/// Syncs gate curtains + overhead 3D text signs (Open Canvas / Mirror Gates / Cleansed XZ),
-/// Capture Relay cores, Defender Sentinel shield colors, rotating ornaments, and Monolith HP bar.
+/// Syncs gate curtains + overhead 3D text signs (updating live when shot/upgraded or repainted),
+/// Capture Relay cores, Squad Livepatch Halos, rotating ornaments, and Monolith HP bar.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn sync_dynamic_materials(
     time: Res<Time>,
     mut assets: ResMut<BattleRenderAssets>,
     loadout: Res<HeroLoadout>,
+    garrison: Res<DefenseGarrison>,
     mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     gates_q: Query<(&Gate, &Children)>,
     relays_q: Query<(&CaptureRelay, &Children)>,
-    defenders_q: Query<(&DefenderSentinel, &Children)>,
     base_q: Query<&EnemyBase>,
     mut pane_q: Query<
         &mut MeshMaterial3d<StandardMaterial>,
@@ -1660,16 +1635,11 @@ pub fn sync_dynamic_materials(
             With<GatePaneVisual>,
             Without<RelayCoreVisual>,
             Without<GateSignVisual>,
-            Without<DefenderShieldVisual>,
         ),
     >,
     mut sign_q: Query<
         (&mut GateSignVisual, &mut MeshMaterial3d<StandardMaterial>),
-        (
-            Without<GatePaneVisual>,
-            Without<RelayCoreVisual>,
-            Without<DefenderShieldVisual>,
-        ),
+        (Without<GatePaneVisual>, Without<RelayCoreVisual>),
     >,
     mut relay_core_q: Query<
         &mut MeshMaterial3d<StandardMaterial>,
@@ -1677,18 +1647,9 @@ pub fn sync_dynamic_materials(
             With<RelayCoreVisual>,
             Without<GatePaneVisual>,
             Without<GateSignVisual>,
-            Without<DefenderShieldVisual>,
         ),
     >,
-    mut shield_q: Query<
-        &mut MeshMaterial3d<StandardMaterial>,
-        (
-            With<DefenderShieldVisual>,
-            Without<GatePaneVisual>,
-            Without<GateSignVisual>,
-            Without<RelayCoreVisual>,
-        ),
-    >,
+    mut halo_vis_q: Query<&mut Visibility, With<DefenderShieldVisual>>,
     mut hp_fill_q: Query<&mut Transform, (With<MonolithHpFillVisual>, Without<RotatingOrnament>)>,
     mut rot_q: Query<(&RotatingOrnament, &mut Transform), Without<MonolithHpFillVisual>>,
 ) {
@@ -1770,18 +1731,14 @@ pub fn sync_dynamic_materials(
         }
     }
 
-    for (defender, children) in &defenders_q {
-        let desired = if defender.hp <= 1.0 || defender.hit_timer > 0.0 {
-            assets.mat_defender_shield_warn.clone()
-        } else {
-            assets.mat_defender_shield_ok.clone()
-        };
-        for child in children.iter() {
-            if let Ok(mut mat) = shield_q.get_mut(child)
-                && mat.0 != desired
-            {
-                mat.0 = desired.clone();
-            }
+    let show_halos = if garrison.hardened_timer > 0.0 {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
+    };
+    for mut vis in &mut halo_vis_q {
+        if *vis != show_halos {
+            *vis = show_halos;
         }
     }
 }

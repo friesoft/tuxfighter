@@ -2,8 +2,8 @@ use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::components::{
-    Gate, GateKind, HeroId, MatchStats, PlayerInputState, PlayerLauncher, SimConfig, SimFeedback,
-    SimPosition, SimVelocity, SwarmUnit, Team, UnitKind,
+    DefenseGarrison, Gate, GateKind, HeroId, MatchStats, PlayerInputState, PlayerLauncher,
+    SimConfig, SimFeedback, SimPosition, SimVelocity, SwarmUnit, Team, UnitKind,
 };
 use crate::endless::{EndlessRunState, KernelModule};
 
@@ -159,6 +159,7 @@ pub fn handle_ultimate_trigger(
     loadout: Res<HeroLoadout>,
     endless: Res<EndlessRunState>,
     config: Res<SimConfig>,
+    mut garrison: ResMut<DefenseGarrison>,
     mut launcher_q: Query<&mut PlayerLauncher>,
     mut units_q: Query<(&mut SwarmUnit, &mut SimPosition)>,
     mut gates_q: Query<&mut Gate>,
@@ -182,7 +183,7 @@ pub fn handle_ultimate_trigger(
     let spawn_pos = Vec2::new(launcher.x, config.player_z - 1.2);
     let mods = loadout.modifiers();
 
-    // Always launch the primary Hero's giant Champion.
+    // Always launch the primary Hero's giant Champion charging up the vertical lane!
     let mut champ = SwarmUnit::spawn_stats(
         Team::Friendly,
         UnitKind::Champion(loadout.primary),
@@ -195,7 +196,7 @@ pub fn handle_ultimate_trigger(
     commands.spawn((
         champ,
         SimPosition::new(spawn_pos),
-        SimVelocity(Vec2::new(0.0, -4.4)),
+        SimVelocity(Vec2::new(0.0, -5.2)),
     ));
     stats.friendly_spawned += 1;
 
@@ -203,6 +204,8 @@ pub fn handle_ultimate_trigger(
     if let Some(team_up) = mods.team_up {
         match team_up {
             TeamUpKind::RustInTheKernel => {
+                garrison.hardened_timer = garrison.hardened_timer.max(12.0);
+                garrison.active_count = (garrison.active_count + 4).min(garrison.max_slots);
                 for (mut unit, _) in &mut units_q {
                     if unit.team == Team::Friendly {
                         unit.hardened = true;
@@ -211,22 +214,8 @@ pub fn handle_ultimate_trigger(
                 }
             }
             TeamUpKind::GoroutineForkBomb => {
-                for offset in [-2.0_f32, -1.0, 0.0, 1.0, 2.0] {
-                    let x = (launcher.x + offset)
-                        .clamp(-config.lane_half_width + 0.6, config.lane_half_width - 0.6);
-                    let u = SwarmUnit::spawn_stats(
-                        Team::Friendly,
-                        UnitKind::RollingTux,
-                        mods.spawn_hardened,
-                        offset,
-                    );
-                    commands.spawn((
-                        u,
-                        SimPosition::new(Vec2::new(x, config.player_z - 1.0)),
-                        SimVelocity(Vec2::new(0.0, -6.8)),
-                    ));
-                    stats.friendly_spawned += 1;
-                }
+                garrison.active_count = (garrison.active_count + 6).min(garrison.max_slots);
+                feedback.write(SimFeedback::DefenderDeployed { pos: spawn_pos });
             }
             TeamUpKind::WaylandPlasmaSurge => {
                 // Cleanse all Trojan XZ gates and knock back enemies.

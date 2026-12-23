@@ -175,35 +175,35 @@ pub fn spawn_hud(
     };
 
     // Minimal, uncluttered top HUD bar with crisp procedural icons:
-    // [Menu]  [Shield Defenders]  [Fortress S01 ██████░░]  [Coin Commits] (+ opt-in FPS pill).
+    // [Menu]  [Shield Squad]  [Fortress S01 ████]  [Coin +0] (+ opt-in FPS pill).
     commands
         .spawn((
             HudTopBar,
             Node {
                 position_type: PositionType::Absolute,
-                top: Val::Px(12.0),
-                left: Val::Px(14.0),
-                right: Val::Px(14.0),
+                top: Val::Px(10.0),
+                left: Val::Px(10.0),
+                right: Val::Px(10.0),
                 justify_content: JustifyContent::SpaceBetween,
                 align_items: AlignItems::Center,
-                column_gap: Val::Px(8.0),
+                column_gap: Val::Px(5.0),
                 ..default()
             },
         ))
         .with_children(|top| {
-            // Left group: Menu button + live Defender Garrison shield counter.
+            // Left group: Menu button + live Unified Tux Squad Shield counter.
             top.spawn(Node {
                 align_items: AlignItems::Center,
-                column_gap: Val::Px(8.0),
+                column_gap: Val::Px(5.0),
                 ..default()
             })
             .with_children(|left| {
                 left.spawn((
                     Node {
-                        padding: UiRect::axes(Val::Px(12.0), Val::Px(7.0)),
-                        border_radius: BorderRadius::all(Val::Px(12.0)),
+                        padding: UiRect::axes(Val::Px(9.0), Val::Px(6.0)),
+                        border_radius: BorderRadius::all(Val::Px(10.0)),
                         align_items: AlignItems::Center,
-                        column_gap: Val::Px(6.0),
+                        column_gap: Val::Px(5.0),
                         ..default()
                     },
                     BackgroundColor(Color::srgba(0.10, 0.22, 0.40, 0.88)),
@@ -217,8 +217,8 @@ pub fn spawn_hud(
                     btn.spawn((
                         ImageNode::new(ui_assets.icon_menu.clone()),
                         Node {
-                            width: Val::Px(16.0),
-                            height: Val::Px(16.0),
+                            width: Val::Px(14.0),
+                            height: Val::Px(14.0),
                             ..default()
                         },
                     ));
@@ -226,21 +226,21 @@ pub fn spawn_hud(
                         LocalizedLabel(UiKey::MenuBtn),
                         Text::new("MENU"),
                         TextFont {
-                            font_size: FontSize::Px(14.0),
+                            font_size: FontSize::Px(13.0),
                             ..default()
                         },
                         TextColor(Color::WHITE),
                     ));
                 });
 
-                // Live Defender Sentinel Shield counter!
+                // Live Unified Tux Squad size counter!
                 left.spawn((
                     DefenderBadgePill,
                     Node {
-                        padding: UiRect::axes(Val::Px(10.0), Val::Px(7.0)),
-                        border_radius: BorderRadius::all(Val::Px(12.0)),
+                        padding: UiRect::axes(Val::Px(8.0), Val::Px(6.0)),
+                        border_radius: BorderRadius::all(Val::Px(10.0)),
                         align_items: AlignItems::Center,
-                        column_gap: Val::Px(5.0),
+                        column_gap: Val::Px(4.0),
                         ..default()
                     },
                     BackgroundColor(Color::srgba(0.05, 0.14, 0.22, 0.84)),
@@ -249,8 +249,8 @@ pub fn spawn_hud(
                     pill.spawn((
                         ImageNode::new(ui_assets.icon_shield.clone()),
                         Node {
-                            width: Val::Px(16.0),
-                            height: Val::Px(16.0),
+                            width: Val::Px(14.0),
+                            height: Val::Px(14.0),
                             ..default()
                         },
                     ));
@@ -258,7 +258,7 @@ pub fn spawn_hud(
                         DefenderBadgeText,
                         Text::new("4"),
                         TextFont {
-                            font_size: FontSize::Px(14.0),
+                            font_size: FontSize::Px(13.0),
                             ..default()
                         },
                         TextColor(Color::srgb(0.42, 0.92, 1.0)),
@@ -269,10 +269,10 @@ pub fn spawn_hud(
             // Sleek centered Fortress icon + Stage + Graphical Monolith HP Bar.
             top.spawn((
                 Node {
-                    padding: UiRect::axes(Val::Px(11.0), Val::Px(7.0)),
-                    border_radius: BorderRadius::all(Val::Px(12.0)),
+                    padding: UiRect::axes(Val::Px(8.0), Val::Px(6.0)),
+                    border_radius: BorderRadius::all(Val::Px(10.0)),
                     align_items: AlignItems::Center,
-                    column_gap: Val::Px(8.0),
+                    column_gap: Val::Px(6.0),
                     ..default()
                 },
                 BackgroundColor(Color::srgba(0.05, 0.08, 0.14, 0.80)),
@@ -281,8 +281,8 @@ pub fn spawn_hud(
                 pill.spawn((
                     ImageNode::new(ui_assets.icon_fortress.clone()),
                     Node {
-                        width: Val::Px(16.0),
-                        height: Val::Px(16.0),
+                        width: Val::Px(14.0),
+                        height: Val::Px(14.0),
                         ..default()
                     },
                 ));
@@ -290,16 +290,16 @@ pub fn spawn_hud(
                     StageBadgeText,
                     Text::new("S01"),
                     TextFont {
-                        font_size: FontSize::Px(14.0),
+                        font_size: FontSize::Px(13.0),
                         ..default()
                     },
                     TextColor(Color::srgb(0.65, 0.92, 1.0)),
                 ));
                 pill.spawn((
                     Node {
-                        width: Val::Px(118.0),
-                        height: Val::Px(11.0),
-                        border_radius: BorderRadius::all(Val::Px(6.0)),
+                        width: Val::Px(74.0),
+                        height: Val::Px(10.0),
+                        border_radius: BorderRadius::all(Val::Px(5.0)),
                         overflow: Overflow::clip(),
                         ..default()
                     },
@@ -311,7 +311,7 @@ pub fn spawn_hud(
                         Node {
                             width: Val::Percent(100.0),
                             height: Val::Percent(100.0),
-                            border_radius: BorderRadius::all(Val::Px(6.0)),
+                            border_radius: BorderRadius::all(Val::Px(5.0)),
                             ..default()
                         },
                         BackgroundColor(Color::srgb(0.98, 0.26, 0.36)),
@@ -322,7 +322,7 @@ pub fn spawn_hud(
             // Right group: compact Commits coin counter (+ opt-in FPS pill hidden by default).
             top.spawn(Node {
                 align_items: AlignItems::Center,
-                column_gap: Val::Px(8.0),
+                column_gap: Val::Px(5.0),
                 ..default()
             })
             .with_children(|right| {
@@ -330,7 +330,7 @@ pub fn spawn_hud(
                     .spawn((
                         OptionalFpsPill,
                         Node {
-                            padding: UiRect::axes(Val::Px(10.0), Val::Px(7.0)),
+                            padding: UiRect::axes(Val::Px(8.0), Val::Px(6.0)),
                             border_radius: BorderRadius::all(Val::Px(10.0)),
                             display: Display::None,
                             ..default()
@@ -342,7 +342,7 @@ pub fn spawn_hud(
                             OptionalFpsText,
                             Text::new("60 FPS"),
                             TextFont {
-                                font_size: FontSize::Px(13.0),
+                                font_size: FontSize::Px(12.0),
                                 ..default()
                             },
                             TextColor(Color::srgb(0.45, 1.0, 0.65)),
@@ -352,10 +352,10 @@ pub fn spawn_hud(
                 right
                     .spawn((
                         Node {
-                            padding: UiRect::axes(Val::Px(11.0), Val::Px(7.0)),
-                            border_radius: BorderRadius::all(Val::Px(12.0)),
+                            padding: UiRect::axes(Val::Px(8.0), Val::Px(6.0)),
+                            border_radius: BorderRadius::all(Val::Px(10.0)),
                             align_items: AlignItems::Center,
-                            column_gap: Val::Px(6.0),
+                            column_gap: Val::Px(5.0),
                             ..default()
                         },
                         BackgroundColor(Color::srgba(0.05, 0.08, 0.14, 0.80)),
@@ -364,8 +364,8 @@ pub fn spawn_hud(
                         pill.spawn((
                             ImageNode::new(ui_assets.icon_commit.clone()),
                             Node {
-                                width: Val::Px(16.0),
-                                height: Val::Px(16.0),
+                                width: Val::Px(14.0),
+                                height: Val::Px(14.0),
                                 ..default()
                             },
                         ));
@@ -373,7 +373,7 @@ pub fn spawn_hud(
                             CommitsPillText,
                             Text::new("0"),
                             TextFont {
-                                font_size: FontSize::Px(14.0),
+                                font_size: FontSize::Px(13.0),
                                 ..default()
                             },
                             TextColor(Color::srgb(1.0, 0.85, 0.35)),
@@ -1305,9 +1305,9 @@ pub fn update_hud_status(
     >,
 ) {
     if let Ok(mut top_node) = top_bar_q.single_mut() {
-        top_node.top = Val::Px(12.0 + layout.safe_insets.top);
-        top_node.left = Val::Px(14.0 + layout.safe_insets.left);
-        top_node.right = Val::Px(14.0 + layout.safe_insets.right);
+        top_node.top = Val::Px(10.0 + layout.safe_insets.top);
+        top_node.left = Val::Px(10.0 + layout.safe_insets.left);
+        top_node.right = Val::Px(10.0 + layout.safe_insets.right);
     }
 
     if let Ok(mut text) = stage_badge_q.single_mut() {
@@ -1342,8 +1342,9 @@ pub fn update_hud_status(
         **text = format!("{fps:.0} FPS");
     }
 
-    // Transient event alert: completely hidden during normal combat!
+    // Transient event alert: cleanly positioned BELOW top HUD bar with safe_insets.top!
     if let Ok(mut box_node) = adv_box_q.single_mut() {
+        box_node.top = Val::Px(52.0 + layout.safe_insets.top);
         if stats.advisory_timer > 0.0
             && let Some(ref msg) = stats.last_advisory
         {
@@ -1363,13 +1364,13 @@ pub fn update_defender_badge(
     mut def_text_q: Query<&mut Text, With<DefenderBadgeText>>,
 ) {
     if let Ok(mut text) = def_text_q.single_mut() {
-        **text = format!("{}/{}", garrison.active_count, garrison.max_slots);
+        **text = format!("{}", garrison.active_count);
     }
     if let Ok(mut bg) = def_pill_q.single_mut() {
-        bg.0 = if garrison.active_count == 0 {
+        bg.0 = if garrison.active_count <= 1 {
             Color::srgba(0.62, 0.12, 0.16, 0.92)
-        } else if garrison.active_count <= 2 {
-            Color::srgba(0.54, 0.30, 0.08, 0.90)
+        } else if garrison.hardened_timer > 0.0 {
+            Color::srgba(0.54, 0.42, 0.06, 0.92)
         } else {
             Color::srgba(0.05, 0.14, 0.22, 0.84)
         };

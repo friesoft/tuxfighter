@@ -192,28 +192,29 @@ pub fn spawn_level(
     };
     *powerups = ActivePowerUps::default();
     *garrison = DefenseGarrison::default();
+    garrison.active_count = 0;
 
     commands.spawn(PlayerLauncher::default());
 
-    // Spawn the initial frontline Defender Tux Sentinels protecting the defense perimeter!
-    let initial_count = upgrades.starting_defenders().min(garrison.max_slots);
-    let mut occupied = vec![false; garrison.max_slots];
-    for _ in 0..initial_count {
-        if let Some(slot) = DefenseGarrison::pick_open_slot(&occupied, garrison.max_slots) {
-            occupied[slot] = true;
-            let pos = DefenseGarrison::slot_position(slot, garrison.max_slots, config);
-            commands.spawn((DefenderSentinel::new(slot, true), SimPosition::new(pos)));
-            garrison.active_count += 1;
-        }
+    // Spawn the initial unified Cute Tux Squad marching at the bottom of the vertical lane!
+    let initial_count = upgrades
+        .starting_defenders()
+        .min(garrison.max_visible_squad);
+    for slot in 0..initial_count {
+        let pos = DefenseGarrison::slot_position(slot, initial_count, config);
+        commands.spawn((DefenderSentinel::new(slot, true), SimPosition::new(pos)));
+        garrison.active_count += 1;
     }
 
+    // Scale Monolith Fortress HP cleanly for thrilling ~30-45s vertical-scroller boss pacing.
+    let scaled_base_hp = level.base_hp * 2.8;
     commands.spawn((
         EnemyBase {
             name: level.base_name.clone(),
-            hp: level.base_hp,
-            max_hp: level.base_hp,
-            radius: 2.2,
-            spawn_timer: 1.2,
+            hp: scaled_base_hp,
+            max_hp: scaled_base_hp,
+            radius: 2.35,
+            spawn_timer: 1.0,
             spawn_interval: level.wave_interval,
             wave_size: level.wave_size,
             cve_timer: level.cve_interval,
@@ -226,22 +227,42 @@ pub fn spawn_level(
         SimPosition::new(Vec2::new(0.0, config.enemy_base_z)),
     ));
 
+    // Group level gates that share a similar Z band into paired choices so taking one side
+    // cleanly vanishes the paired choice row when applied!
+    let mut row_groups: Vec<(f32, u16)> = Vec::new();
     for g in &level.gates {
+        let mut group_id = 0_u16;
+        for &(rz, gid) in &row_groups {
+            if (rz - g.pos[1]).abs() <= 1.8 {
+                group_id = gid;
+                break;
+            }
+        }
+        if group_id == 0 {
+            group_id = (row_groups.len() as u16) + 1;
+            row_groups.push((g.pos[1], group_id));
+        }
+
+        // Shift initial gates slightly up-lane so they scroll cleanly toward the Tux Squad.
+        let start_z = (g.pos[1] - 4.5).max(config.enemy_base_z + 2.5);
         commands.spawn((
             Gate {
                 id: g.id,
                 kind: g.kind,
                 half_width: g.half_width,
-                depth: 0.6,
+                depth: 0.75,
                 origin_x: g.pos[0],
                 sway_amplitude: g.sway_amplitude,
                 sway_speed: g.sway_speed,
                 phase: g.phase,
+                scroll_speed: 2.8,
+                hit_accumulator: 0.0,
+                row_group: group_id,
                 repainted_timer: 0.0,
                 pulse_timer: 0.0,
                 trigger_count: 0,
             },
-            SimPosition::new(Vec2::new(g.pos[0], g.pos[1])),
+            SimPosition::new(Vec2::new(g.pos[0], start_z)),
         ));
     }
 
