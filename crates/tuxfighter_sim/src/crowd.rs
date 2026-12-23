@@ -232,13 +232,14 @@ pub fn update_launcher(
 pub fn update_obstacles(
     time: Res<Time<Fixed>>,
     config: Res<SimConfig>,
-    mut obstacles_q: Query<(&LaneObstacle, &mut SimPosition)>,
+    mut obstacles_q: Query<(&mut LaneObstacle, &mut SimPosition)>,
     mut gears_q: Query<&mut CronGear>,
 ) {
     let elapsed = time.elapsed_secs();
     let dt = time.delta_secs();
-    for (obs, mut pos) in &mut obstacles_q {
+    for (mut obs, mut pos) in &mut obstacles_q {
         pos.snapshot();
+        obs.hit_timer = (obs.hit_timer - dt).max(0.0);
         if obs.sway_amplitude > 0.0 {
             let max_x = (config.lane_half_width - obs.half_extents.x - 0.1).max(0.0);
             pos.current.x = (obs.origin_x

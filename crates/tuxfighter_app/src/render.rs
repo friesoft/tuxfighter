@@ -121,6 +121,20 @@ pub struct TuxFoot {
     pub phase: f32,
 }
 
+/// Animated mechanical leg/arm mounted on 3D enemy mechs so they stomp & march dynamically!
+#[derive(Component)]
+pub struct EnemyLimb {
+    pub side: f32,
+    pub base_z: f32,
+    pub phase: f32,
+}
+
+/// Floating 3D world-space HP bar fill attached above destructible solid `LaneObstacle` walls.
+#[derive(Component)]
+pub struct ObstacleHpFillVisual {
+    pub half_width: f32,
+}
+
 /// Marker on the Hero Commander Tux mounted on the Launcher.
 #[derive(Component)]
 pub struct LauncherCommanderVisual;
@@ -1132,70 +1146,108 @@ pub fn attach_sim_visuals(
             } else {
                 match unit.kind {
                     UnitKind::Root2ShellElite => {
-                        // Tall obsidian-magenta Cyber-Terminal Wraith with floating blade-wings & glitch ring.
+                        // Sleek Cyber-Reaper Wraith: sculpted obsidian cloak torso, glowing magenta
+                        // visor eyes, sweeping curved scythe-wings & spinning razor glitch ring!
                         parent.spawn((
-                            Mesh3d(assets.enemy_cube_mesh.clone()),
+                            Mesh3d(assets.unit_body_mesh.clone()),
                             MeshMaterial3d(assets.mat_monolith.clone()),
-                            Transform::from_xyz(0.0, 0.16, 0.0)
-                                .with_scale(Vec3::new(0.82, 1.35, 0.78)),
+                            Transform::from_xyz(0.0, 0.14, 0.0)
+                                .with_scale(Vec3::new(0.95, 1.48, 0.90)),
                         ));
                         parent.spawn((
-                            Mesh3d(assets.enemy_visor_mesh.clone()),
-                            MeshMaterial3d(assets.mat_enemy_root2shell.clone()),
-                            Transform::from_xyz(0.0, 0.32, -0.34)
-                                .with_scale(Vec3::new(1.15, 1.25, 0.9)),
+                            Mesh3d(assets.unit_head_mesh.clone()),
+                            MeshMaterial3d(assets.mat_tux_dark.clone()),
+                            Transform::from_xyz(0.0, 0.56, -0.04)
+                                .with_scale(Vec3::new(1.12, 1.15, 1.10)),
                         ));
                         for side in [-1.0_f32, 1.0] {
+                            // Blazing magenta reaper eyes!
+                            parent.spawn((
+                                Mesh3d(assets.unit_eye_mesh.clone()),
+                                MeshMaterial3d(assets.mat_enemy_root2shell.clone()),
+                                Transform::from_xyz(side * 0.11, 0.58, -0.28)
+                                    .with_scale(Vec3::new(1.35, 0.72, 0.95)),
+                            ));
+                            // Swept twin cyber scythe-wings!
                             parent.spawn((
                                 Mesh3d(assets.hat_cone_mesh.clone()),
                                 MeshMaterial3d(assets.mat_enemy_root2shell.clone()),
-                                Transform::from_xyz(side * 0.56, 0.28, 0.05)
-                                    .with_rotation(Quat::from_rotation_z(-side * 0.65))
-                                    .with_scale(Vec3::new(0.65, 1.45, 0.55)),
+                                Transform::from_xyz(side * 0.62, 0.34, 0.08)
+                                    .with_rotation(Quat::from_rotation_z(-side * 0.78))
+                                    .with_scale(Vec3::new(0.68, 1.65, 0.55)),
                             ));
                         }
                         parent.spawn((
                             NotShadowCaster,
-                            RotatingOrnament { speed: 3.4 },
+                            RotatingOrnament { speed: 3.8 },
                             Mesh3d(assets.halo_torus_mesh.clone()),
-                            MeshMaterial3d(assets.mat_enemy_visor.clone()),
-                            Transform::from_xyz(0.0, 0.14, 0.0)
-                                .with_rotation(Quat::from_rotation_x(0.65))
-                                .with_scale(Vec3::splat(1.32)),
+                            MeshMaterial3d(assets.mat_enemy_root2shell.clone()),
+                            Transform::from_xyz(0.0, 0.18, 0.0)
+                                .with_rotation(Quat::from_rotation_x(0.55))
+                                .with_scale(Vec3::splat(1.38)),
                         ));
                     }
                     UnitKind::DirtyWrapUnpriv | UnitKind::DirtyWrapRoot => {
-                        // Toxic-lime armored Bio-Bot with visor & legs (gains obsidian pauldrons on uid=0).
+                        // Sculpted Bio-Hazard Slime Mech: glossy toxic-lime containment sphere,
+                        // glowing menacing eye, metallic collar, articulated legs & Root armor!
                         parent.spawn((
-                            Mesh3d(assets.enemy_padlock_mesh.clone()),
+                            Mesh3d(assets.enemy_sphere_mesh.clone()),
                             MeshMaterial3d(assets.mat_enemy_dirty_wrap.clone()),
-                            Transform::from_xyz(0.0, 0.08, 0.0)
-                                .with_scale(Vec3::new(0.92, 0.95, 1.05)),
+                            Transform::from_xyz(0.0, 0.14, 0.0)
+                                .with_scale(Vec3::new(1.02, 0.95, 1.02)),
                         ));
                         parent.spawn((
-                            Mesh3d(assets.enemy_visor_mesh.clone()),
+                            Mesh3d(assets.halo_torus_mesh.clone()),
                             MeshMaterial3d(assets.mat_monolith.clone()),
-                            Transform::from_xyz(0.0, 0.18, -0.22).with_scale(Vec3::splat(0.85)),
+                            Transform::from_xyz(0.0, 0.02, 0.0).with_scale(Vec3::splat(0.92)),
+                        ));
+                        // Menacing dark visor + glowing red bio-eye!
+                        parent.spawn((
+                            Mesh3d(assets.unit_eye_mesh.clone()),
+                            MeshMaterial3d(assets.mat_tux_dark.clone()),
+                            Transform::from_xyz(0.0, 0.22, -0.34)
+                                .with_scale(Vec3::new(2.2, 1.35, 0.85)),
+                        ));
+                        parent.spawn((
+                            Mesh3d(assets.unit_pupil_mesh.clone()),
+                            MeshMaterial3d(assets.mat_enemy_visor.clone()),
+                            Transform::from_xyz(0.0, 0.22, -0.39).with_scale(Vec3::splat(1.85)),
                         ));
                         for side in [-1.0_f32, 1.0] {
                             parent.spawn((
+                                EnemyLimb {
+                                    side,
+                                    base_z: 0.0,
+                                    phase: unit.anim_phase,
+                                },
                                 Mesh3d(assets.unit_flipper_mesh.clone()),
                                 MeshMaterial3d(assets.mat_monolith.clone()),
-                                Transform::from_xyz(side * 0.22, -0.26, 0.0)
-                                    .with_scale(Vec3::splat(0.95)),
+                                Transform::from_xyz(side * 0.26, -0.24, 0.0)
+                                    .with_rotation(Quat::from_rotation_z(side * 0.22))
+                                    .with_scale(Vec3::splat(1.05)),
                             ));
                             if unit.kind == UnitKind::DirtyWrapRoot {
                                 parent.spawn((
-                                    Mesh3d(assets.enemy_cube_mesh.clone()),
+                                    Mesh3d(assets.hat_cone_mesh.clone()),
                                     MeshMaterial3d(assets.mat_monolith.clone()),
-                                    Transform::from_xyz(side * 0.42, 0.26, 0.0)
-                                        .with_scale(Vec3::new(0.36, 0.48, 0.45)),
+                                    Transform::from_xyz(side * 0.44, 0.42, 0.0)
+                                        .with_rotation(Quat::from_rotation_z(-side * 0.48))
+                                        .with_scale(Vec3::new(0.65, 1.15, 0.65)),
                                 ));
                             }
                         }
+                        if unit.kind == UnitKind::DirtyWrapRoot {
+                            parent.spawn((
+                                NotShadowCaster,
+                                RotatingOrnament { speed: 2.6 },
+                                Mesh3d(assets.halo_torus_mesh.clone()),
+                                MeshMaterial3d(assets.mat_hardened_halo.clone()),
+                                Transform::from_xyz(0.0, 0.66, 0.0).with_scale(Vec3::splat(0.88)),
+                            ));
+                        }
                     }
                     UnitKind::UafEcho => {
-                        // Floating translucent violet Glitch Crystal.
+                        // Floating translucent violet Glitch Crystal with spinning data ring.
                         parent.spawn((
                             NotShadowCaster,
                             Mesh3d(assets.hat_cone_mesh.clone()),
@@ -1212,74 +1264,130 @@ pub fn attach_sim_visuals(
                         ));
                     }
                     UnitKind::DrmLock => {
-                        // Sculpted Padlock Golem: armored padlock body, chrome shackle, neon keyhole & legs.
+                        // Sculpted Cyber-Padlock Vault Mech: smooth rounded violet-titanium body,
+                        // golden armor belt, polished chrome shackle arch, blazing keyhole eye &
+                        // articulated stomping legs + shield gauntlets!
                         parent.spawn((
-                            Mesh3d(assets.enemy_padlock_mesh.clone()),
+                            Mesh3d(assets.unit_body_mesh.clone()),
                             MeshMaterial3d(assets.mat_enemy_lock.clone()),
-                            Transform::from_xyz(0.0, 0.06, 0.0),
+                            Transform::from_xyz(0.0, 0.10, 0.0)
+                                .with_scale(Vec3::new(1.18, 1.08, 0.96)),
+                        ));
+                        parent.spawn((
+                            Mesh3d(assets.halo_torus_mesh.clone()),
+                            MeshMaterial3d(assets.mat_hardened_halo.clone()),
+                            Transform::from_xyz(0.0, -0.02, 0.0).with_scale(Vec3::splat(0.98)),
                         ));
                         parent.spawn((
                             Mesh3d(assets.enemy_shackle_mesh.clone()),
                             MeshMaterial3d(assets.mat_gate_frame.clone()),
-                            Transform::from_xyz(0.0, 0.38, 0.0)
-                                .with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
+                            Transform::from_xyz(0.0, 0.56, 0.0)
+                                .with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2))
+                                .with_scale(Vec3::splat(1.18)),
+                        ));
+                        // Menacing dark faceplate + fiery glowing keyhole eye!
+                        parent.spawn((
+                            Mesh3d(assets.enemy_visor_mesh.clone()),
+                            MeshMaterial3d(assets.mat_tux_dark.clone()),
+                            Transform::from_xyz(0.0, 0.16, -0.32)
+                                .with_scale(Vec3::new(0.88, 1.15, 0.65)),
                         ));
                         parent.spawn((
-                            Mesh3d(assets.unit_pupil_mesh.clone()),
+                            Mesh3d(assets.unit_eye_mesh.clone()),
                             MeshMaterial3d(assets.mat_enemy_visor.clone()),
-                            Transform::from_xyz(0.0, 0.08, -0.22).with_scale(Vec3::splat(2.1)),
+                            Transform::from_xyz(0.0, 0.17, -0.39)
+                                .with_scale(Vec3::new(1.25, 1.65, 0.85)),
                         ));
                         for side in [-1.0_f32, 1.0] {
+                            // Twin metallic shield-arms!
                             parent.spawn((
                                 Mesh3d(assets.unit_flipper_mesh.clone()),
+                                MeshMaterial3d(assets.mat_gate_frame.clone()),
+                                Transform::from_xyz(side * 0.46, 0.10, -0.06)
+                                    .with_rotation(Quat::from_rotation_z(side * 0.42))
+                                    .with_scale(Vec3::new(1.25, 1.15, 1.15)),
+                            ));
+                            // Animated stomping mech boots!
+                            parent.spawn((
+                                EnemyLimb {
+                                    side,
+                                    base_z: 0.0,
+                                    phase: unit.anim_phase,
+                                },
+                                Mesh3d(assets.unit_flipper_mesh.clone()),
                                 MeshMaterial3d(assets.mat_monolith.clone()),
-                                Transform::from_xyz(side * 0.18, -0.28, 0.0)
-                                    .with_scale(Vec3::splat(0.9)),
+                                Transform::from_xyz(side * 0.21, -0.32, 0.0)
+                                    .with_scale(Vec3::new(1.18, 1.12, 1.18)),
                             ));
                         }
                     }
                     UnitKind::KernelOgre => {
-                        // Towering Heavy Cyber-Juggernaut Brute with horned obsidian helmet,
-                        // glowing crimson furnace core, twin shoulder cannons & floating 3D HP bar!
+                        // Towering Horned Cyber-Oni Juggernaut: sculpted obsidian armored torso,
+                        // blazing crimson furnace core, horned mecha-helmet with glowing twin eyes,
+                        // massive spiked pauldrons with twin arm cannons, stomping legs & 3D HP bar!
                         parent.spawn((
-                            Mesh3d(assets.enemy_cube_mesh.clone()),
+                            Mesh3d(assets.unit_body_mesh.clone()),
                             MeshMaterial3d(assets.mat_monolith.clone()),
-                            Transform::from_xyz(0.0, 0.22, 0.0)
-                                .with_scale(Vec3::new(1.22, 1.38, 1.05)),
+                            Transform::from_xyz(0.0, 0.20, 0.0)
+                                .with_scale(Vec3::new(1.52, 1.48, 1.24)),
                         ));
+                        // Blazing chest reactor core!
                         parent.spawn((
-                            Mesh3d(assets.enemy_visor_mesh.clone()),
+                            Mesh3d(assets.enemy_sphere_mesh.clone()),
                             MeshMaterial3d(assets.mat_monolith_core.clone()),
-                            Transform::from_xyz(0.0, 0.42, -0.40)
-                                .with_scale(Vec3::new(1.28, 1.15, 0.85)),
+                            Transform::from_xyz(0.0, 0.18, -0.38)
+                                .with_scale(Vec3::new(0.55, 0.55, 0.35)),
                         ));
+                        // Sculpted armored Oni head + glowing twin angry eyes!
                         parent.spawn((
-                            Mesh3d(assets.enemy_visor_mesh.clone()),
-                            MeshMaterial3d(assets.mat_enemy_visor.clone()),
-                            Transform::from_xyz(0.0, 0.08, -0.40)
-                                .with_scale(Vec3::new(0.95, 1.45, 0.72)),
+                            Mesh3d(assets.unit_head_mesh.clone()),
+                            MeshMaterial3d(assets.mat_tux_dark.clone()),
+                            Transform::from_xyz(0.0, 0.72, -0.06)
+                                .with_scale(Vec3::new(1.38, 1.18, 1.22)),
                         ));
                         for side in [-1.0_f32, 1.0] {
-                            // Huge crimson battle horns!
+                            parent.spawn((
+                                Mesh3d(assets.unit_eye_mesh.clone()),
+                                MeshMaterial3d(assets.mat_enemy_visor.clone()),
+                                Transform::from_xyz(side * 0.15, 0.74, -0.36)
+                                    .with_rotation(Quat::from_rotation_z(-side * 0.25))
+                                    .with_scale(Vec3::new(1.65, 0.75, 0.90)),
+                            ));
+                            // Curved crimson battle horns!
                             parent.spawn((
                                 Mesh3d(assets.hat_cone_mesh.clone()),
                                 MeshMaterial3d(assets.mat_enemy_drone.clone()),
-                                Transform::from_xyz(side * 0.36, 0.86, -0.05)
-                                    .with_rotation(Quat::from_rotation_z(-side * 0.35))
-                                    .with_scale(Vec3::new(0.68, 1.05, 0.68)),
+                                Transform::from_xyz(side * 0.36, 1.08, -0.04)
+                                    .with_rotation(Quat::from_rotation_z(-side * 0.42))
+                                    .with_scale(Vec3::new(0.68, 1.18, 0.68)),
                             ));
-                            // Twin heavy armored pauldrons & cannons!
+                            // Massive spiked shoulder pauldrons & forward arm-cannons!
                             parent.spawn((
-                                Mesh3d(assets.enemy_padlock_mesh.clone()),
+                                Mesh3d(assets.enemy_sphere_mesh.clone()),
                                 MeshMaterial3d(assets.mat_enemy_drone.clone()),
-                                Transform::from_xyz(side * 0.62, 0.38, -0.08)
-                                    .with_scale(Vec3::new(0.58, 0.72, 0.92)),
+                                Transform::from_xyz(side * 0.66, 0.48, 0.0)
+                                    .with_scale(Vec3::new(0.88, 0.78, 0.92)),
                             ));
                             parent.spawn((
                                 Mesh3d(assets.unit_flipper_mesh.clone()),
+                                MeshMaterial3d(assets.mat_gate_frame.clone()),
+                                Transform::from_xyz(side * 0.72, 0.22, -0.28)
+                                    .with_rotation(Quat::from_rotation_x(
+                                        std::f32::consts::FRAC_PI_2,
+                                    ))
+                                    .with_scale(Vec3::new(1.35, 1.45, 1.35)),
+                            ));
+                            // Animated heavy stomping juggernaut legs!
+                            parent.spawn((
+                                EnemyLimb {
+                                    side,
+                                    base_z: 0.0,
+                                    phase: unit.anim_phase,
+                                },
+                                Mesh3d(assets.unit_flipper_mesh.clone()),
                                 MeshMaterial3d(assets.mat_monolith.clone()),
-                                Transform::from_xyz(side * 0.28, -0.34, 0.0)
-                                    .with_scale(Vec3::splat(1.32)),
+                                Transform::from_xyz(side * 0.32, -0.38, 0.0)
+                                    .with_scale(Vec3::new(1.55, 1.45, 1.55)),
                             ));
                         }
                         // Floating 3D world-space HP bar above KernelOgre!
@@ -1287,56 +1395,64 @@ pub fn attach_sim_visuals(
                             NotShadowCaster,
                             Mesh3d(assets.unit_hp_bg_mesh.clone()),
                             MeshMaterial3d(assets.mat_hp_bg.clone()),
-                            Transform::from_xyz(0.0, 1.38, 0.0),
+                            Transform::from_xyz(0.0, 1.52, 0.0),
                         ));
                         parent.spawn((
                             NotShadowCaster,
                             UnitHpFillVisual { half_width: 0.71 },
                             Mesh3d(assets.unit_hp_fill_mesh.clone()),
                             MeshMaterial3d(assets.mat_hp_fill.clone()),
-                            Transform::from_xyz(0.0, 1.38, -0.03),
+                            Transform::from_xyz(0.0, 1.52, -0.03),
                         ));
                     }
                     UnitKind::Boss(boss_kind) => {
                         match boss_kind {
                             BossKind::SpiderMech => {
-                                // 4-legged Crimson Dreadnought Spider-Mech with wide armored turret,
-                                // blazing cyclops cannon visor, twin missile pods & spinning radar crown!
+                                // 4-legged Crimson Dreadnought Spider-Mech with smooth armored dome
+                                // turret, blazing cyclops cannon, twin rotary pods & spinning radar!
                                 parent.spawn((
-                                    Mesh3d(assets.enemy_cube_mesh.clone()),
+                                    Mesh3d(assets.enemy_sphere_mesh.clone()),
                                     MeshMaterial3d(assets.mat_monolith.clone()),
-                                    Transform::from_xyz(0.0, 0.30, 0.0)
-                                        .with_scale(Vec3::new(1.55, 0.85, 1.32)),
+                                    Transform::from_xyz(0.0, 0.32, 0.0)
+                                        .with_scale(Vec3::new(2.15, 1.15, 1.95)),
                                 ));
                                 parent.spawn((
                                     Mesh3d(assets.enemy_sphere_mesh.clone()),
                                     MeshMaterial3d(assets.mat_enemy_drone.clone()),
-                                    Transform::from_xyz(0.0, 0.68, -0.05)
-                                        .with_scale(Vec3::new(1.25, 0.92, 1.15)),
+                                    Transform::from_xyz(0.0, 0.72, -0.05)
+                                        .with_scale(Vec3::new(1.42, 1.05, 1.32)),
                                 ));
                                 parent.spawn((
-                                    Mesh3d(assets.enemy_visor_mesh.clone()),
+                                    Mesh3d(assets.unit_eye_mesh.clone()),
                                     MeshMaterial3d(assets.mat_monolith_core.clone()),
-                                    Transform::from_xyz(0.0, 0.66, -0.46)
-                                        .with_scale(Vec3::new(1.42, 1.45, 0.90)),
+                                    Transform::from_xyz(0.0, 0.70, -0.52)
+                                        .with_scale(Vec3::new(3.6, 2.2, 1.6)),
                                 ));
-                                // 4 heavy spider-walker legs!
+                                // 4 articulated heavy spider-walker legs!
                                 for sx in [-1.0_f32, 1.0] {
                                     for sz in [-0.45_f32, 0.45] {
                                         parent.spawn((
+                                            EnemyLimb {
+                                                side: sx * sz.signum(),
+                                                base_z: sz,
+                                                phase: unit.anim_phase,
+                                            },
                                             Mesh3d(assets.unit_flipper_mesh.clone()),
                                             MeshMaterial3d(assets.mat_enemy_drone.clone()),
-                                            Transform::from_xyz(sx * 0.78, -0.04, sz)
+                                            Transform::from_xyz(sx * 0.84, -0.02, sz)
                                                 .with_rotation(Quat::from_rotation_z(-sx * 0.62))
-                                                .with_scale(Vec3::new(1.45, 2.05, 1.45)),
+                                                .with_scale(Vec3::new(1.55, 2.15, 1.55)),
                                         ));
                                     }
-                                    // Twin side missile pods.
+                                    // Twin chrome missile cannons.
                                     parent.spawn((
-                                        Mesh3d(assets.enemy_padlock_mesh.clone()),
-                                        MeshMaterial3d(assets.mat_enemy_lock.clone()),
-                                        Transform::from_xyz(sx * 0.82, 0.56, -0.15)
-                                            .with_scale(Vec3::new(0.55, 0.65, 0.95)),
+                                        Mesh3d(assets.unit_flipper_mesh.clone()),
+                                        MeshMaterial3d(assets.mat_gate_frame.clone()),
+                                        Transform::from_xyz(sx * 0.86, 0.58, -0.28)
+                                            .with_rotation(Quat::from_rotation_x(
+                                                std::f32::consts::FRAC_PI_2,
+                                            ))
+                                            .with_scale(Vec3::new(1.75, 1.85, 1.75)),
                                     ));
                                 }
                                 parent.spawn((
@@ -1344,79 +1460,84 @@ pub fn attach_sim_visuals(
                                     RotatingOrnament { speed: 2.6 },
                                     Mesh3d(assets.crate_ring_mesh.clone()),
                                     MeshMaterial3d(assets.mat_enemy_visor.clone()),
-                                    Transform::from_xyz(0.0, 1.08, 0.0)
-                                        .with_scale(Vec3::splat(0.75)),
+                                    Transform::from_xyz(0.0, 1.14, 0.0)
+                                        .with_scale(Vec3::splat(0.78)),
                                 ));
                             }
                             BossKind::DrmTitan => {
-                                // Towering Armored Padlock Colossus with chrome shackle crown,
-                                // glowing crimson keyhole furnace & twin crushing gauntlets!
+                                // Towering Armored Padlock Colossus with smooth rounded vault torso,
+                                // rotating chrome shackle crown, fiery keyhole furnace & gold gauntlets!
                                 parent.spawn((
-                                    Mesh3d(assets.enemy_padlock_mesh.clone()),
+                                    Mesh3d(assets.unit_body_mesh.clone()),
                                     MeshMaterial3d(assets.mat_enemy_lock.clone()),
-                                    Transform::from_xyz(0.0, 0.28, 0.0)
-                                        .with_scale(Vec3::new(1.82, 1.72, 1.55)),
+                                    Transform::from_xyz(0.0, 0.32, 0.0)
+                                        .with_scale(Vec3::new(2.15, 1.92, 1.65)),
                                 ));
                                 parent.spawn((
                                     RotatingOrnament { speed: 1.5 },
                                     Mesh3d(assets.enemy_shackle_mesh.clone()),
                                     MeshMaterial3d(assets.mat_gate_frame.clone()),
-                                    Transform::from_xyz(0.0, 1.05, 0.0)
+                                    Transform::from_xyz(0.0, 1.12, 0.0)
                                         .with_rotation(Quat::from_rotation_x(
                                             std::f32::consts::FRAC_PI_2,
                                         ))
-                                        .with_scale(Vec3::splat(2.05)),
+                                        .with_scale(Vec3::splat(2.15)),
                                 ));
                                 parent.spawn((
                                     Mesh3d(assets.enemy_sphere_mesh.clone()),
                                     MeshMaterial3d(assets.mat_monolith_core.clone()),
-                                    Transform::from_xyz(0.0, 0.34, -0.34)
-                                        .with_scale(Vec3::splat(0.76)),
+                                    Transform::from_xyz(0.0, 0.36, -0.46)
+                                        .with_scale(Vec3::splat(0.78)),
                                 ));
                                 for side in [-1.0_f32, 1.0] {
                                     parent.spawn((
-                                        Mesh3d(assets.enemy_cube_mesh.clone()),
+                                        Mesh3d(assets.enemy_sphere_mesh.clone()),
                                         MeshMaterial3d(assets.mat_hardened_halo.clone()),
-                                        Transform::from_xyz(side * 0.88, 0.18, -0.22)
-                                            .with_scale(Vec3::new(0.55, 0.72, 0.82)),
+                                        Transform::from_xyz(side * 0.94, 0.24, -0.22)
+                                            .with_scale(Vec3::new(0.85, 0.95, 1.05)),
                                     ));
                                     parent.spawn((
+                                        EnemyLimb {
+                                            side,
+                                            base_z: 0.0,
+                                            phase: unit.anim_phase,
+                                        },
                                         Mesh3d(assets.unit_flipper_mesh.clone()),
                                         MeshMaterial3d(assets.mat_monolith.clone()),
-                                        Transform::from_xyz(side * 0.36, -0.32, 0.0)
-                                            .with_scale(Vec3::splat(1.5)),
+                                        Transform::from_xyz(side * 0.38, -0.34, 0.0)
+                                            .with_scale(Vec3::splat(1.6)),
                                     ));
                                 }
                             }
                             BossKind::Root2ShellOverlord => {
-                                // Winged Obsidian-Magenta Glitch Overlord with massive cyber wings,
-                                // blazing terminal visor & dual counter-rotating orbital glitch rings!
+                                // Winged Obsidian-Magenta Glitch Overlord with sculpted reaper torso,
+                                // blazing visor eyes, massive cyber wings & dual orbiting glitch rings!
                                 parent.spawn((
-                                    Mesh3d(assets.enemy_cube_mesh.clone()),
+                                    Mesh3d(assets.unit_body_mesh.clone()),
                                     MeshMaterial3d(assets.mat_monolith.clone()),
                                     Transform::from_xyz(0.0, 0.36, 0.0)
-                                        .with_scale(Vec3::new(1.15, 1.75, 1.05)),
+                                        .with_scale(Vec3::new(1.55, 2.05, 1.35)),
                                 ));
                                 parent.spawn((
                                     Mesh3d(assets.enemy_visor_mesh.clone()),
                                     MeshMaterial3d(assets.mat_enemy_root2shell.clone()),
-                                    Transform::from_xyz(0.0, 0.62, -0.44)
-                                        .with_scale(Vec3::new(1.60, 1.65, 0.95)),
+                                    Transform::from_xyz(0.0, 0.72, -0.46)
+                                        .with_scale(Vec3::new(1.60, 1.55, 0.95)),
                                 ));
                                 for side in [-1.0_f32, 1.0] {
                                     parent.spawn((
                                         Mesh3d(assets.hat_cone_mesh.clone()),
                                         MeshMaterial3d(assets.mat_enemy_root2shell.clone()),
-                                        Transform::from_xyz(side * 0.98, 0.62, 0.08)
+                                        Transform::from_xyz(side * 1.02, 0.64, 0.08)
                                             .with_rotation(Quat::from_rotation_z(-side * 0.88))
-                                            .with_scale(Vec3::new(0.92, 2.35, 0.65)),
+                                            .with_scale(Vec3::new(0.95, 2.40, 0.65)),
                                     ));
                                     parent.spawn((
                                         Mesh3d(assets.hat_cone_mesh.clone()),
                                         MeshMaterial3d(assets.mat_enemy_visor.clone()),
-                                        Transform::from_xyz(side * 0.62, 0.14, -0.18)
+                                        Transform::from_xyz(side * 0.64, 0.14, -0.18)
                                             .with_rotation(Quat::from_rotation_z(-side * 0.45))
-                                            .with_scale(Vec3::new(0.55, 1.45, 0.55)),
+                                            .with_scale(Vec3::new(0.58, 1.48, 0.58)),
                                     ));
                                 }
                                 parent.spawn((
@@ -1426,7 +1547,7 @@ pub fn attach_sim_visuals(
                                     MeshMaterial3d(assets.mat_enemy_root2shell.clone()),
                                     Transform::from_xyz(0.0, 0.45, 0.0)
                                         .with_rotation(Quat::from_rotation_x(0.55))
-                                        .with_scale(Vec3::splat(1.25)),
+                                        .with_scale(Vec3::splat(1.28)),
                                 ));
                                 parent.spawn((
                                     NotShadowCaster,
@@ -1435,7 +1556,7 @@ pub fn attach_sim_visuals(
                                     MeshMaterial3d(assets.mat_enemy_visor.clone()),
                                     Transform::from_xyz(0.0, 0.45, 0.0)
                                         .with_rotation(Quat::from_rotation_z(0.65))
-                                        .with_scale(Vec3::splat(1.08)),
+                                        .with_scale(Vec3::splat(1.10)),
                                 ));
                             }
                         }
@@ -1444,7 +1565,7 @@ pub fn attach_sim_visuals(
                             NotShadowCaster,
                             Mesh3d(assets.unit_hp_bg_mesh.clone()),
                             MeshMaterial3d(assets.mat_hp_bg.clone()),
-                            Transform::from_xyz(0.0, 1.72, 0.0)
+                            Transform::from_xyz(0.0, 1.76, 0.0)
                                 .with_scale(Vec3::new(1.45, 1.35, 1.0)),
                         ));
                         parent.spawn((
@@ -1452,69 +1573,109 @@ pub fn attach_sim_visuals(
                             UnitHpFillVisual { half_width: 1.03 },
                             Mesh3d(assets.unit_hp_fill_mesh.clone()),
                             MeshMaterial3d(assets.mat_hp_fill.clone()),
-                            Transform::from_xyz(0.0, 1.72, -0.04)
+                            Transform::from_xyz(0.0, 1.76, -0.04)
                                 .with_scale(Vec3::new(1.45, 1.35, 1.0)),
                         ));
                     }
                     UnitKind::BloatwareCube => {
-                        // Heavy Server-Rack Mech Brute with twin glowing LED vent bars & shoulder armor.
+                        // Sculpted Overheating Mainframe Tank-Mech: rounded heavy gunmetal chassis,
+                        // glowing amber-red furnace eyes & chest vents, spinning shoulder fans &
+                        // heavy stomping legs!
                         parent.spawn((
-                            Mesh3d(assets.enemy_cube_mesh.clone()),
+                            Mesh3d(assets.unit_body_mesh.clone()),
                             MeshMaterial3d(assets.mat_monolith.clone()),
-                            Transform::from_xyz(0.0, 0.10, 0.0)
-                                .with_scale(Vec3::new(1.05, 1.15, 0.92)),
+                            Transform::from_xyz(0.0, 0.14, 0.0)
+                                .with_scale(Vec3::new(1.38, 1.24, 1.18)),
                         ));
-                        for vy in [-0.04_f32, 0.22] {
-                            parent.spawn((
-                                Mesh3d(assets.enemy_visor_mesh.clone()),
-                                MeshMaterial3d(assets.mat_enemy_visor.clone()),
-                                Transform::from_xyz(0.0, vy, -0.34)
-                                    .with_scale(Vec3::new(1.12, 0.65, 0.65)),
-                            ));
-                        }
+                        parent.spawn((
+                            Mesh3d(assets.unit_head_mesh.clone()),
+                            MeshMaterial3d(assets.mat_enemy_drone.clone()),
+                            Transform::from_xyz(0.0, 0.56, -0.05)
+                                .with_scale(Vec3::new(1.15, 0.78, 1.05)),
+                        ));
+                        // Glowing overheating vent bars + fiery visor eyes!
+                        parent.spawn((
+                            Mesh3d(assets.enemy_visor_mesh.clone()),
+                            MeshMaterial3d(assets.mat_enemy_visor.clone()),
+                            Transform::from_xyz(0.0, 0.56, -0.34)
+                                .with_scale(Vec3::new(0.95, 0.72, 0.65)),
+                        ));
+                        parent.spawn((
+                            Mesh3d(assets.enemy_visor_mesh.clone()),
+                            MeshMaterial3d(assets.mat_monolith_core.clone()),
+                            Transform::from_xyz(0.0, 0.12, -0.40)
+                                .with_scale(Vec3::new(0.88, 1.15, 0.62)),
+                        ));
                         for side in [-1.0_f32, 1.0] {
                             parent.spawn((
-                                Mesh3d(assets.enemy_padlock_mesh.clone()),
-                                MeshMaterial3d(assets.mat_enemy_lock.clone()),
-                                Transform::from_xyz(side * 0.48, 0.28, 0.0)
-                                    .with_scale(Vec3::new(0.42, 0.55, 0.68)),
+                                RotatingOrnament { speed: side * 5.2 },
+                                Mesh3d(assets.halo_torus_mesh.clone()),
+                                MeshMaterial3d(assets.mat_gate_frame.clone()),
+                                Transform::from_xyz(side * 0.54, 0.34, 0.0)
+                                    .with_rotation(Quat::from_rotation_z(
+                                        std::f32::consts::FRAC_PI_2,
+                                    ))
+                                    .with_scale(Vec3::splat(0.55)),
                             ));
                             parent.spawn((
+                                EnemyLimb {
+                                    side,
+                                    base_z: 0.0,
+                                    phase: unit.anim_phase,
+                                },
                                 Mesh3d(assets.unit_flipper_mesh.clone()),
                                 MeshMaterial3d(assets.mat_monolith.clone()),
-                                Transform::from_xyz(side * 0.22, -0.34, 0.0)
-                                    .with_scale(Vec3::splat(1.1)),
+                                Transform::from_xyz(side * 0.25, -0.34, 0.0)
+                                    .with_scale(Vec3::new(1.28, 1.18, 1.28)),
                             ));
                         }
                     }
                     _ => {
-                        // Angular Crimson Telemetry Spy-Drone with swept thruster wings, glowing cyclops visor & radar mast!
+                        // Sculpted Hovering Cyber-Wasp Hunter Drone: aerodynamic curved crimson-dark
+                        // fuselage, glowing cyclops sensor lens with white bezel, swept thruster
+                        // wings with glowing tips & animated spinning top rotor blades!
                         parent.spawn((
-                            Mesh3d(assets.enemy_padlock_mesh.clone()),
-                            MeshMaterial3d(assets.mat_monolith.clone()),
-                            Transform::from_xyz(0.0, 0.06, 0.0)
-                                .with_scale(Vec3::new(0.86, 0.68, 1.12)),
+                            Mesh3d(assets.enemy_sphere_mesh.clone()),
+                            MeshMaterial3d(assets.mat_enemy_drone.clone()),
+                            Transform::from_xyz(0.0, 0.14, 0.0)
+                                .with_scale(Vec3::new(0.98, 0.76, 1.24)),
+                        ));
+                        // Chrome lens bezel + blazing orange-red cyclops eye facing the player!
+                        parent.spawn((
+                            Mesh3d(assets.unit_eye_mesh.clone()),
+                            MeshMaterial3d(assets.mat_gate_frame.clone()),
+                            Transform::from_xyz(0.0, 0.16, -0.42)
+                                .with_scale(Vec3::new(2.25, 2.05, 0.95)),
                         ));
                         parent.spawn((
-                            Mesh3d(assets.enemy_visor_mesh.clone()),
+                            Mesh3d(assets.unit_pupil_mesh.clone()),
                             MeshMaterial3d(assets.mat_enemy_visor.clone()),
-                            Transform::from_xyz(0.0, 0.10, -0.24)
-                                .with_scale(Vec3::new(0.95, 0.85, 0.75)),
+                            Transform::from_xyz(0.0, 0.16, -0.47).with_scale(Vec3::splat(2.45)),
                         ));
+                        // Swept jet-wings with glowing afterburner pods!
                         for side in [-1.0_f32, 1.0] {
                             parent.spawn((
-                                Mesh3d(assets.enemy_visor_mesh.clone()),
-                                MeshMaterial3d(assets.mat_enemy_drone.clone()),
-                                Transform::from_xyz(side * 0.36, 0.06, 0.06)
-                                    .with_rotation(Quat::from_rotation_z(-side * 0.28))
-                                    .with_scale(Vec3::new(0.55, 0.65, 1.35)),
+                                Mesh3d(assets.unit_flipper_mesh.clone()),
+                                MeshMaterial3d(assets.mat_monolith.clone()),
+                                Transform::from_xyz(side * 0.44, 0.12, 0.04)
+                                    .with_rotation(Quat::from_rotation_z(side * 1.18))
+                                    .with_scale(Vec3::new(0.95, 1.55, 1.35)),
+                            ));
+                            parent.spawn((
+                                Mesh3d(assets.unit_pupil_mesh.clone()),
+                                MeshMaterial3d(assets.mat_enemy_visor.clone()),
+                                Transform::from_xyz(side * 0.56, 0.10, 0.12)
+                                    .with_scale(Vec3::splat(1.75)),
                             ));
                         }
+                        // Spinning top surveillance rotor!
                         parent.spawn((
-                            Mesh3d(assets.hat_cone_mesh.clone()),
-                            MeshMaterial3d(assets.mat_enemy_drone.clone()),
-                            Transform::from_xyz(0.0, 0.34, 0.08)
-                                .with_scale(Vec3::new(0.35, 0.55, 0.35)),
+                            NotShadowCaster,
+                            RotatingOrnament { speed: 12.0 },
+                            Mesh3d(assets.enemy_visor_mesh.clone()),
+                            MeshMaterial3d(assets.mat_gate_frame.clone()),
+                            Transform::from_xyz(0.0, 0.48, 0.0)
+                                .with_scale(Vec3::new(1.45, 0.25, 0.35)),
                         ));
                     }
                 }
@@ -1595,18 +1756,68 @@ pub fn attach_sim_visuals(
             });
     }
 
+    // SOLID destructible armored barricade walls: chunky opaque dark-steel bunker block + hazard
+    // stripe core + heavy side steel buttresses + floating 3D HP bar (unmistakably SOLID vs
+    // translucent energy Gates!).
     for (entity, obs, pos) in &new_obstacles {
-        let mesh = meshes.add(Cuboid::new(
-            obs.half_extents.x * 2.0,
-            1.35,
-            obs.half_extents.y * 2.0,
-        ));
-        commands.entity(entity).insert((
-            ObstacleVisualAttached,
-            Mesh3d(mesh),
-            MeshMaterial3d(assets.mat_obstacle.clone()),
-            Transform::from_xyz(pos.current.x, 0.70, pos.current.y),
-        ));
+        let w = obs.half_extents.x * 2.0;
+        let d = obs.half_extents.y * 2.0;
+        let core_mesh = meshes.add(Cuboid::new(w, 1.48, d));
+        let cap_mesh = meshes.add(Cuboid::new(w + 0.24, 0.24, d + 0.22));
+        let buttress_mesh = meshes.add(Cuboid::new(0.32, 1.62, d + 0.26));
+        let hp_w = (w * 0.92).clamp(1.6, 3.2);
+        let hp_bg_mesh = meshes.add(Cuboid::new(hp_w + 0.12, 0.20, 0.08));
+        let hp_fill_mesh = meshes.add(Cuboid::new(hp_w, 0.14, 0.11));
+
+        commands
+            .entity(entity)
+            .insert((
+                ObstacleVisualAttached,
+                Transform::from_xyz(pos.current.x, 0.74, pos.current.y),
+                Visibility::default(),
+            ))
+            .with_children(|parent| {
+                // Solid hazard-striped armor core.
+                parent.spawn((
+                    Mesh3d(core_mesh),
+                    MeshMaterial3d(assets.mat_obstacle.clone()),
+                ));
+                // Heavy solid titanium top & bottom bunker armor caps.
+                parent.spawn((
+                    Mesh3d(cap_mesh.clone()),
+                    MeshMaterial3d(assets.mat_monolith.clone()),
+                    Transform::from_xyz(0.0, 0.76, 0.0),
+                ));
+                parent.spawn((
+                    Mesh3d(cap_mesh),
+                    MeshMaterial3d(assets.mat_monolith.clone()),
+                    Transform::from_xyz(0.0, -0.68, 0.0),
+                ));
+                // Heavy steel side pillars so it clearly reads as a solid shot-blocking barricade!
+                for side in [-1.0_f32, 1.0] {
+                    parent.spawn((
+                        Mesh3d(buttress_mesh.clone()),
+                        MeshMaterial3d(assets.mat_pillar_body.clone()),
+                        Transform::from_xyz(side * (obs.half_extents.x + 0.05), 0.02, 0.0),
+                    ));
+                }
+                // Floating 3D world-space Health Bar above the destructible wall!
+                parent.spawn((
+                    NotShadowCaster,
+                    Mesh3d(hp_bg_mesh),
+                    MeshMaterial3d(assets.mat_hp_bg.clone()),
+                    Transform::from_xyz(0.0, 1.38, 0.08),
+                ));
+                parent.spawn((
+                    NotShadowCaster,
+                    ObstacleHpFillVisual {
+                        half_width: hp_w * 0.5,
+                    },
+                    Mesh3d(hp_fill_mesh),
+                    MeshMaterial3d(assets.mat_hp_fill.clone()),
+                    Transform::from_xyz(0.0, 1.38, 0.12),
+                ));
+            });
     }
 
     for (entity, _, pos) in &new_crates {
@@ -1925,11 +2136,12 @@ pub fn attach_pickup_visuals(
             WeaponKind::RmRfPlasma => ([255, 96, 168, 255], [58, 10, 32, 245]),
             WeaponKind::ShPeaShooter => ([72, 224, 255, 255], [10, 34, 56, 245]),
         };
+        let sign_text = format!("GET: {}", wc.kind.sign_label());
         let (_, sign_mat) = get_or_create_gate_sign_material(
             &mut assets,
             &mut images,
             &mut materials,
-            wc.kind.sign_label(),
+            &sign_text,
             accent,
             bg,
         );
@@ -1948,24 +2160,38 @@ pub fn attach_pickup_visuals(
                 Visibility::default(),
             ))
             .with_children(|parent| {
+                // Glowing ground beacon halo so players spot weapon drops immediately!
+                parent.spawn((
+                    NotShadowCaster,
+                    RotatingOrnament { speed: 2.2 },
+                    Mesh3d(assets.crate_ring_mesh.clone()),
+                    MeshMaterial3d(ring_mat.clone()),
+                    Transform::from_xyz(0.0, -0.78, 0.0).with_scale(Vec3::splat(1.22)),
+                ));
                 parent.spawn((
                     RotatingOrnament { speed: 1.9 },
                     Mesh3d(assets.crate_box_mesh.clone()),
                     MeshMaterial3d(assets.mat_weapon_crate.clone()),
+                    Transform::from_scale(Vec3::splat(0.92)),
                 ));
+                // Spinning miniature 3D blaster barrel silhouette hovering above the crate!
                 parent.spawn((
-                    RotatingOrnament { speed: -2.8 },
-                    Mesh3d(assets.crate_ring_mesh.clone()),
-                    MeshMaterial3d(ring_mat),
-                    Transform::from_rotation(Quat::from_rotation_x(0.55)),
+                    NotShadowCaster,
+                    RotatingOrnament { speed: -3.2 },
+                    Mesh3d(assets.bolt_mesh.clone()),
+                    MeshMaterial3d(ring_mat.clone()),
+                    Transform::from_xyz(0.0, 0.85, 0.0)
+                        .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2))
+                        .with_scale(Vec3::new(1.5, 1.35, 1.5)),
                 ));
                 if let Some(ref sm) = sign_mesh {
                     parent.spawn((
                         NotShadowCaster,
                         Mesh3d(sm.clone()),
                         MeshMaterial3d(sign_mat),
-                        Transform::from_xyz(0.0, 1.48, 0.12)
-                            .with_rotation(Quat::from_rotation_x(-0.36)),
+                        Transform::from_xyz(0.0, 1.66, 0.14)
+                            .with_rotation(Quat::from_rotation_x(-0.36))
+                            .with_scale(Vec3::splat(1.18)),
                     ));
                 }
             });
@@ -2012,10 +2238,14 @@ pub fn attach_pickup_visuals(
     }
 }
 
-/// Continuously updates floating 3D world-space health bars above heavy `KernelOgre`s and `Boss`es.
+/// Continuously updates floating 3D world-space health bars above heavy `KernelOgre`s, `Boss`es,
+/// and destructible solid `LaneObstacle` barricades!
+#[allow(clippy::type_complexity)]
 pub fn sync_unit_hp_bars(
     units_q: Query<(&SwarmUnit, &Children)>,
-    mut hp_q: Query<(&UnitHpFillVisual, &mut Transform)>,
+    obs_q: Query<(&LaneObstacle, &Children), Without<SwarmUnit>>,
+    mut hp_q: Query<(&UnitHpFillVisual, &mut Transform), Without<ObstacleHpFillVisual>>,
+    mut obs_hp_q: Query<(&ObstacleHpFillVisual, &mut Transform), Without<UnitHpFillVisual>>,
 ) {
     for (unit, children) in &units_q {
         if !matches!(unit.kind, UnitKind::KernelOgre | UnitKind::Boss(_)) {
@@ -2034,6 +2264,16 @@ pub fn sync_unit_hp_bars(
             }
         }
     }
+
+    for (obs, children) in &obs_q {
+        let frac = (obs.hp / obs.max_hp.max(1.0)).clamp(0.0, 1.0);
+        for child in children.iter() {
+            if let Ok((bar, mut tf)) = obs_hp_q.get_mut(child) {
+                tf.scale.x = frac.max(0.001);
+                tf.translation.x = -bar.half_width * (1.0 - frac);
+            }
+        }
+    }
 }
 
 /// Continuously scrolls the vertical cyber-highway deck UVs and flanking data-center towers/pylons
@@ -2041,10 +2281,14 @@ pub fn sync_unit_hp_bars(
 pub fn animate_scrolling_world(
     time: Res<Time>,
     state: Res<State<MatchState>>,
+    showcase: Res<tuxfighter_sim::components::ShowcasePause>,
     mut assets: ResMut<BattleRenderAssets>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut decor_q: Query<(&ScrollingDecor, &mut Transform)>,
 ) {
+    if showcase.active {
+        return;
+    }
     let speed_mult = match *state.get() {
         MatchState::Playing => 1.0,
         MatchState::Title => 0.32,

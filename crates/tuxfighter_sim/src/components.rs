@@ -554,6 +554,32 @@ impl WeaponKind {
             WeaponKind::RmRfPlasma => "rm -rf Plasma",
         }
     }
+
+    pub const ALL: [WeaponKind; 6] = [
+        WeaponKind::PingPistol,
+        WeaponKind::ShPeaShooter,
+        WeaponKind::GrepTriSpread,
+        WeaponKind::GccRailgun,
+        WeaponKind::SystemdMinigun,
+        WeaponKind::RmRfPlasma,
+    ];
+
+    pub fn short_desc(self, is_de: bool) -> &'static str {
+        match (self, is_de) {
+            (WeaponKind::PingPistol, true) => "SCHWACH · Schnelle leichte Ping-Schüsse",
+            (WeaponKind::PingPistol, false) => "WEAK · Rapid light ping packets",
+            (WeaponKind::ShPeaShooter, true) => "STANDARD · Ausgewogener Starter-Blaster",
+            (WeaponKind::ShPeaShooter, false) => "STARTER · Balanced energy blaster",
+            (WeaponKind::GrepTriSpread, true) => "MITTEL · 3-Fach Fächer-Schuss gegen Schwärme",
+            (WeaponKind::GrepTriSpread, false) => "MID-TIER · 3-way fan spread vs swarms",
+            (WeaponKind::GccRailgun, true) => "STARK · Durchschlägt 3 Gegner in einer Linie!",
+            (WeaponKind::GccRailgun, false) => "STRONG · Pierces 3 enemies in a line!",
+            (WeaponKind::SystemdMinigun, true) => "SEHR STARK · Extrem hohe Feuerrate (Twin)",
+            (WeaponKind::SystemdMinigun, false) => "VERY STRONG · Extreme twin fire rate",
+            (WeaponKind::RmRfPlasma, true) => "EPISCH · Explosiver AoE-Plasma-Flächenschaden!",
+            (WeaponKind::RmRfPlasma, false) => "EPIC · Explosive AoE plasma splash damage!",
+        }
+    }
 }
 
 /// Cursed Power-Down hazards scrolling down the lane — dodge them or shoot them down before contact!
@@ -722,7 +748,8 @@ impl WaveDirector {
     }
 }
 
-/// Static or sliding `iptables` firewall obstacle inside the lane.
+/// Solid armored `iptables` barricade inside the lane: BLOCKS player shots (unlike translucent
+/// pass-through Gates) and can be destroyed by focused fire with a live 3D HP bar & shatter VFX!
 #[derive(Component, Debug, Clone)]
 pub struct LaneObstacle {
     pub half_extents: Vec2,
@@ -730,6 +757,54 @@ pub struct LaneObstacle {
     pub sway_amplitude: f32,
     pub sway_speed: f32,
     pub phase: f32,
+    pub hp: f32,
+    pub max_hp: f32,
+    pub hit_timer: f32,
+}
+
+/// Content shown inside the centered coin-flip 5-second wave pause showcase popup.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShowcaseKind {
+    Weapon(WeaponKind),
+    Boss(BossKind),
+}
+
+/// Temporarily pauses the simulation wave for 5 seconds when equipping a new weapon or facing
+/// a Stage Boss, displaying a centered coin-flip zoom-in card with a circular countdown ring.
+#[derive(Resource, Debug, Clone)]
+pub struct ShowcasePause {
+    pub active: bool,
+    pub kind: Option<ShowcaseKind>,
+    pub remaining: f32,
+    pub duration: f32,
+    pub age: f32,
+}
+
+impl Default for ShowcasePause {
+    fn default() -> Self {
+        Self {
+            active: false,
+            kind: None,
+            remaining: 0.0,
+            duration: 5.0,
+            age: 0.0,
+        }
+    }
+}
+
+impl ShowcasePause {
+    pub fn trigger(&mut self, kind: ShowcaseKind, duration: f32) {
+        self.active = true;
+        self.kind = Some(kind);
+        self.duration = duration.max(1.0);
+        self.remaining = self.duration;
+        self.age = 0.0;
+    }
+
+    pub fn dismiss(&mut self) {
+        self.active = false;
+        self.remaining = 0.0;
+    }
 }
 
 /// Rotating `cron` gear obstacle that deflects passing swarms radially.
@@ -1004,5 +1079,9 @@ pub enum SimFeedback {
     BaseDamaged {
         remaining_hp: f32,
         max_hp: f32,
+    },
+    ObstacleDestroyed {
+        pos: Vec2,
+        half_extents: Vec2,
     },
 }

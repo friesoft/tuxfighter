@@ -260,18 +260,22 @@ pub fn spawn_level(
         ));
     }
 
-    // Keep static barriers minimal (at most 1 obstacle) so bigger enemies & dodging shine!
+    // Keep static barriers minimal (at most 1 solid destructible barricade) so bigger enemies & dodging shine!
     if let Some(obs) = level.obstacles.first() {
+        let wall_hp = (180.0 * enemy_hp_scale).round();
         commands.spawn((
             LaneObstacle {
                 half_extents: Vec2::new(
-                    obs.half_extents[0].min(1.25),
-                    obs.half_extents[1].min(0.45),
+                    obs.half_extents[0].min(1.45),
+                    obs.half_extents[1].min(0.55),
                 ),
                 origin_x: obs.pos[0],
                 sway_amplitude: obs.sway_amplitude,
                 sway_speed: obs.sway_speed,
                 phase: obs.phase,
+                hp: wall_hp,
+                max_hp: wall_hp,
+                hit_timer: 0.0,
             },
             SimPosition::new(Vec2::new(obs.pos[0], obs.pos[1])),
         ));

@@ -168,6 +168,8 @@ pub enum UiKey {
     OpenPlayGames,
     PlayTitleBtn,
     TitleSubtitle,
+    StartMenuBtn,
+    TapToContinue,
 }
 
 pub fn tr(lang: ResolvedLang, key: UiKey) -> &'static str {
@@ -206,8 +208,8 @@ pub fn tr(lang: ResolvedLang, key: UiKey) -> &'static str {
         (ResolvedLang::De, UiKey::UpgradeSwarmHp) => "SWARM HP +14%",
         (ResolvedLang::En, UiKey::UpgradePowerUps) => "POWER-UPS +18%",
         (ResolvedLang::De, UiKey::UpgradePowerUps) => "POWER-UPS +18%",
-        (ResolvedLang::En, UiKey::UpgradeGarrison) => "+1 DEFENDER SLOT",
-        (ResolvedLang::De, UiKey::UpgradeGarrison) => "+1 DEFENDER",
+        (ResolvedLang::En, UiKey::UpgradeGarrison) => "+1 STARTING TUX",
+        (ResolvedLang::De, UiKey::UpgradeGarrison) => "+1 START-TUX",
         (ResolvedLang::En, UiKey::CycleLauncher) => "SWITCH / UNLOCK LAUNCHER",
         (ResolvedLang::De, UiKey::CycleLauncher) => "LAUNCHER WECHSELN",
         (ResolvedLang::En, UiKey::CyclePrimaryHero) => "PRIMARY HERO",
@@ -234,6 +236,10 @@ pub fn tr(lang: ResolvedLang, key: UiKey) -> &'static str {
         (ResolvedLang::De, UiKey::PlayTitleBtn) => "SPIELEN",
         (ResolvedLang::En, UiKey::TitleSubtitle) => "OPEN-SOURCE 3D SQUAD SHOOTER",
         (ResolvedLang::De, UiKey::TitleSubtitle) => "OPEN-SOURCE 3D SQUAD SHOOTER",
+        (ResolvedLang::En, UiKey::StartMenuBtn) => "START MENU",
+        (ResolvedLang::De, UiKey::StartMenuBtn) => "STARTMENÜ",
+        (ResolvedLang::En, UiKey::TapToContinue) => "Tap card to skip countdown",
+        (ResolvedLang::De, UiKey::TapToContinue) => "Tippen zum Überspringen",
     }
 }
 

@@ -2,9 +2,9 @@ use bevy::prelude::*;
 use rand::Rng;
 
 use crate::components::{
-    CaptureRelay, DefenderSentinel, DefenseGarrison, EnemyBase, Gate, GateKind, MatchState,
-    MatchStats, PlayerLauncher, Projectile, SimConfig, SimFeedback, SimPosition, SimVelocity,
-    SwarmUnit, Team, UnitKind, WaveDirector,
+    CaptureRelay, DefenderSentinel, DefenseGarrison, EnemyBase, Gate, GateKind, LaneObstacle,
+    MatchState, MatchStats, PlayerLauncher, Projectile, SimConfig, SimFeedback, SimPosition,
+    SimVelocity, SwarmUnit, Team, UnitKind, WaveDirector,
 };
 use crate::cve::escalate_dirty_wrap;
 use crate::endless::{EndlessRunState, StageMutator};
@@ -27,6 +27,35 @@ fn segment_circle_hit(p0: Vec2, p1: Vec2, center: Vec2, radius: f32) -> bool {
     closest.distance_squared(center) <= radius * radius
 }
 
+/// Swept segment-vs-AABB hit test so solid armored `LaneObstacle` walls reliably block shots.
+fn segment_aabb_hit(p0: Vec2, p1: Vec2, center: Vec2, half: Vec2, pad: f32) -> bool {
+    let min = center - half - Vec2::splat(pad);
+    let max = center + half + Vec2::splat(pad);
+    let d = p1 - p0;
+    let mut tmin = 0.0_f32;
+    let mut tmax = 1.0_f32;
+    for (p, dir, lo, hi) in [(p0.x, d.x, min.x, max.x), (p0.y, d.y, min.y, max.y)] {
+        if dir.abs() < 1e-6 {
+            if p < lo || p > hi {
+                return false;
+            }
+        } else {
+            let inv = 1.0 / dir;
+            let mut t1 = (lo - p) * inv;
+            let mut t2 = (hi - p) * inv;
+            if t1 > t2 {
+                std::mem::swap(&mut t1, &mut t2);
+            }
+            tmin = tmin.max(t1);
+            tmax = tmax.min(t2);
+            if tmin > tmax {
+                return false;
+            }
+        }
+    }
+    true
+}
+
 #[derive(bevy::ecs::system::SystemParam)]
 pub struct CombatRes<'w> {
     time: Res<'w, Time<Fixed>>,
@@ -42,15 +71,29 @@ pub struct CombatRes<'w> {
     next_state: ResMut<'w, NextState<MatchState>>,
 }
 
-/// Resolves swept plasma bolt hits (including piercing `gcc -O3` rail slugs & explosive `rm -rf`
-/// splash shells), Champion clashes, Unified Tux Squad vs. Enemy/Boss takedowns, and Victory/Loss.
+/// Resolves swept plasma bolt hits (including solid destructible walls, piercing `gcc -O3` rail
+/// slugs & explosive `rm -rf` splash shells), Champion clashes, Squad takedowns, and Victory/Loss.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn resolve_combat_and_victory(
     mut commands: Commands,
     mut res: CombatRes,
     launcher_q: Query<&PlayerLauncher>,
     mut projectiles_q: Query<(Entity, &mut Projectile, &SimPosition)>,
-    mut units_q: Query<(Entity, &mut SwarmUnit, &mut SimPosition), Without<Projectile>>,
+    mut units_q: Query<
+        (Entity, &mut SwarmUnit, &mut SimPosition),
+        (Without<Projectile>, Without<LaneObstacle>),
+    >,
+    mut obstacles_q: Query<
+        (Entity, &mut LaneObstacle, &SimPosition),
+        (
+            Without<SwarmUnit>,
+            Without<Projectile>,
+            Without<DefenderSentinel>,
+            Without<CaptureRelay>,
+            Without<EnemyBase>,
+            Without<Gate>,
+        ),
+    >,
     mut squad_q: Query<
         (&mut DefenderSentinel, &SimPosition),
         (
@@ -59,6 +102,7 @@ pub fn resolve_combat_and_victory(
             Without<CaptureRelay>,
             Without<EnemyBase>,
             Without<Gate>,
+            Without<LaneObstacle>,
         ),
     >,
     mut gates_q: Query<
@@ -69,6 +113,7 @@ pub fn resolve_combat_and_victory(
             Without<DefenderSentinel>,
             Without<CaptureRelay>,
             Without<EnemyBase>,
+            Without<LaneObstacle>,
         ),
     >,
     mut relays_q: Query<
@@ -78,6 +123,7 @@ pub fn resolve_combat_and_victory(
             Without<Projectile>,
             Without<DefenderSentinel>,
             Without<Gate>,
+            Without<LaneObstacle>,
         ),
     >,
     mut base_q: Query<
@@ -88,6 +134,7 @@ pub fn resolve_combat_and_victory(
             Without<CaptureRelay>,
             Without<DefenderSentinel>,
             Without<Gate>,
+            Without<LaneObstacle>,
         ),
     >,
     mut feedback: MessageWriter<SimFeedback>,
@@ -114,8 +161,10 @@ pub fn resolve_combat_and_victory(
         5.5
     };
 
-    // 1. Swept Plasma Munition Bolt collisions -> Enemies (with pierce & AoE splash!), Relays, Gates, & Legacy Base!
+    // 1. Swept Plasma Munition Bolt collisions -> Solid Destructible Walls, Enemies (pierce & splash),
+    //    Relays, Gates, & Legacy Base!
     let mut memory_safe_killed: Vec<Entity> = Vec::new();
+    let mut destroyed_walls: Vec<(Entity, Vec2, Vec2)> = Vec::new();
     let mut damaged_base = false;
 
     for (bolt_ent, mut bolt, bolt_pos) in &mut projectiles_q {
@@ -123,60 +172,84 @@ pub fn resolve_combat_and_victory(
         let p1 = bolt_pos.current;
         let mut consumed = false;
 
-        // 1a. Check ALL Enemy units with generous swept collision (skip already-pierced enemies!).
-        let mut best_enemy: Option<(Entity, f32, Vec2)> = None;
-        for (enemy_ent, unit, epos) in &units_q {
-            if unit.team != Team::Enemy || unit.hp <= 0.0 || bolt.hit_entities.contains(&enemy_ent)
-            {
+        // 1.0 Check SOLID destructible `LaneObstacle` barricades FIRST — they BLOCK shots until destroyed!
+        for (obs_ent, mut obs, opos) in &mut obstacles_q {
+            if obs.hp <= 0.0 {
                 continue;
             }
-            let hit_r = unit.radius + bolt.radius + 0.28;
-            if segment_circle_hit(p0, p1, epos.current, hit_r) {
-                let d_sq = p0.distance_squared(epos.current);
-                if best_enemy.is_none_or(|(_, bd, _)| d_sq < bd) {
-                    best_enemy = Some((enemy_ent, d_sq, epos.current));
+            if segment_aabb_hit(p0, p1, opos.current, obs.half_extents, bolt.radius) {
+                obs.hp = (obs.hp - bolt.damage).max(0.0);
+                obs.hit_timer = 0.14;
+                feedback.write(SimFeedback::ProjectileHit {
+                    pos: Vec2::new(p1.x, opos.current.y + obs.half_extents.y),
+                    positive: false,
+                });
+                if obs.hp <= 0.0 {
+                    destroyed_walls.push((obs_ent, opos.current, obs.half_extents));
                 }
+                consumed = true;
+                break;
             }
         }
-        if let Some((enemy_ent, _, hit_pos)) = best_enemy {
-            if let Ok((_, mut unit, _)) = units_q.get_mut(enemy_ent) {
-                unit.hp -= bolt.damage;
-                if bolt.memory_safe && unit.hp <= 0.0 {
-                    memory_safe_killed.push(enemy_ent);
+
+        // 1a. Check ALL Enemy units with generous swept collision (skip already-pierced enemies!).
+        if !consumed {
+            let mut best_enemy: Option<(Entity, f32, Vec2)> = None;
+            for (enemy_ent, unit, epos) in &units_q {
+                if unit.team != Team::Enemy
+                    || unit.hp <= 0.0
+                    || bolt.hit_entities.contains(&enemy_ent)
+                {
+                    continue;
+                }
+                let hit_r = unit.radius + bolt.radius + 0.28;
+                if segment_circle_hit(p0, p1, epos.current, hit_r) {
+                    let d_sq = p0.distance_squared(epos.current);
+                    if best_enemy.is_none_or(|(_, bd, _)| d_sq < bd) {
+                        best_enemy = Some((enemy_ent, d_sq, epos.current));
+                    }
                 }
             }
-
-            // Explosive `rm -rf` Plasma Cannon AoE splash damage!
-            if bolt.splash_radius > 0.0 {
-                let r_sq = bolt.splash_radius * bolt.splash_radius;
-                let splash_dmg = bolt.damage * 0.65;
-                for (other_ent, mut other_unit, other_pos) in &mut units_q {
-                    if other_ent == enemy_ent
-                        || other_unit.team != Team::Enemy
-                        || other_unit.hp <= 0.0
-                    {
-                        continue;
+            if let Some((enemy_ent, _, hit_pos)) = best_enemy {
+                if let Ok((_, mut unit, _)) = units_q.get_mut(enemy_ent) {
+                    unit.hp -= bolt.damage;
+                    if bolt.memory_safe && unit.hp <= 0.0 {
+                        memory_safe_killed.push(enemy_ent);
                     }
-                    if other_pos.current.distance_squared(hit_pos) <= r_sq {
-                        other_unit.hp -= splash_dmg;
-                        if bolt.memory_safe && other_unit.hp <= 0.0 {
-                            memory_safe_killed.push(other_ent);
+                }
+
+                // Explosive `rm -rf` Plasma Cannon AoE splash damage!
+                if bolt.splash_radius > 0.0 {
+                    let r_sq = bolt.splash_radius * bolt.splash_radius;
+                    let splash_dmg = bolt.damage * 0.65;
+                    for (other_ent, mut other_unit, other_pos) in &mut units_q {
+                        if other_ent == enemy_ent
+                            || other_unit.team != Team::Enemy
+                            || other_unit.hp <= 0.0
+                        {
+                            continue;
+                        }
+                        if other_pos.current.distance_squared(hit_pos) <= r_sq {
+                            other_unit.hp -= splash_dmg;
+                            if bolt.memory_safe && other_unit.hp <= 0.0 {
+                                memory_safe_killed.push(other_ent);
+                            }
                         }
                     }
                 }
-            }
 
-            feedback.write(SimFeedback::ProjectileHit {
-                pos: hit_pos,
-                positive: false,
-            });
+                feedback.write(SimFeedback::ProjectileHit {
+                    pos: hit_pos,
+                    positive: false,
+                });
 
-            if bolt.pierce_left > 0 {
-                bolt.pierce_left -= 1;
-                bolt.hit_entities.push(enemy_ent);
-                bolt.damage *= 0.85;
-            } else {
-                consumed = true;
+                if bolt.pierce_left > 0 {
+                    bolt.pierce_left -= 1;
+                    bolt.hit_entities.push(enemy_ent);
+                    bolt.damage *= 0.85;
+                } else {
+                    consumed = true;
+                }
             }
         }
 
@@ -273,6 +346,14 @@ pub fn resolve_combat_and_victory(
         if consumed {
             commands.entity(bolt_ent).despawn();
         }
+    }
+
+    for (obs_ent, pos, half_extents) in destroyed_walls {
+        stats.commits_earned += 20;
+        stats.last_advisory = Some("WALL BREACHED! +20 Commits".to_string());
+        stats.advisory_timer = 1.8;
+        feedback.write(SimFeedback::ObstacleDestroyed { pos, half_extents });
+        commands.entity(obs_ent).despawn();
     }
 
     // 2. Pairwise melee damage (for Hero Champions & unit tests).

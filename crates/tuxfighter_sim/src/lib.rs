@@ -15,8 +15,8 @@ pub mod waves;
 use bevy::prelude::*;
 
 use crate::components::{
-    DefenseGarrison, MatchState, MatchStats, PlayerInputState, RepositoryUpgrades, SimConfig,
-    SimFeedback, WaveDirector,
+    DefenseGarrison, MatchState, MatchStats, PlayerInputState, RepositoryUpgrades, ShowcasePause,
+    SimConfig, SimFeedback, WaveDirector,
 };
 use crate::endless::EndlessRunState;
 use crate::gates::SimRng;
@@ -25,6 +25,10 @@ use crate::level::CampaignCatalog;
 use crate::powerups::ActivePowerUps;
 use crate::seasons::ActiveSeason;
 use crate::spatial_hash::SpatialHashGrid;
+
+fn showcase_not_active(showcase: Res<ShowcasePause>) -> bool {
+    !showcase.active
+}
 
 /// Headless simulation plugin. Can be tested with `MinimalPlugins` without any window or GPU.
 pub struct TuxFighterSimPlugin;
@@ -46,6 +50,7 @@ impl Plugin for TuxFighterSimPlugin {
             .init_resource::<ActivePowerUps>()
             .init_resource::<DefenseGarrison>()
             .init_resource::<WaveDirector>()
+            .init_resource::<ShowcasePause>()
             .init_resource::<SpatialHashGrid>()
             .init_resource::<SimRng>()
             .init_resource::<MatchStats>()
@@ -67,7 +72,8 @@ impl Plugin for TuxFighterSimPlugin {
                     combat::resolve_combat_and_victory,
                 )
                     .chain()
-                    .run_if(in_state(MatchState::Playing)),
+                    .run_if(in_state(MatchState::Playing))
+                    .run_if(showcase_not_active),
             );
     }
 }
@@ -688,6 +694,102 @@ mod tests {
         assert!(
             app.world().get::<SwarmUnit>(bystander).unwrap().hp < start_hp,
             "rm -rf Plasma Cannon must deal AoE splash damage to nearby enemies"
+        );
+    }
+
+    #[test]
+    fn solid_wall_blocks_shots_and_can_be_destroyed_and_showcase_pauses_sim() {
+        use crate::components::{LaneObstacle, ShowcaseKind};
+
+        let mut app = test_app();
+        let wall = app
+            .world_mut()
+            .spawn((
+                LaneObstacle {
+                    half_extents: Vec2::new(1.4, 0.5),
+                    origin_x: 0.0,
+                    sway_amplitude: 0.0,
+                    sway_speed: 0.0,
+                    phase: 0.0,
+                    hp: 50.0,
+                    max_hp: 50.0,
+                    hit_timer: 0.0,
+                },
+                SimPosition::new(Vec2::new(0.0, 2.0)),
+            ))
+            .id();
+        let shielded_enemy = app
+            .world_mut()
+            .spawn((
+                SwarmUnit::spawn_stats(Team::Enemy, UnitKind::KernelOgre, false, 0.0),
+                SimPosition::new(Vec2::new(0.0, 0.5)),
+                SimVelocity(Vec2::ZERO),
+            ))
+            .id();
+        let enemy_start_hp = app.world().get::<SwarmUnit>(shielded_enemy).unwrap().hp;
+
+        // First bolt (30 dmg) is BLOCKED by the solid wall — enemy behind it takes 0 damage!
+        app.world_mut().spawn((
+            Projectile {
+                weapon: WeaponKind::ShPeaShooter,
+                damage: 30.0,
+                radius: 0.28,
+                speed: 32.0,
+                hardened: false,
+                memory_safe: false,
+                giant: false,
+                ferris_bolt: false,
+                pierce_left: 0,
+                splash_radius: 0.0,
+                hit_entities: Vec::new(),
+                lifetime: 1.0,
+            },
+            SimPosition::new(Vec2::new(0.0, 2.6)),
+            SimVelocity(Vec2::new(0.0, -32.0)),
+        ));
+        step_fixed(&mut app);
+        assert_eq!(app.world().get::<LaneObstacle>(wall).unwrap().hp, 20.0);
+        assert_eq!(
+            app.world().get::<SwarmUnit>(shielded_enemy).unwrap().hp,
+            enemy_start_hp,
+            "Solid wall must block shots from hitting enemies behind it"
+        );
+
+        // Second bolt (30 dmg) destroys the wall completely!
+        app.world_mut().spawn((
+            Projectile {
+                weapon: WeaponKind::ShPeaShooter,
+                damage: 30.0,
+                radius: 0.28,
+                speed: 32.0,
+                hardened: false,
+                memory_safe: false,
+                giant: false,
+                ferris_bolt: false,
+                pierce_left: 0,
+                splash_radius: 0.0,
+                hit_entities: Vec::new(),
+                lifetime: 1.0,
+            },
+            SimPosition::new(Vec2::new(0.0, 2.6)),
+            SimVelocity(Vec2::new(0.0, -32.0)),
+        ));
+        step_fixed(&mut app);
+        assert!(
+            app.world().get_entity(wall).is_err(),
+            "Destroyed solid wall must despawn"
+        );
+
+        // ShowcasePause freezes FixedUpdate elapsed time until dismissed.
+        let before_elapsed = app.world().resource::<MatchStats>().elapsed_secs;
+        app.world_mut()
+            .resource_mut::<ShowcasePause>()
+            .trigger(ShowcaseKind::Weapon(WeaponKind::RmRfPlasma), 5.0);
+        step_fixed(&mut app);
+        assert_eq!(
+            app.world().resource::<MatchStats>().elapsed_secs,
+            before_elapsed,
+            "ShowcasePause must freeze wave simulation"
         );
     }
 

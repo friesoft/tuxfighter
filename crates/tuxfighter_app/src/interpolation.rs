@@ -5,7 +5,7 @@ use tuxfighter_sim::components::{
 };
 use tuxfighter_sim::powerups::ActivePowerUps;
 
-use crate::render::{LauncherCommanderVisual, SpawnPopAnim, TuxFlipper, TuxFoot};
+use crate::render::{EnemyLimb, LauncherCommanderVisual, SpawnPopAnim, TuxFlipper, TuxFoot};
 
 /// Marker on visual root entities synchronized with `PlayerLauncher` (the Tux Squad halo + Partner).
 #[derive(Component)]
@@ -81,9 +81,8 @@ pub fn interpolate_battle_transforms(
         ),
     >,
     mut obs_q: Query<
-        (&SimPosition, &mut Transform),
+        (&LaneObstacle, &SimPosition, &mut Transform),
         (
-            With<LaneObstacle>,
             Without<SwarmUnit>,
             Without<Projectile>,
             Without<CronGear>,
@@ -265,9 +264,20 @@ pub fn interpolate_battle_transforms(
         tf.scale = Vec3::new(width_pop, pulse, 1.0);
     }
 
-    for (sim_pos, mut tf) in &mut obs_q {
+    for (obs, sim_pos, mut tf) in &mut obs_q {
         let p = sim_pos.interpolated(alpha);
-        tf.translation = Vec3::new(p.x, 0.75, p.y);
+        let shake_x = if obs.hit_timer > 0.0 {
+            (elapsed * 70.0).sin() * 0.14 * (obs.hit_timer / 0.14)
+        } else {
+            0.0
+        };
+        let squash = if obs.hit_timer > 0.0 {
+            1.0 - (obs.hit_timer / 0.14) * 0.06
+        } else {
+            1.0
+        };
+        tf.translation = Vec3::new(p.x + shake_x, 0.74, p.y);
+        tf.scale = Vec3::new(1.0 + (1.0 - squash), squash, 1.0);
     }
 
     for (gear, sim_pos, mut tf) in &mut gears_q {
@@ -285,11 +295,13 @@ pub fn interpolate_battle_transforms(
     }
 }
 
-/// Animates every Cute Tux's flapping flippers and alternating kicking webbed penguin feet!
+/// Animates every Cute Tux's flapping flippers, webbed feet, AND enemy mech stomping limbs!
+#[allow(clippy::type_complexity)]
 pub fn animate_character_limbs(
     time: Res<Time>,
-    mut flippers_q: Query<(&TuxFlipper, &mut Transform), Without<TuxFoot>>,
-    mut feet_q: Query<(&TuxFoot, &mut Transform), Without<TuxFlipper>>,
+    mut flippers_q: Query<(&TuxFlipper, &mut Transform), (Without<TuxFoot>, Without<EnemyLimb>)>,
+    mut feet_q: Query<(&TuxFoot, &mut Transform), (Without<TuxFlipper>, Without<EnemyLimb>)>,
+    mut enemy_limbs_q: Query<(&EnemyLimb, &mut Transform), (Without<TuxFlipper>, Without<TuxFoot>)>,
 ) {
     let t = time.elapsed_secs();
     for (flipper, mut tf) in &mut flippers_q {
@@ -309,6 +321,18 @@ pub fn animate_character_limbs(
         .sin();
         tf.translation.z = foot.base_z + kick * 0.06;
         tf.rotation = Quat::from_rotation_y(-foot.side * 0.26) * Quat::from_rotation_x(kick * 0.28);
+    }
+    for (limb, mut tf) in &mut enemy_limbs_q {
+        let stride = (t * 9.5
+            + limb.phase
+            + if limb.side > 0.0 {
+                std::f32::consts::PI
+            } else {
+                0.0
+            })
+        .sin();
+        tf.translation.z = limb.base_z + stride * 0.08;
+        tf.rotation = Quat::from_rotation_x(stride * 0.34);
     }
 }
 

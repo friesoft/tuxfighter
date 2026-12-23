@@ -18,7 +18,7 @@ use tuxfighter_sim::TuxFighterSimPlugin;
 use tuxfighter_sim::components::{
     CaptureRelay, CronGear, CursedCrate, DefenderSentinel, DefenseGarrison, EnemyBase, Gate,
     LaneObstacle, MatchState, MatchStats, PlayerLauncher, PowerUpCrate, Projectile,
-    RepositoryUpgrades, SimConfig, SpeedPad, SwarmUnit, WaveDirector, WeaponCrate,
+    RepositoryUpgrades, ShowcasePause, SimConfig, SpeedPad, SwarmUnit, WaveDirector, WeaponCrate,
 };
 use tuxfighter_sim::endless::{EndlessRunState, generate_endless_stage};
 use tuxfighter_sim::heroes::HeroLoadout;
@@ -113,6 +113,7 @@ impl Plugin for TuxFighterAppPlugin {
                     ui::update_hud_status,
                     ui::update_defender_badge,
                     ui::update_weapon_and_title_ui,
+                    ui::update_showcase_popup,
                     ui::update_ultimate_button,
                     ui::update_repository_drawer,
                     ui::update_overlay_and_toasts,
@@ -205,6 +206,7 @@ struct StageSpawnRes<'w> {
     config: Res<'w, SimConfig>,
     garrison: ResMut<'w, DefenseGarrison>,
     director: ResMut<'w, WaveDirector>,
+    showcase: ResMut<'w, ShowcasePause>,
     endless: ResMut<'w, EndlessRunState>,
     stats: ResMut<'w, MatchStats>,
     powerups: ResMut<'w, ActivePowerUps>,
@@ -246,9 +248,39 @@ fn handle_stage_and_menu_actions(
     let config = &spawn_res.config;
     let garrison = &mut spawn_res.garrison;
     let director = &mut spawn_res.director;
+    let showcase = &mut spawn_res.showcase;
     let endless = &mut spawn_res.endless;
     let stats = &mut spawn_res.stats;
     let powerups = &mut spawn_res.powerups;
+
+    // Return cleanly to the Start Menu (Title screen) from any running or ended match!
+    if queue.return_to_title {
+        queue.return_to_title = false;
+        repo_open.0 = false;
+        active_tab.0 = RepoTab::Upgrades;
+        showcase.dismiss();
+        for entity in &cleanup_q {
+            commands.entity(entity).despawn();
+        }
+        let clamped = profile
+            .current_stage
+            .min(catalog.levels.len().saturating_sub(1));
+        endless.reset_campaign(clamped + 1);
+        let level = catalog.stage(clamped);
+        spawn_level(
+            &mut commands,
+            clamped + 1,
+            level,
+            config,
+            upgrades,
+            garrison,
+            director,
+            stats,
+            powerups,
+        );
+        next_state.set(MatchState::Title);
+        return;
+    }
 
     // Start playing from the Title screen when tapping PLAY or pressing Enter/Space!
     if *state.get() == MatchState::Title

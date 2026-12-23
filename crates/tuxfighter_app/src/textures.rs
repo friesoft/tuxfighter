@@ -449,6 +449,9 @@ fn glyph_5x7(ch: char) -> [u8; 7] {
         '|' => [
             0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100,
         ],
+        ':' => [
+            0b00000, 0b00100, 0b00100, 0b00000, 0b00100, 0b00100, 0b00000,
+        ],
         _ => [0; 7],
     }
 }
@@ -567,4 +570,46 @@ pub fn make_ui_icon_bolt() -> Image {
             [0, 0, 0, 0]
         }
     })
+}
+
+/// Allocates a 64x64 RGBA circular countdown ring texture updated smoothly in-place.
+pub fn make_countdown_ring_texture() -> Image {
+    let mut img = make_rgba_icon(64, |_, _| [0, 0, 0, 0]);
+    update_countdown_ring_image(&mut img, 1.0, [72, 236, 255, 255]);
+    img
+}
+
+/// Updates a 64x64 circular countdown ring image in-place (`frac` in `0.0..=1.0`, sweeping clockwise
+/// from 12 o'clock) with smooth anti-aliased edges and a dark background ring track.
+pub fn update_countdown_ring_image(image: &mut Image, frac: f32, accent: [u8; 4]) {
+    let size = 64_u32;
+    let Some(data) = image.data.as_mut() else {
+        return;
+    };
+    if data.len() < (size * size * 4) as usize {
+        return;
+    }
+    let clamped = frac.clamp(0.0, 1.0);
+    for y in 0..size {
+        for x in 0..size {
+            let u = (x as f32 + 0.5) / size as f32 - 0.5;
+            let v = (y as f32 + 0.5) / size as f32 - 0.5;
+            let r = (u * u + v * v).sqrt();
+            let px = if (0.34..=0.47).contains(&r) {
+                // Angle starting at 12 o'clock (0.0) going clockwise to 1.0.
+                let angle = (u.atan2(-v)).rem_euclid(std::f32::consts::TAU) / std::f32::consts::TAU;
+                if angle <= clamped {
+                    accent
+                } else {
+                    [36, 48, 72, 210]
+                }
+            } else if r < 0.34 {
+                [10, 18, 32, 225]
+            } else {
+                [0, 0, 0, 0]
+            };
+            let idx = ((y * size + x) * 4) as usize;
+            data[idx..idx + 4].copy_from_slice(&px);
+        }
+    }
 }

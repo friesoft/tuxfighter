@@ -374,6 +374,46 @@ pub fn spawn_feedback_vfx(
                 };
                 spawn_burst(&mut commands, mesh, mat, *pos, 3, 4.8, &mut budget);
             }
+            SimFeedback::ObstacleDestroyed { pos, half_extents } => {
+                // Dramatic armored wall shatter explosion: dual shockwaves + flying debris chunks!
+                shake.add_trauma(0.52);
+                spawn_ring(
+                    &mut commands,
+                    &assets.ring_mesh,
+                    assets.mat_gold.clone(),
+                    *pos,
+                    0.58,
+                    (half_extents.x * 2.8).max(3.8),
+                    0.8,
+                );
+                spawn_ring(
+                    &mut commands,
+                    &assets.ring_mesh,
+                    assets.mat_red.clone(),
+                    *pos,
+                    0.42,
+                    (half_extents.x * 2.0).max(2.6),
+                    1.6,
+                );
+                spawn_burst(
+                    &mut commands,
+                    &assets.shard_mesh,
+                    assets.mat_gold.clone(),
+                    *pos,
+                    16,
+                    8.8,
+                    &mut budget,
+                );
+                spawn_burst(
+                    &mut commands,
+                    &assets.spark_mesh,
+                    assets.mat_red.clone(),
+                    *pos,
+                    8,
+                    6.4,
+                    &mut budget,
+                );
+            }
             SimFeedback::BaseDamaged { .. } => {
                 shake.add_trauma(0.11);
             }

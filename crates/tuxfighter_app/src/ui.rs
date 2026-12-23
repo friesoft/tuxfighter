@@ -4,8 +4,8 @@ use bevy::prelude::*;
 use bevy::text::{FontSize, FontSource};
 use tuxfighter_sim::achievements::{ACHIEVEMENT_CATALOG, AchievementProgress};
 use tuxfighter_sim::components::{
-    DefenseGarrison, HeroId, LauncherKind, MatchState, MatchStats, PlayerInputState,
-    PlayerLauncher, RepositoryUpgrades, WaveDirector, WeaponKind,
+    DefenseGarrison, HeroId, MatchState, MatchStats, PlayerInputState, PlayerLauncher,
+    RepositoryUpgrades, ShowcaseKind, ShowcasePause, SimFeedback, WaveDirector, WeaponKind,
 };
 use tuxfighter_sim::endless::EndlessRunState;
 use tuxfighter_sim::heroes::{HeroLoadout, TeamUpKind};
@@ -22,8 +22,8 @@ use crate::i18n::{
 use crate::save::{SaveProfile, save_profile};
 use crate::settings::{AppSettings, DisplayLayoutInfo, GraphicsQuality};
 use crate::textures::{
-    make_ui_icon_bolt, make_ui_icon_commit, make_ui_icon_fortress, make_ui_icon_menu,
-    make_ui_icon_shield,
+    make_countdown_ring_texture, make_ui_icon_bolt, make_ui_icon_commit, make_ui_icon_fortress,
+    make_ui_icon_menu, make_ui_icon_shield, update_countdown_ring_image,
 };
 
 /// Embedded SIL-OFL LiberationSans-Bold font with full Latin/German umlaut & punctuation coverage
@@ -38,6 +38,7 @@ pub struct UiAssets {
     pub icon_fortress: Handle<Image>,
     pub icon_commit: Handle<Image>,
     pub icon_bolt: Handle<Image>,
+    pub countdown_ring: Handle<Image>,
 }
 
 #[derive(Component, Clone, Copy)]
@@ -46,6 +47,7 @@ pub struct LocalizedLabel(pub UiKey);
 #[derive(Resource, Default)]
 pub struct StageActionQueue {
     pub start_match: bool,
+    pub return_to_title: bool,
     pub load_stage: Option<usize>,
     pub start_endless: bool,
     pub start_daily: bool,
@@ -125,6 +127,27 @@ pub struct TitleOverlay;
 pub struct TitleStageText;
 
 #[derive(Component)]
+pub struct ShowcaseOverlay;
+
+#[derive(Component)]
+pub struct ShowcaseCard;
+
+#[derive(Component)]
+pub struct ShowcaseBadgeText;
+
+#[derive(Component)]
+pub struct ShowcaseTitleText;
+
+#[derive(Component)]
+pub struct ShowcaseDescText;
+
+#[derive(Component)]
+pub struct ShowcaseWaveIntelText;
+
+#[derive(Component)]
+pub struct ShowcaseCountdownText;
+
+#[derive(Component)]
 pub struct MatchOverlay;
 
 #[derive(Component)]
@@ -186,6 +209,7 @@ pub fn spawn_hud(
         icon_fortress: images.add(make_ui_icon_fortress()),
         icon_commit: images.add(make_ui_icon_commit()),
         icon_bolt: images.add(make_ui_icon_bolt()),
+        countdown_ring: images.add(make_countdown_ring_texture()),
     };
 
     // Minimal, uncluttered top HUD bar with crisp procedural icons:
@@ -645,6 +669,146 @@ pub fn spawn_hud(
                 });
         });
 
+    // Centered Coin-Flip Zoom-In Showcase Popup (pauses wave for 5s on new Weapon or Boss arrival!).
+    commands
+        .spawn((
+            ShowcaseOverlay,
+            Node {
+                position_type: PositionType::Absolute,
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                padding: UiRect::all(Val::Px(22.0)),
+                display: Display::None,
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.02, 0.04, 0.09, 0.68)),
+        ))
+        .observe(
+            |_click: On<PointerClick>, mut showcase: ResMut<ShowcasePause>| {
+                if showcase.active && showcase.age >= 0.35 {
+                    showcase.dismiss();
+                }
+            },
+        )
+        .with_children(|overlay| {
+            overlay
+                .spawn((
+                    ShowcaseCard,
+                    UiTransform::default(),
+                    Node {
+                        width: Val::Percent(88.0),
+                        max_width: Val::Px(430.0),
+                        padding: UiRect::all(Val::Px(22.0)),
+                        flex_direction: FlexDirection::Column,
+                        align_items: AlignItems::Center,
+                        row_gap: Val::Px(10.0),
+                        border_radius: BorderRadius::all(Val::Px(20.0)),
+                        border: UiRect::all(Val::Px(2.5)),
+                        ..default()
+                    },
+                    BackgroundColor(Color::srgba(0.06, 0.11, 0.20, 0.96)),
+                    BorderColor::all(Color::srgb(0.32, 0.88, 1.0)),
+                ))
+                .with_children(|card| {
+                    // Top row: category badge + 5s circular countdown ring!
+                    card.spawn(Node {
+                        width: Val::Percent(100.0),
+                        justify_content: JustifyContent::SpaceBetween,
+                        align_items: AlignItems::Center,
+                        ..default()
+                    })
+                    .with_children(|top| {
+                        top.spawn((
+                            ShowcaseBadgeText,
+                            Text::new("NEW WEAPON!"),
+                            TextFont {
+                                font_size: FontSize::Px(13.0),
+                                ..default()
+                            },
+                            TextColor(Color::srgb(1.0, 0.86, 0.32)),
+                        ));
+
+                        // 56x56 circular countdown ring with centered numeric seconds!
+                        top.spawn((
+                            ImageNode::new(ui_assets.countdown_ring.clone()),
+                            Node {
+                                width: Val::Px(52.0),
+                                height: Val::Px(52.0),
+                                justify_content: JustifyContent::Center,
+                                align_items: AlignItems::Center,
+                                ..default()
+                            },
+                        ))
+                        .with_children(|ring| {
+                            ring.spawn((
+                                ShowcaseCountdownText,
+                                Text::new("5"),
+                                TextFont {
+                                    font_size: FontSize::Px(20.0),
+                                    ..default()
+                                },
+                                TextColor(Color::WHITE),
+                            ));
+                        });
+                    });
+
+                    card.spawn((
+                        ShowcaseTitleText,
+                        Text::new("grep 3-Way"),
+                        TextFont {
+                            font_size: FontSize::Px(26.0),
+                            ..default()
+                        },
+                        TextColor(Color::srgb(0.42, 0.96, 1.0)),
+                    ));
+
+                    card.spawn((
+                        ShowcaseDescText,
+                        Text::new(""),
+                        TextFont {
+                            font_size: FontSize::Px(14.0),
+                            ..default()
+                        },
+                        TextColor(Color::srgb(0.92, 0.95, 1.0)),
+                    ));
+
+                    // Divider pill showing current/upcoming wave enemies & stage Boss!
+                    card.spawn((
+                        Node {
+                            width: Val::Percent(100.0),
+                            padding: UiRect::all(Val::Px(12.0)),
+                            border_radius: BorderRadius::all(Val::Px(12.0)),
+                            margin: UiRect::top(Val::Px(4.0)),
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgba(0.11, 0.16, 0.28, 0.90)),
+                    ))
+                    .with_children(|intel| {
+                        intel.spawn((
+                            ShowcaseWaveIntelText,
+                            Text::new(""),
+                            TextFont {
+                                font_size: FontSize::Px(13.0),
+                                ..default()
+                            },
+                            TextColor(Color::srgb(0.84, 0.90, 0.98)),
+                        ));
+                    });
+
+                    card.spawn((
+                        LocalizedLabel(UiKey::TapToContinue),
+                        Text::new("Tap card to skip countdown"),
+                        TextFont {
+                            font_size: FontSize::Px(12.0),
+                            ..default()
+                        },
+                        TextColor(Color::srgba(0.65, 0.78, 0.92, 0.85)),
+                    ));
+                });
+        });
+
     // Victory / Kernel Panic / Pause overlay (with Endless Kernel Module draft cards).
     commands
         .spawn((
@@ -666,7 +830,7 @@ pub fn spawn_hud(
         .with_children(|overlay| {
             overlay.spawn((
                 MatchOverlayTitle,
-                Text::new("MONOLITH OVERTHROWN!"),
+                Text::new("WAVES CLEARED!"),
                 TextFont {
                     font_size: FontSize::Px(26.0),
                     ..default()
@@ -808,6 +972,31 @@ pub fn spawn_hud(
                             TextColor(Color::WHITE),
                         ));
                     });
+
+                    row.spawn((
+                        Node {
+                            padding: UiRect::axes(Val::Px(20.0), Val::Px(12.0)),
+                            border_radius: BorderRadius::all(Val::Px(12.0)),
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgb(0.48, 0.22, 0.28)),
+                    ))
+                    .observe(
+                        |_click: On<PointerClick>, mut queue: ResMut<StageActionQueue>| {
+                            queue.return_to_title = true;
+                        },
+                    )
+                    .with_children(|btn| {
+                        btn.spawn((
+                            LocalizedLabel(UiKey::StartMenuBtn),
+                            Text::new("START MENU"),
+                            TextFont {
+                                font_size: FontSize::Px(16.0),
+                                ..default()
+                            },
+                            TextColor(Color::WHITE),
+                        ));
+                    });
                 });
         });
 
@@ -845,12 +1034,14 @@ fn spawn_repository_drawer(commands: &mut Commands) {
                     BackgroundColor(Color::srgb(0.07, 0.11, 0.19)),
                 ))
                 .with_children(|panel| {
-                    // Clean single-line header + Resume button.
+                    // Clean header + Start Menu + Resume buttons.
                     panel
                         .spawn(Node {
                             justify_content: JustifyContent::SpaceBetween,
                             align_items: AlignItems::Center,
-                            column_gap: Val::Px(10.0),
+                            flex_wrap: FlexWrap::Wrap,
+                            column_gap: Val::Px(8.0),
+                            row_gap: Val::Px(8.0),
                             ..default()
                         })
                         .with_children(|hdr| {
@@ -863,14 +1054,30 @@ fn spawn_repository_drawer(commands: &mut Commands) {
                                 },
                                 TextColor(Color::srgb(0.48, 0.94, 1.0)),
                             ));
-                            spawn_localized_btn(
-                                hdr,
-                                UiKey::ResumeBattle,
-                                Color::srgb(0.16, 0.74, 0.42),
-                                |_click: On<PointerClick>, mut queue: ResMut<StageActionQueue>| {
-                                    queue.toggle_repository = true;
-                                },
-                            );
+                            hdr.spawn(Node {
+                                column_gap: Val::Px(8.0),
+                                ..default()
+                            })
+                            .with_children(|btns| {
+                                spawn_localized_btn(
+                                    btns,
+                                    UiKey::StartMenuBtn,
+                                    Color::srgb(0.48, 0.22, 0.28),
+                                    |_click: On<PointerClick>,
+                                     mut queue: ResMut<StageActionQueue>| {
+                                        queue.return_to_title = true;
+                                    },
+                                );
+                                spawn_localized_btn(
+                                    btns,
+                                    UiKey::ResumeBattle,
+                                    Color::srgb(0.16, 0.74, 0.42),
+                                    |_click: On<PointerClick>,
+                                     mut queue: ResMut<StageActionQueue>| {
+                                        queue.toggle_repository = true;
+                                    },
+                                );
+                            });
                         });
 
                     // Clean 5-tab navigation bar.
@@ -1013,30 +1220,6 @@ fn spawn_repository_drawer(commands: &mut Commands) {
                                         profile.upgrades = upgrades.clone();
                                         save_profile(&profile);
                                     }
-                                },
-                            );
-                            spawn_localized_btn(
-                                row,
-                                UiKey::CycleLauncher,
-                                Color::srgb(0.45, 0.32, 0.80),
-                                |_click: On<PointerClick>,
-                                 mut profile: ResMut<SaveProfile>,
-                                 mut upgrades: ResMut<RepositoryUpgrades>| {
-                                    let idx = LauncherKind::ALL
-                                        .iter()
-                                        .position(|&l| l == upgrades.selected_launcher)
-                                        .unwrap_or(0);
-                                    let next =
-                                        LauncherKind::ALL[(idx + 1) % LauncherKind::ALL.len()];
-                                    if upgrades.unlocked_launchers.contains(&next) {
-                                        upgrades.selected_launcher = next;
-                                    } else if profile.total_commits >= next.unlock_cost() {
-                                        profile.total_commits -= next.unlock_cost();
-                                        upgrades.unlocked_launchers.push(next);
-                                        upgrades.selected_launcher = next;
-                                    }
-                                    profile.upgrades = upgrades.clone();
-                                    save_profile(&profile);
                                 },
                             );
                         });
@@ -1766,18 +1949,24 @@ pub fn update_repository_drawer(
 
     if let Ok(mut text) = info_text_q.single_mut() {
         **text = match current {
-            RepoTab::Upgrades => format!(
-                "Launcher: {}  ·  Fire Lv.{} ({}c)  ·  HP Lv.{} ({}c)  ·  Power-Ups Lv.{} ({}c)  ·  Defenders {} ({}c)",
-                upgrades.selected_launcher.display_name(),
-                upgrades.fire_rate_level,
-                RepositoryUpgrades::upgrade_cost(upgrades.fire_rate_level),
-                upgrades.unit_hp_level,
-                RepositoryUpgrades::upgrade_cost(upgrades.unit_hp_level),
-                upgrades.powerup_duration_level,
-                RepositoryUpgrades::upgrade_cost(upgrades.powerup_duration_level),
-                upgrades.starting_defenders(),
-                RepositoryUpgrades::upgrade_cost(upgrades.garrison_level),
-            ),
+            RepoTab::Upgrades => {
+                let weapon_hint = if is_de {
+                    "Waffen: Blaue GET:-Crates auf der Bahn abschießen oder berühren!"
+                } else {
+                    "Weapons: Shoot or touch glowing blue GET: crates in the lane!"
+                };
+                format!(
+                    "Fire Lv.{} ({}c)  ·  HP Lv.{} ({}c)  ·  Power-Ups Lv.{} ({}c)  ·  Start-Tux {} ({}c)\n{weapon_hint}",
+                    upgrades.fire_rate_level,
+                    RepositoryUpgrades::upgrade_cost(upgrades.fire_rate_level),
+                    upgrades.unit_hp_level,
+                    RepositoryUpgrades::upgrade_cost(upgrades.unit_hp_level),
+                    upgrades.powerup_duration_level,
+                    RepositoryUpgrades::upgrade_cost(upgrades.powerup_duration_level),
+                    upgrades.starting_defenders(),
+                    RepositoryUpgrades::upgrade_cost(upgrades.garrison_level),
+                )
+            }
             RepoTab::Heroes => {
                 let partner = loadout.partner.map(HeroId::display_name).unwrap_or("None");
                 let combo = TeamUpKind::for_pair(loadout.primary, loadout.partner)
@@ -2061,5 +2250,255 @@ pub fn update_overlay_and_toasts(
                 MatchState::Title | MatchState::Playing => {}
             }
         }
+    }
+}
+
+#[derive(bevy::ecs::system::SystemParam)]
+pub struct ShowcaseRes<'w> {
+    time: Res<'w, Time>,
+    keys: Res<'w, ButtonInput<KeyCode>>,
+    state: Res<'w, State<MatchState>>,
+    active_lang: Res<'w, ActiveLanguage>,
+    director: Res<'w, WaveDirector>,
+    garrison: Res<'w, DefenseGarrison>,
+    ui_assets: Res<'w, UiAssets>,
+    images: ResMut<'w, Assets<Image>>,
+    showcase: ResMut<'w, ShowcasePause>,
+}
+
+/// Triggers and animates the centered Coin-Flip Zoom-In Showcase Card for 5 seconds when
+/// equipping a new mid-run weapon or facing an incoming Stage Boss — complete with live circular
+/// countdown ring and current/upcoming enemy & Boss intel!
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn update_showcase_popup(
+    mut res: ShowcaseRes,
+    mut feedback: MessageReader<SimFeedback>,
+    mut overlay_q: Query<&mut Node, With<ShowcaseOverlay>>,
+    mut card_q: Query<(&mut UiTransform, &mut BorderColor), With<ShowcaseCard>>,
+    mut badge_q: Query<
+        &mut Text,
+        (
+            With<ShowcaseBadgeText>,
+            Without<ShowcaseTitleText>,
+            Without<ShowcaseDescText>,
+            Without<ShowcaseWaveIntelText>,
+            Without<ShowcaseCountdownText>,
+        ),
+    >,
+    mut title_q: Query<
+        (&mut Text, &mut TextColor),
+        (
+            With<ShowcaseTitleText>,
+            Without<ShowcaseBadgeText>,
+            Without<ShowcaseDescText>,
+            Without<ShowcaseWaveIntelText>,
+            Without<ShowcaseCountdownText>,
+        ),
+    >,
+    mut desc_q: Query<
+        &mut Text,
+        (
+            With<ShowcaseDescText>,
+            Without<ShowcaseBadgeText>,
+            Without<ShowcaseTitleText>,
+            Without<ShowcaseWaveIntelText>,
+            Without<ShowcaseCountdownText>,
+        ),
+    >,
+    mut intel_q: Query<
+        &mut Text,
+        (
+            With<ShowcaseWaveIntelText>,
+            Without<ShowcaseBadgeText>,
+            Without<ShowcaseTitleText>,
+            Without<ShowcaseDescText>,
+            Without<ShowcaseCountdownText>,
+        ),
+    >,
+    mut count_q: Query<
+        &mut Text,
+        (
+            With<ShowcaseCountdownText>,
+            Without<ShowcaseBadgeText>,
+            Without<ShowcaseTitleText>,
+            Without<ShowcaseDescText>,
+            Without<ShowcaseWaveIntelText>,
+        ),
+    >,
+) {
+    // 1. Trigger a 5-second wave pause whenever a new Weapon is equipped or a Stage Boss arrives!
+    for ev in feedback.read() {
+        match ev {
+            SimFeedback::WeaponEquipped { kind, .. } => {
+                res.showcase.trigger(ShowcaseKind::Weapon(*kind), 5.0);
+            }
+            SimFeedback::BossSpawned { kind } => {
+                res.showcase.trigger(ShowcaseKind::Boss(*kind), 5.0);
+            }
+            _ => {}
+        }
+    }
+
+    if *res.state.get() != MatchState::Playing {
+        if res.showcase.active {
+            res.showcase.dismiss();
+        }
+        if let Ok(mut node) = overlay_q.single_mut() {
+            node.display = Display::None;
+        }
+        return;
+    }
+
+    let Ok(mut overlay_node) = overlay_q.single_mut() else {
+        return;
+    };
+
+    if !res.showcase.active {
+        overlay_node.display = Display::None;
+        return;
+    }
+
+    let dt = res.time.delta_secs();
+    res.showcase.age += dt;
+    res.showcase.remaining = (res.showcase.remaining - dt).max(0.0);
+
+    // Allow quick keyboard dismiss after 0.35s grace period or auto-resume at 0s.
+    if res.showcase.remaining <= 0.0
+        || (res.showcase.age >= 0.35
+            && (res.keys.just_pressed(KeyCode::Space) || res.keys.just_pressed(KeyCode::Enter)))
+    {
+        res.showcase.dismiss();
+        overlay_node.display = Display::None;
+        return;
+    }
+
+    overlay_node.display = Display::Flex;
+    let is_de = res.active_lang.is_de();
+    let frac = (res.showcase.remaining / res.showcase.duration.max(0.1)).clamp(0.0, 1.0);
+    let secs_ceil = res.showcase.remaining.ceil().clamp(1.0, 5.0) as u32;
+
+    // 2. Coin-flip + Zoom-in entrance animation (first 0.58s spins & zooms in like a coin!).
+    let t = (res.showcase.age / 0.58).clamp(0.0, 1.0);
+    let zoom = if t < 1.0 {
+        0.18 + 0.82 * (1.0 - (1.0 - t).powi(3)) + (t * std::f32::consts::PI).sin() * 0.12
+    } else {
+        1.0
+    };
+    let coin_flip_x = if t < 1.0 {
+        (t * std::f32::consts::TAU * 1.5).cos().abs().max(0.08)
+    } else {
+        1.0
+    };
+
+    let (accent_rgba, accent_color) = match res.showcase.kind {
+        Some(ShowcaseKind::Weapon(WeaponKind::RmRfPlasma)) => {
+            ([255, 86, 152, 255], Color::srgb(1.0, 0.34, 0.60))
+        }
+        Some(ShowcaseKind::Weapon(WeaponKind::SystemdMinigun)) => {
+            ([205, 120, 255, 255], Color::srgb(0.80, 0.47, 1.0))
+        }
+        Some(ShowcaseKind::Weapon(WeaponKind::GccRailgun)) => {
+            ([255, 218, 72, 255], Color::srgb(1.0, 0.85, 0.28))
+        }
+        Some(ShowcaseKind::Weapon(WeaponKind::GrepTriSpread)) => {
+            ([72, 255, 148, 255], Color::srgb(0.28, 1.0, 0.58))
+        }
+        Some(ShowcaseKind::Boss(_)) => ([255, 72, 92, 255], Color::srgb(1.0, 0.28, 0.36)),
+        _ => ([72, 234, 255, 255], Color::srgb(0.28, 0.92, 1.0)),
+    };
+
+    if let Ok((mut tf, mut border)) = card_q.single_mut() {
+        tf.scale = Vec2::new(zoom * coin_flip_x, zoom);
+        *border = BorderColor::all(accent_color);
+    }
+
+    // 3. Update live 64x64 circular countdown ring image in-place!
+    if let Some(mut img) = res.images.get_mut(&res.ui_assets.countdown_ring) {
+        update_countdown_ring_image(&mut img, frac, accent_rgba);
+    }
+    if let Ok(mut text) = count_q.single_mut() {
+        **text = format!("{secs_ceil}");
+    }
+
+    // 4. Populate Weapon/Boss showcase details + Current/Upcoming Enemies & Stage Boss intel!
+    let wave = res.director.current_wave;
+    let total = res.director.total_waves;
+    let boss_name = res.director.boss_kind.display_name();
+    let wave_enemies = if res.director.boss_spawned {
+        if is_de {
+            format!("AKTIV: {boss_name} + Drone & DRM-Lock Eskorte")
+        } else {
+            format!("ACTIVE: {boss_name} + Drone & DRM-Lock Escorts")
+        }
+    } else if wave >= 4 {
+        if is_de {
+            format!(
+                "Welle {wave}/{total}: Kernel Ogre, Root2Shell, Mainframe-Tank\nStage Boss: {boss_name}"
+            )
+        } else {
+            format!(
+                "Wave {wave}/{total}: Kernel Ogre, Root2Shell, Mainframe Tank\nStage Boss: {boss_name}"
+            )
+        }
+    } else if is_de {
+        format!(
+            "Welle {wave}/{total}: Cyber-Wasp, DRM-Lock, Kernel Ogre\nKommender Boss: {boss_name}"
+        )
+    } else {
+        format!(
+            "Wave {wave}/{total}: Cyber-Wasp, DRM-Lock, Kernel Ogre\nUpcoming Boss: {boss_name}"
+        )
+    };
+
+    match res.showcase.kind {
+        Some(ShowcaseKind::Weapon(weapon)) => {
+            if let Ok(mut b) = badge_q.single_mut() {
+                **b = if is_de {
+                    format!("NEUE WAFFE  ·  TIER {}/5", weapon.tier())
+                } else {
+                    format!("NEW WEAPON  ·  TIER {}/5", weapon.tier())
+                };
+            }
+            if let Ok((mut t, mut col)) = title_q.single_mut() {
+                **t = weapon.hud_label().to_string();
+                col.0 = accent_color;
+            }
+            if let Ok(mut d) = desc_q.single_mut() {
+                **d = weapon.short_desc(is_de).to_string();
+            }
+            if let Ok(mut i) = intel_q.single_mut() {
+                **i = wave_enemies;
+            }
+        }
+        Some(ShowcaseKind::Boss(boss_kind)) => {
+            if let Ok(mut b) = badge_q.single_mut() {
+                **b = if is_de {
+                    "WARNUNG: FINALER STAGE BOSS!".to_string()
+                } else {
+                    "WARNING: FINAL STAGE BOSS!".to_string()
+                };
+            }
+            if let Ok((mut t, mut col)) = title_q.single_mut() {
+                **t = boss_kind.display_name().to_string();
+                col.0 = accent_color;
+            }
+            if let Ok(mut d) = desc_q.single_mut() {
+                **d = if is_de {
+                    format!(
+                        "Aktive Waffe: {} · Besiege den Boss zum Stage-Sieg!",
+                        res.garrison.weapon.hud_label()
+                    )
+                } else {
+                    format!(
+                        "Equipped Weapon: {} · Defeat the Boss to clear the stage!",
+                        res.garrison.weapon.hud_label()
+                    )
+                };
+            }
+            if let Ok(mut i) = intel_q.single_mut() {
+                **i = wave_enemies;
+            }
+        }
+        None => {}
     }
 }
