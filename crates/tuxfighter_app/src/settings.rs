@@ -62,6 +62,8 @@ pub struct AppSettings {
     pub season_preference: SeasonPreference,
     #[serde(default)]
     pub language: LanguagePreference,
+    #[serde(default)]
+    pub show_fps: bool,
 }
 
 impl Default for AppSettings {
@@ -72,6 +74,7 @@ impl Default for AppSettings {
             master_volume: 0.8,
             season_preference: SeasonPreference::Auto,
             language: LanguagePreference::Auto,
+            show_fps: false,
         }
     }
 }

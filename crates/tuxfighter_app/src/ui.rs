@@ -9,18 +9,17 @@ use tuxfighter_sim::components::{
 };
 use tuxfighter_sim::endless::EndlessRunState;
 use tuxfighter_sim::heroes::{HeroLoadout, TeamUpKind};
-use tuxfighter_sim::powerups::ActivePowerUps;
-use tuxfighter_sim::seasons::{ActiveSeason, SeasonId};
+use tuxfighter_sim::seasons::ActiveSeason;
 
 use crate::achievements::{
     AchievementToastQueue, open_platform_achievements_ui, platform_achievements_available,
 };
 use crate::i18n::{
-    ActiveLanguage, UiKey, tr, tr_achievement_desc, tr_fps_mode, tr_kernel_module_desc,
-    tr_mutator_desc, tr_season_banner, tr_season_pref, tr_season_short,
+    ActiveLanguage, ResolvedLang, UiKey, tr, tr_achievement_desc, tr_fps_mode,
+    tr_kernel_module_desc, tr_season_pref, tr_season_short,
 };
 use crate::save::{SaveProfile, save_profile};
-use crate::settings::{AppSettings, DisplayLayoutInfo, FoldPosture, GraphicsQuality};
+use crate::settings::{AppSettings, DisplayLayoutInfo, GraphicsQuality};
 
 #[derive(Component, Clone, Copy)]
 pub struct LocalizedLabel(pub UiKey);
@@ -38,20 +37,39 @@ pub struct StageActionQueue {
 #[derive(Resource, Default)]
 pub struct RepositoryMenuOpen(pub bool);
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RepoTab {
+    #[default]
+    Upgrades,
+    Heroes,
+    Stages,
+    Trophies,
+    Settings,
+}
+
 #[derive(Resource, Default)]
-pub struct RepositoryAchievementsTab(pub bool);
+pub struct RepositoryActiveTab(pub RepoTab);
 
 #[derive(Component)]
 pub struct HudTopBar;
 
 #[derive(Component)]
-pub struct BaseHpText;
+pub struct StageBadgeText;
 
 #[derive(Component)]
-pub struct PerfText;
+pub struct HudHpFill;
 
 #[derive(Component)]
-pub struct LoadoutText;
+pub struct CommitsPillText;
+
+#[derive(Component)]
+pub struct OptionalFpsPill;
+
+#[derive(Component)]
+pub struct OptionalFpsText;
+
+#[derive(Component)]
+pub struct TransientAdvisoryBox;
 
 #[derive(Component)]
 pub struct AdvisoryText;
@@ -90,13 +108,16 @@ pub struct DraftModuleBtnText(pub usize);
 pub struct RepositoryDrawer;
 
 #[derive(Component)]
-pub struct RepositorySummaryText;
+pub struct RepositoryHeaderText;
 
 #[derive(Component)]
-pub struct RepositoryMainControls;
+pub struct RepositoryTabInfoText;
 
 #[derive(Component)]
-pub struct RepositoryAchievementsPanel;
+pub struct RepoTabPanel(pub RepoTab);
+
+#[derive(Component)]
+pub struct RepoTabButton(pub RepoTab);
 
 #[derive(Component)]
 pub struct RepositoryAchievementsText;
@@ -105,7 +126,7 @@ pub struct RepositoryAchievementsText;
 pub struct PlayGamesUiButton;
 
 pub fn spawn_hud(mut commands: Commands) {
-    // Top adaptive HUD bar (respects foldable cutouts/safe-area insets).
+    // Minimal, uncluttered top HUD bar: [MENU]   [S01 ████████░░]   [0 c] (+ opt-in FPS pill).
     commands
         .spawn((
             HudTopBar,
@@ -115,21 +136,20 @@ pub fn spawn_hud(mut commands: Commands) {
                 left: Val::Px(14.0),
                 right: Val::Px(14.0),
                 justify_content: JustifyContent::SpaceBetween,
-                align_items: AlignItems::FlexStart,
-                flex_wrap: FlexWrap::Wrap,
-                row_gap: Val::Px(6.0),
+                align_items: AlignItems::Center,
                 column_gap: Val::Px(10.0),
                 ..default()
             },
         ))
         .with_children(|top| {
+            // Compact MENU button (clean, zero keyboard noise on mobile).
             top.spawn((
                 Node {
                     padding: UiRect::axes(Val::Px(14.0), Val::Px(8.0)),
-                    border_radius: BorderRadius::all(Val::Px(10.0)),
+                    border_radius: BorderRadius::all(Val::Px(12.0)),
                     ..default()
                 },
-                BackgroundColor(Color::srgba(0.12, 0.45, 0.85, 0.92)),
+                BackgroundColor(Color::srgba(0.10, 0.22, 0.40, 0.88)),
             ))
             .observe(
                 |_click: On<PointerClick>, mut queue: ResMut<StageActionQueue>| {
@@ -138,7 +158,8 @@ pub fn spawn_hud(mut commands: Commands) {
             )
             .with_children(|btn| {
                 btn.spawn((
-                    Text::new("REPOSITORY [TAB]"),
+                    LocalizedLabel(UiKey::MenuBtn),
+                    Text::new("MENU"),
                     TextFont {
                         font_size: FontSize::Px(14.0),
                         ..default()
@@ -147,98 +168,111 @@ pub fn spawn_hud(mut commands: Commands) {
                 ));
             });
 
+            // Sleek centered Stage + Graphical Monolith HP Bar.
             top.spawn((
                 Node {
-                    padding: UiRect::axes(Val::Px(14.0), Val::Px(8.0)),
-                    border_radius: BorderRadius::all(Val::Px(10.0)),
+                    padding: UiRect::axes(Val::Px(12.0), Val::Px(7.0)),
+                    border_radius: BorderRadius::all(Val::Px(12.0)),
+                    align_items: AlignItems::Center,
+                    column_gap: Val::Px(10.0),
                     ..default()
                 },
-                BackgroundColor(Color::srgba(0.05, 0.08, 0.14, 0.84)),
+                BackgroundColor(Color::srgba(0.05, 0.08, 0.14, 0.78)),
             ))
             .with_children(|pill| {
                 pill.spawn((
-                    BaseHpText,
-                    Text::new("Stage 01 | MONOLITH HP: 900 / 900"),
-                    TextFont {
-                        font_size: FontSize::Px(15.0),
-                        ..default()
-                    },
-                    TextColor(Color::srgb(0.95, 0.98, 1.0)),
-                ));
-            });
-
-            top.spawn((
-                Node {
-                    padding: UiRect::axes(Val::Px(14.0), Val::Px(8.0)),
-                    border_radius: BorderRadius::all(Val::Px(10.0)),
-                    ..default()
-                },
-                BackgroundColor(Color::srgba(0.05, 0.10, 0.16, 0.84)),
-            ))
-            .with_children(|pill| {
-                pill.spawn((
-                    LoadoutText,
-                    Text::new("Cute Tux + Ferris | Rust in the Kernel"),
+                    StageBadgeText,
+                    Text::new("S01"),
                     TextFont {
                         font_size: FontSize::Px(14.0),
                         ..default()
                     },
-                    TextColor(Color::srgb(0.45, 0.92, 1.0)),
+                    TextColor(Color::srgb(0.65, 0.92, 1.0)),
                 ));
-            });
-
-            top.spawn((
-                Node {
-                    padding: UiRect::axes(Val::Px(12.0), Val::Px(8.0)),
-                    border_radius: BorderRadius::all(Val::Px(10.0)),
-                    ..default()
-                },
-                BackgroundColor(Color::srgba(0.05, 0.08, 0.14, 0.84)),
-            ))
-            .with_children(|pill| {
                 pill.spawn((
-                    PerfText,
-                    Text::new("FPS: -- | VSync"),
-                    TextFont {
-                        font_size: FontSize::Px(14.0),
+                    Node {
+                        width: Val::Px(132.0),
+                        height: Val::Px(11.0),
+                        border_radius: BorderRadius::all(Val::Px(6.0)),
+                        overflow: Overflow::clip(),
                         ..default()
                     },
-                    TextColor(Color::srgb(0.45, 1.0, 0.65)),
-                ));
+                    BackgroundColor(Color::srgba(0.18, 0.22, 0.30, 0.92)),
+                ))
+                .with_children(|bar| {
+                    bar.spawn((
+                        HudHpFill,
+                        Node {
+                            width: Val::Percent(100.0),
+                            height: Val::Percent(100.0),
+                            border_radius: BorderRadius::all(Val::Px(6.0)),
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgb(0.98, 0.26, 0.36)),
+                    ));
+                });
+            });
+
+            // Right group: compact Commits counter (+ opt-in FPS pill hidden by default).
+            top.spawn(Node {
+                align_items: AlignItems::Center,
+                column_gap: Val::Px(8.0),
+                ..default()
+            })
+            .with_children(|right| {
+                right
+                    .spawn((
+                        OptionalFpsPill,
+                        Node {
+                            padding: UiRect::axes(Val::Px(10.0), Val::Px(7.0)),
+                            border_radius: BorderRadius::all(Val::Px(10.0)),
+                            display: Display::None,
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgba(0.05, 0.08, 0.14, 0.78)),
+                    ))
+                    .with_children(|pill| {
+                        pill.spawn((
+                            OptionalFpsText,
+                            Text::new("60 FPS"),
+                            TextFont {
+                                font_size: FontSize::Px(13.0),
+                                ..default()
+                            },
+                            TextColor(Color::srgb(0.45, 1.0, 0.65)),
+                        ));
+                    });
+
+                right
+                    .spawn((
+                        Node {
+                            padding: UiRect::axes(Val::Px(12.0), Val::Px(7.0)),
+                            border_radius: BorderRadius::all(Val::Px(12.0)),
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgba(0.05, 0.08, 0.14, 0.78)),
+                    ))
+                    .with_children(|pill| {
+                        pill.spawn((
+                            CommitsPillText,
+                            Text::new("0 c"),
+                            TextFont {
+                                font_size: FontSize::Px(14.0),
+                                ..default()
+                            },
+                            TextColor(Color::srgb(1.0, 0.85, 0.35)),
+                        ));
+                    });
             });
         });
 
-    // Center-top CVSS Advisory / Power-Up / Team-Up / Seasonal Banner.
-    commands
-        .spawn(Node {
-            position_type: PositionType::Absolute,
-            top: Val::Px(64.0),
-            left: Val::Px(16.0),
-            right: Val::Px(16.0),
-            justify_content: JustifyContent::Center,
-            ..default()
-        })
-        .with_children(|wrap| {
-            wrap.spawn((
-                AdvisoryText,
-                Text::new(
-                    "Drag or A/D + Space | [TAB] Repository Shop | [H]/[T] Heroes | [E] Team-Up | [F] FPS",
-                ),
-                TextFont {
-                    font_size: FontSize::Px(14.0),
-                    ..default()
-                },
-                TextColor(Color::srgb(1.0, 0.86, 0.35)),
-            ));
-        });
-
-    // Achievement Unlocked Toast Banner.
+    // Transient event alert pill (hidden during normal play; only flashes briefly on CVE/Power-Up!).
     commands
         .spawn((
-            AchievementToastBox,
+            TransientAdvisoryBox,
             Node {
                 position_type: PositionType::Absolute,
-                top: Val::Px(94.0),
+                top: Val::Px(56.0),
                 left: Val::Px(16.0),
                 right: Val::Px(16.0),
                 justify_content: JustifyContent::Center,
@@ -249,18 +283,54 @@ pub fn spawn_hud(mut commands: Commands) {
         .with_children(|wrap| {
             wrap.spawn((
                 Node {
-                    padding: UiRect::axes(Val::Px(18.0), Val::Px(10.0)),
+                    padding: UiRect::axes(Val::Px(14.0), Val::Px(6.0)),
+                    border_radius: BorderRadius::all(Val::Px(10.0)),
+                    ..default()
+                },
+                BackgroundColor(Color::srgba(0.06, 0.10, 0.18, 0.86)),
+            ))
+            .with_children(|pill| {
+                pill.spawn((
+                    AdvisoryText,
+                    Text::new(""),
+                    TextFont {
+                        font_size: FontSize::Px(13.0),
+                        ..default()
+                    },
+                    TextColor(Color::srgb(1.0, 0.88, 0.42)),
+                ));
+            });
+        });
+
+    // Achievement Unlocked Toast Banner (hidden unless unlocked).
+    commands
+        .spawn((
+            AchievementToastBox,
+            Node {
+                position_type: PositionType::Absolute,
+                top: Val::Px(92.0),
+                left: Val::Px(16.0),
+                right: Val::Px(16.0),
+                justify_content: JustifyContent::Center,
+                display: Display::None,
+                ..default()
+            },
+        ))
+        .with_children(|wrap| {
+            wrap.spawn((
+                Node {
+                    padding: UiRect::axes(Val::Px(16.0), Val::Px(8.0)),
                     border_radius: BorderRadius::all(Val::Px(12.0)),
                     ..default()
                 },
-                BackgroundColor(Color::srgba(0.92, 0.68, 0.12, 0.95)),
+                BackgroundColor(Color::srgba(0.95, 0.72, 0.14, 0.96)),
             ))
             .with_children(|pill| {
                 pill.spawn((
                     AchievementToastText,
-                    Text::new("ACHIEVEMENT UNLOCKED!"),
+                    Text::new(""),
                     TextFont {
-                        font_size: FontSize::Px(15.0),
+                        font_size: FontSize::Px(14.0),
                         ..default()
                     },
                     TextColor(Color::srgb(0.05, 0.06, 0.10)),
@@ -268,19 +338,19 @@ pub fn spawn_hud(mut commands: Commands) {
             });
         });
 
-    // Bottom-right Team-Up / sudo Champion tap button (hinge-safe corner placement).
+    // Bottom-right Team-Up Ultimate button (hinge-safe corner placement).
     commands
         .spawn((
             UltimateButton,
             Node {
                 position_type: PositionType::Absolute,
                 bottom: Val::Px(22.0),
-                right: Val::Px(22.0),
-                padding: UiRect::axes(Val::Px(18.0), Val::Px(12.0)),
-                border_radius: BorderRadius::all(Val::Px(14.0)),
+                right: Val::Px(20.0),
+                padding: UiRect::axes(Val::Px(16.0), Val::Px(12.0)),
+                border_radius: BorderRadius::all(Val::Px(16.0)),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.12, 0.20, 0.32, 0.90)),
+            BackgroundColor(Color::srgba(0.10, 0.18, 0.30, 0.86)),
         ))
         .observe(
             |_click: On<PointerClick>, mut input: ResMut<PlayerInputState>| {
@@ -290,16 +360,16 @@ pub fn spawn_hud(mut commands: Commands) {
         .with_children(|btn| {
             btn.spawn((
                 UltimateButtonText,
-                Text::new("SUDO TEAM-UP: 0%"),
+                Text::new("TEAM-UP 0%"),
                 TextFont {
-                    font_size: FontSize::Px(16.0),
+                    font_size: FontSize::Px(15.0),
                     ..default()
                 },
                 TextColor(Color::WHITE),
             ));
         });
 
-    // Victory / Kernel Panic / Pause overlay (includes Roguelike Kernel Module draft in Endless).
+    // Victory / Kernel Panic / Pause overlay (with Endless Kernel Module draft cards).
     commands
         .spawn((
             MatchOverlay,
@@ -310,8 +380,8 @@ pub fn spawn_hud(mut commands: Commands) {
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
                 flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(16.0),
-                padding: UiRect::all(Val::Px(20.0)),
+                row_gap: Val::Px(18.0),
+                padding: UiRect::all(Val::Px(24.0)),
                 display: Display::None,
                 ..default()
             },
@@ -322,13 +392,12 @@ pub fn spawn_hud(mut commands: Commands) {
                 MatchOverlayTitle,
                 Text::new("MONOLITH OVERTHROWN!"),
                 TextFont {
-                    font_size: FontSize::Px(30.0),
+                    font_size: FontSize::Px(26.0),
                     ..default()
                 },
-                TextColor(Color::srgb(0.4, 1.0, 0.6)),
+                TextColor(Color::srgb(0.42, 1.0, 0.65)),
             ));
 
-            // Endless Roguelike Kernel Module Draft row (3 choices shown on Endless Victory).
             overlay
                 .spawn((
                     DraftModuleRow,
@@ -359,9 +428,9 @@ pub fn spawn_hud(mut commands: Commands) {
                         .with_children(|btn| {
                             btn.spawn((
                                 DraftModuleBtnText(idx),
-                                Text::new("LOAD MODULE"),
+                                Text::new("MODULE"),
                                 TextFont {
-                                    font_size: FontSize::Px(15.0),
+                                    font_size: FontSize::Px(14.0),
                                     ..default()
                                 },
                                 TextColor(Color::WHITE),
@@ -374,7 +443,7 @@ pub fn spawn_hud(mut commands: Commands) {
                 .spawn(Node {
                     flex_wrap: FlexWrap::Wrap,
                     justify_content: JustifyContent::Center,
-                    column_gap: Val::Px(14.0),
+                    column_gap: Val::Px(12.0),
                     row_gap: Val::Px(10.0),
                     ..default()
                 })
@@ -382,7 +451,7 @@ pub fn spawn_hud(mut commands: Commands) {
                     row.spawn((
                         NextStageButton,
                         Node {
-                            padding: UiRect::axes(Val::Px(22.0), Val::Px(12.0)),
+                            padding: UiRect::axes(Val::Px(20.0), Val::Px(12.0)),
                             border_radius: BorderRadius::all(Val::Px(12.0)),
                             ..default()
                         },
@@ -407,32 +476,7 @@ pub fn spawn_hud(mut commands: Commands) {
                             NextStageButtonText,
                             Text::new("NEXT STAGE ->"),
                             TextFont {
-                                font_size: FontSize::Px(18.0),
-                                ..default()
-                            },
-                            TextColor(Color::WHITE),
-                        ));
-                    });
-
-                    row.spawn((
-                        Node {
-                            padding: UiRect::axes(Val::Px(22.0), Val::Px(12.0)),
-                            border_radius: BorderRadius::all(Val::Px(12.0)),
-                            ..default()
-                        },
-                        BackgroundColor(Color::srgb(0.14, 0.62, 0.96)),
-                    ))
-                    .observe(
-                        |_click: On<PointerClick>, mut queue: ResMut<StageActionQueue>| {
-                            queue.restart_current = true;
-                        },
-                    )
-                    .with_children(|btn| {
-                        btn.spawn((
-                            LocalizedLabel(UiKey::PlayAgain),
-                            Text::new("PLAY AGAIN [R]"),
-                            TextFont {
-                                font_size: FontSize::Px(18.0),
+                                font_size: FontSize::Px(16.0),
                                 ..default()
                             },
                             TextColor(Color::WHITE),
@@ -445,7 +489,32 @@ pub fn spawn_hud(mut commands: Commands) {
                             border_radius: BorderRadius::all(Val::Px(12.0)),
                             ..default()
                         },
-                        BackgroundColor(Color::srgb(0.38, 0.28, 0.72)),
+                        BackgroundColor(Color::srgb(0.14, 0.58, 0.94)),
+                    ))
+                    .observe(
+                        |_click: On<PointerClick>, mut queue: ResMut<StageActionQueue>| {
+                            queue.restart_current = true;
+                        },
+                    )
+                    .with_children(|btn| {
+                        btn.spawn((
+                            LocalizedLabel(UiKey::PlayAgain),
+                            Text::new("PLAY AGAIN"),
+                            TextFont {
+                                font_size: FontSize::Px(16.0),
+                                ..default()
+                            },
+                            TextColor(Color::WHITE),
+                        ));
+                    });
+
+                    row.spawn((
+                        Node {
+                            padding: UiRect::axes(Val::Px(20.0), Val::Px(12.0)),
+                            border_radius: BorderRadius::all(Val::Px(12.0)),
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgb(0.32, 0.26, 0.62)),
                     ))
                     .observe(
                         |_click: On<PointerClick>, mut queue: ResMut<StageActionQueue>| {
@@ -455,9 +524,9 @@ pub fn spawn_hud(mut commands: Commands) {
                     .with_children(|btn| {
                         btn.spawn((
                             LocalizedLabel(UiKey::Repository),
-                            Text::new("THE REPOSITORY"),
+                            Text::new("MENU"),
                             TextFont {
-                                font_size: FontSize::Px(18.0),
+                                font_size: FontSize::Px(16.0),
                                 ..default()
                             },
                             TextColor(Color::WHITE),
@@ -466,7 +535,6 @@ pub fn spawn_hud(mut commands: Commands) {
                 });
         });
 
-    // "THE REPOSITORY" — Upgrades, Heroes, Campaign/Endless/Daily, Seasons, Settings & Trophies.
     spawn_repository_drawer(&mut commands);
 }
 
@@ -483,272 +551,333 @@ fn spawn_repository_drawer(commands: &mut Commands) {
                 display: Display::None,
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.02, 0.04, 0.09, 0.90)),
+            BackgroundColor(Color::srgba(0.02, 0.04, 0.09, 0.86)),
         ))
         .with_children(|backdrop| {
             backdrop
                 .spawn((
                     Node {
-                        width: Val::Percent(92.0),
-                        max_width: Val::Px(820.0),
+                        width: Val::Percent(90.0),
+                        max_width: Val::Px(640.0),
                         padding: UiRect::all(Val::Px(20.0)),
                         flex_direction: FlexDirection::Column,
-                        row_gap: Val::Px(12.0),
-                        border_radius: BorderRadius::all(Val::Px(16.0)),
+                        row_gap: Val::Px(14.0),
+                        border_radius: BorderRadius::all(Val::Px(18.0)),
                         ..default()
                     },
                     BackgroundColor(Color::srgb(0.07, 0.11, 0.19)),
                 ))
                 .with_children(|panel| {
+                    // Clean single-line header + Resume button.
+                    panel
+                        .spawn(Node {
+                            justify_content: JustifyContent::SpaceBetween,
+                            align_items: AlignItems::Center,
+                            column_gap: Val::Px(10.0),
+                            ..default()
+                        })
+                        .with_children(|hdr| {
+                            hdr.spawn((
+                                RepositoryHeaderText,
+                                Text::new("THE REPOSITORY  ·  0 Commits"),
+                                TextFont {
+                                    font_size: FontSize::Px(18.0),
+                                    ..default()
+                                },
+                                TextColor(Color::srgb(0.48, 0.94, 1.0)),
+                            ));
+                            spawn_localized_btn(
+                                hdr,
+                                UiKey::ResumeBattle,
+                                Color::srgb(0.16, 0.74, 0.42),
+                                |_click: On<PointerClick>, mut queue: ResMut<StageActionQueue>| {
+                                    queue.toggle_repository = true;
+                                },
+                            );
+                        });
+
+                    // Clean 5-tab navigation bar.
+                    panel
+                        .spawn(Node {
+                            flex_wrap: FlexWrap::Wrap,
+                            column_gap: Val::Px(6.0),
+                            row_gap: Val::Px(6.0),
+                            ..default()
+                        })
+                        .with_children(|tabs| {
+                            for (tab, key) in [
+                                (RepoTab::Upgrades, UiKey::TabUpgrades),
+                                (RepoTab::Heroes, UiKey::TabHeroes),
+                                (RepoTab::Stages, UiKey::TabStages),
+                                (RepoTab::Trophies, UiKey::TrophiesBtn),
+                                (RepoTab::Settings, UiKey::TabSettings),
+                            ] {
+                                tabs.spawn((
+                                    RepoTabButton(tab),
+                                    Node {
+                                        padding: UiRect::axes(Val::Px(12.0), Val::Px(8.0)),
+                                        border_radius: BorderRadius::all(Val::Px(9.0)),
+                                        ..default()
+                                    },
+                                    BackgroundColor(Color::srgb(0.14, 0.20, 0.32)),
+                                ))
+                                .observe(
+                                    move |_click: On<PointerClick>,
+                                          mut active: ResMut<RepositoryActiveTab>| {
+                                        active.0 = tab;
+                                    },
+                                )
+                                .with_children(|btn| {
+                                    btn.spawn((
+                                        LocalizedLabel(key),
+                                        Text::new(tr(ResolvedLang::En, key)),
+                                        TextFont {
+                                            font_size: FontSize::Px(13.0),
+                                            ..default()
+                                        },
+                                        TextColor(Color::WHITE),
+                                    ));
+                                });
+                            }
+                        });
+
+                    // Focused status line for the active tab only.
                     panel.spawn((
-                        RepositorySummaryText,
-                        Text::new("THE REPOSITORY — Commits: 0"),
+                        RepositoryTabInfoText,
+                        Text::new(""),
                         TextFont {
-                            font_size: FontSize::Px(18.0),
+                            font_size: FontSize::Px(14.0),
                             ..default()
                         },
-                        TextColor(Color::srgb(0.45, 0.94, 1.0)),
+                        TextColor(Color::srgb(0.84, 0.90, 0.98)),
                     ));
 
-                    // Main shop/stage/settings view (hidden while Trophies view is active).
+                    // TAB 1: UPGRADES
                     panel
                         .spawn((
-                            RepositoryMainControls,
+                            RepoTabPanel(RepoTab::Upgrades),
                             Node {
-                                flex_direction: FlexDirection::Column,
+                                flex_wrap: FlexWrap::Wrap,
+                                column_gap: Val::Px(10.0),
                                 row_gap: Val::Px(10.0),
                                 ..default()
                             },
                         ))
-                        .with_children(|main| {
-                            // Row 1: Upgrades & Launchers.
-                            main.spawn(Node {
-                                flex_wrap: FlexWrap::Wrap,
-                                column_gap: Val::Px(8.0),
-                                row_gap: Val::Px(8.0),
-                                ..default()
-                            })
-                            .with_children(|row| {
-                                spawn_localized_repo_btn(
-                                    row,
-                                    UiKey::UpgradeFireRate,
-                                    Color::srgb(0.14, 0.56, 0.88),
-                                    |_click: On<PointerClick>,
-                                     mut profile: ResMut<SaveProfile>,
-                                     mut upgrades: ResMut<RepositoryUpgrades>| {
-                                        let cost = RepositoryUpgrades::upgrade_cost(
-                                            upgrades.fire_rate_level,
-                                        );
-                                        if profile.total_commits >= cost
-                                            && upgrades.fire_rate_level < 10
-                                        {
-                                            profile.total_commits -= cost;
-                                            upgrades.fire_rate_level += 1;
-                                            profile.upgrades = upgrades.clone();
-                                            save_profile(&profile);
-                                        }
-                                    },
-                                );
-
-                                spawn_localized_repo_btn(
-                                    row,
-                                    UiKey::UpgradeSwarmHp,
-                                    Color::srgb(0.18, 0.64, 0.45),
-                                    |_click: On<PointerClick>,
-                                     mut profile: ResMut<SaveProfile>,
-                                     mut upgrades: ResMut<RepositoryUpgrades>| {
-                                        let cost = RepositoryUpgrades::upgrade_cost(
-                                            upgrades.unit_hp_level,
-                                        );
-                                        if profile.total_commits >= cost
-                                            && upgrades.unit_hp_level < 10
-                                        {
-                                            profile.total_commits -= cost;
-                                            upgrades.unit_hp_level += 1;
-                                            profile.upgrades = upgrades.clone();
-                                            save_profile(&profile);
-                                        }
-                                    },
-                                );
-
-                                spawn_localized_repo_btn(
-                                    row,
-                                    UiKey::UpgradePowerUps,
-                                    Color::srgb(0.75, 0.50, 0.14),
-                                    |_click: On<PointerClick>,
-                                     mut profile: ResMut<SaveProfile>,
-                                     mut upgrades: ResMut<RepositoryUpgrades>| {
-                                        let cost = RepositoryUpgrades::upgrade_cost(
-                                            upgrades.powerup_duration_level,
-                                        );
-                                        if profile.total_commits >= cost
-                                            && upgrades.powerup_duration_level < 10
-                                        {
-                                            profile.total_commits -= cost;
-                                            upgrades.powerup_duration_level += 1;
-                                            profile.upgrades = upgrades.clone();
-                                            save_profile(&profile);
-                                        }
-                                    },
-                                );
-
-                                spawn_localized_repo_btn(
-                                    row,
-                                    UiKey::CycleLauncher,
-                                    Color::srgb(0.45, 0.32, 0.80),
-                                    |_click: On<PointerClick>,
-                                     mut profile: ResMut<SaveProfile>,
-                                     mut upgrades: ResMut<RepositoryUpgrades>| {
-                                        let idx = LauncherKind::ALL
-                                            .iter()
-                                            .position(|&l| l == upgrades.selected_launcher)
-                                            .unwrap_or(0);
-                                        let next =
-                                            LauncherKind::ALL[(idx + 1) % LauncherKind::ALL.len()];
-                                        if upgrades.unlocked_launchers.contains(&next) {
-                                            upgrades.selected_launcher = next;
-                                        } else if profile.total_commits >= next.unlock_cost() {
-                                            profile.total_commits -= next.unlock_cost();
-                                            upgrades.unlocked_launchers.push(next);
-                                            upgrades.selected_launcher = next;
-                                        }
+                        .with_children(|row| {
+                            spawn_localized_btn(
+                                row,
+                                UiKey::UpgradeFireRate,
+                                Color::srgb(0.14, 0.56, 0.88),
+                                |_click: On<PointerClick>,
+                                 mut profile: ResMut<SaveProfile>,
+                                 mut upgrades: ResMut<RepositoryUpgrades>| {
+                                    let cost =
+                                        RepositoryUpgrades::upgrade_cost(upgrades.fire_rate_level);
+                                    if profile.total_commits >= cost && upgrades.fire_rate_level < 10
+                                    {
+                                        profile.total_commits -= cost;
+                                        upgrades.fire_rate_level += 1;
                                         profile.upgrades = upgrades.clone();
                                         save_profile(&profile);
-                                    },
-                                );
-                            });
-
-                            // Row 2: Cute Hero & Partner Team-Up Loadout.
-                            main.spawn(Node {
-                                flex_wrap: FlexWrap::Wrap,
-                                column_gap: Val::Px(8.0),
-                                row_gap: Val::Px(8.0),
-                                ..default()
-                            })
-                            .with_children(|row| {
-                                spawn_localized_repo_btn(
-                                    row,
-                                    UiKey::CyclePrimaryHero,
-                                    Color::srgb(0.12, 0.62, 0.72),
-                                    |_click: On<PointerClick>,
-                                     mut profile: ResMut<SaveProfile>,
-                                     mut loadout: ResMut<HeroLoadout>| {
-                                        let idx = HeroId::ALL
-                                            .iter()
-                                            .position(|&h| h == loadout.primary)
-                                            .unwrap_or(0);
-                                        let next = HeroId::ALL[(idx + 1) % HeroId::ALL.len()];
-                                        if loadout.unlocked_heroes.contains(&next) {
-                                            loadout.primary = next;
-                                        } else if profile.total_commits >= next.unlock_cost() {
-                                            profile.total_commits -= next.unlock_cost();
-                                            loadout.unlocked_heroes.push(next);
-                                            loadout.primary = next;
-                                        }
-                                        if loadout.partner == Some(loadout.primary) {
-                                            loadout.partner = loadout
-                                                .unlocked_heroes
-                                                .iter()
-                                                .copied()
-                                                .find(|&h| h != loadout.primary);
-                                        }
-                                        profile.primary_hero = loadout.primary;
-                                        profile.partner_hero = loadout.partner;
-                                        profile.unlocked_heroes = loadout.unlocked_heroes.clone();
+                                    }
+                                },
+                            );
+                            spawn_localized_btn(
+                                row,
+                                UiKey::UpgradeSwarmHp,
+                                Color::srgb(0.18, 0.64, 0.45),
+                                |_click: On<PointerClick>,
+                                 mut profile: ResMut<SaveProfile>,
+                                 mut upgrades: ResMut<RepositoryUpgrades>| {
+                                    let cost =
+                                        RepositoryUpgrades::upgrade_cost(upgrades.unit_hp_level);
+                                    if profile.total_commits >= cost && upgrades.unit_hp_level < 10 {
+                                        profile.total_commits -= cost;
+                                        upgrades.unit_hp_level += 1;
+                                        profile.upgrades = upgrades.clone();
                                         save_profile(&profile);
-                                    },
-                                );
-
-                                spawn_localized_repo_btn(
-                                    row,
-                                    UiKey::CyclePartner,
-                                    Color::srgb(0.86, 0.42, 0.16),
-                                    |_click: On<PointerClick>,
-                                     mut profile: ResMut<SaveProfile>,
-                                     mut loadout: ResMut<HeroLoadout>| {
-                                        let unlocked = &loadout.unlocked_heroes;
-                                        if unlocked.len() <= 1 {
-                                            return;
-                                        }
-                                        let cur = loadout.partner.unwrap_or(loadout.primary);
-                                        let idx =
-                                            unlocked.iter().position(|&h| h == cur).unwrap_or(0);
-                                        for step in 1..=unlocked.len() {
-                                            let cand = unlocked[(idx + step) % unlocked.len()];
-                                            if cand != loadout.primary {
-                                                loadout.partner = Some(cand);
-                                                break;
-                                            }
-                                        }
-                                        profile.partner_hero = loadout.partner;
-                                        save_profile(&profile);
-                                    },
-                                );
-                            });
-
-                            // Row 3: Campaign Stages 01-10 + Endless Rolling Release + Daily Build.
-                            main.spawn(Node {
-                                flex_wrap: FlexWrap::Wrap,
-                                column_gap: Val::Px(6.0),
-                                row_gap: Val::Px(6.0),
-                                ..default()
-                            })
-                            .with_children(|row| {
-                                for stage_idx in 0..10 {
-                                    spawn_repo_btn(
-                                        row,
-                                        &format!("S{:02}", stage_idx + 1),
-                                        Color::srgb(0.18, 0.26, 0.40),
-                                        move |_click: On<PointerClick>,
-                                              mut queue: ResMut<StageActionQueue>| {
-                                            queue.load_stage = Some(stage_idx);
-                                        },
+                                    }
+                                },
+                            );
+                            spawn_localized_btn(
+                                row,
+                                UiKey::UpgradePowerUps,
+                                Color::srgb(0.75, 0.50, 0.14),
+                                |_click: On<PointerClick>,
+                                 mut profile: ResMut<SaveProfile>,
+                                 mut upgrades: ResMut<RepositoryUpgrades>| {
+                                    let cost = RepositoryUpgrades::upgrade_cost(
+                                        upgrades.powerup_duration_level,
                                     );
-                                }
-                                spawn_repo_btn(
-                                    row,
-                                    "ENDLESS 11+ (ROLLING)",
-                                    Color::srgb(0.68, 0.22, 0.56),
-                                    |_click: On<PointerClick>,
-                                     mut queue: ResMut<StageActionQueue>| {
-                                        queue.start_endless = true;
-                                    },
-                                );
-                                spawn_repo_btn(
-                                    row,
-                                    "DAILY BUILD",
-                                    Color::srgb(0.82, 0.54, 0.12),
-                                    |_click: On<PointerClick>,
-                                     mut queue: ResMut<StageActionQueue>| {
-                                        queue.start_daily = true;
-                                    },
-                                );
-                            });
+                                    if profile.total_commits >= cost
+                                        && upgrades.powerup_duration_level < 10
+                                    {
+                                        profile.total_commits -= cost;
+                                        upgrades.powerup_duration_level += 1;
+                                        profile.upgrades = upgrades.clone();
+                                        save_profile(&profile);
+                                    }
+                                },
+                            );
+                            spawn_localized_btn(
+                                row,
+                                UiKey::CycleLauncher,
+                                Color::srgb(0.45, 0.32, 0.80),
+                                |_click: On<PointerClick>,
+                                 mut profile: ResMut<SaveProfile>,
+                                 mut upgrades: ResMut<RepositoryUpgrades>| {
+                                    let idx = LauncherKind::ALL
+                                        .iter()
+                                        .position(|&l| l == upgrades.selected_launcher)
+                                        .unwrap_or(0);
+                                    let next =
+                                        LauncherKind::ALL[(idx + 1) % LauncherKind::ALL.len()];
+                                    if upgrades.unlocked_launchers.contains(&next) {
+                                        upgrades.selected_launcher = next;
+                                    } else if profile.total_commits >= next.unlock_cost() {
+                                        profile.total_commits -= next.unlock_cost();
+                                        upgrades.unlocked_launchers.push(next);
+                                        upgrades.selected_launcher = next;
+                                    }
+                                    profile.upgrades = upgrades.clone();
+                                    save_profile(&profile);
+                                },
+                            );
                         });
 
-                    // Achievements / Trophies panel (toggled inside Repository).
+                    // TAB 2: HEROES & TEAM-UPS
                     panel
                         .spawn((
-                            RepositoryAchievementsPanel,
+                            RepoTabPanel(RepoTab::Heroes),
                             Node {
-                                flex_direction: FlexDirection::Column,
-                                row_gap: Val::Px(8.0),
-                                padding: UiRect::all(Val::Px(12.0)),
-                                border_radius: BorderRadius::all(Val::Px(10.0)),
+                                flex_wrap: FlexWrap::Wrap,
+                                column_gap: Val::Px(10.0),
+                                row_gap: Val::Px(10.0),
                                 display: Display::None,
                                 ..default()
                             },
-                            BackgroundColor(Color::srgb(0.04, 0.07, 0.13)),
+                        ))
+                        .with_children(|row| {
+                            spawn_localized_btn(
+                                row,
+                                UiKey::CyclePrimaryHero,
+                                Color::srgb(0.12, 0.62, 0.72),
+                                |_click: On<PointerClick>,
+                                 mut profile: ResMut<SaveProfile>,
+                                 mut loadout: ResMut<HeroLoadout>| {
+                                    let idx = HeroId::ALL
+                                        .iter()
+                                        .position(|&h| h == loadout.primary)
+                                        .unwrap_or(0);
+                                    let next = HeroId::ALL[(idx + 1) % HeroId::ALL.len()];
+                                    if loadout.unlocked_heroes.contains(&next) {
+                                        loadout.primary = next;
+                                    } else if profile.total_commits >= next.unlock_cost() {
+                                        profile.total_commits -= next.unlock_cost();
+                                        loadout.unlocked_heroes.push(next);
+                                        loadout.primary = next;
+                                    }
+                                    if loadout.partner == Some(loadout.primary) {
+                                        loadout.partner = loadout
+                                            .unlocked_heroes
+                                            .iter()
+                                            .copied()
+                                            .find(|&h| h != loadout.primary);
+                                    }
+                                    profile.primary_hero = loadout.primary;
+                                    profile.partner_hero = loadout.partner;
+                                    profile.unlocked_heroes = loadout.unlocked_heroes.clone();
+                                    save_profile(&profile);
+                                },
+                            );
+                            spawn_localized_btn(
+                                row,
+                                UiKey::CyclePartner,
+                                Color::srgb(0.86, 0.42, 0.16),
+                                |_click: On<PointerClick>,
+                                 mut profile: ResMut<SaveProfile>,
+                                 mut loadout: ResMut<HeroLoadout>| {
+                                    let unlocked = &loadout.unlocked_heroes;
+                                    if unlocked.len() <= 1 {
+                                        return;
+                                    }
+                                    let cur = loadout.partner.unwrap_or(loadout.primary);
+                                    let idx = unlocked.iter().position(|&h| h == cur).unwrap_or(0);
+                                    for step in 1..=unlocked.len() {
+                                        let cand = unlocked[(idx + step) % unlocked.len()];
+                                        if cand != loadout.primary {
+                                            loadout.partner = Some(cand);
+                                            break;
+                                        }
+                                    }
+                                    profile.partner_hero = loadout.partner;
+                                    save_profile(&profile);
+                                },
+                            );
+                        });
+
+                    // TAB 3: STAGES, ENDLESS & DAILY BUILD
+                    panel
+                        .spawn((
+                            RepoTabPanel(RepoTab::Stages),
+                            Node {
+                                flex_wrap: FlexWrap::Wrap,
+                                column_gap: Val::Px(8.0),
+                                row_gap: Val::Px(8.0),
+                                display: Display::None,
+                                ..default()
+                            },
+                        ))
+                        .with_children(|row| {
+                            for stage_idx in 0..10 {
+                                spawn_plain_btn(
+                                    row,
+                                    &format!("S{:02}", stage_idx + 1),
+                                    Color::srgb(0.18, 0.28, 0.44),
+                                    move |_click: On<PointerClick>,
+                                          mut queue: ResMut<StageActionQueue>| {
+                                        queue.load_stage = Some(stage_idx);
+                                    },
+                                );
+                            }
+                            spawn_plain_btn(
+                                row,
+                                "ENDLESS 11+",
+                                Color::srgb(0.68, 0.22, 0.56),
+                                |_click: On<PointerClick>, mut queue: ResMut<StageActionQueue>| {
+                                    queue.start_endless = true;
+                                },
+                            );
+                            spawn_plain_btn(
+                                row,
+                                "DAILY BUILD",
+                                Color::srgb(0.82, 0.54, 0.12),
+                                |_click: On<PointerClick>, mut queue: ResMut<StageActionQueue>| {
+                                    queue.start_daily = true;
+                                },
+                            );
+                        });
+
+                    // TAB 4: ACHIEVEMENTS / TROPHIES
+                    panel
+                        .spawn((
+                            RepoTabPanel(RepoTab::Trophies),
+                            Node {
+                                flex_direction: FlexDirection::Column,
+                                row_gap: Val::Px(8.0),
+                                display: Display::None,
+                                ..default()
+                            },
                         ))
                         .with_children(|ach| {
                             ach.spawn((
                                 RepositoryAchievementsText,
-                                Text::new("ACHIEVEMENTS"),
+                                Text::new(""),
                                 TextFont {
-                                    font_size: FontSize::Px(12.5),
+                                    font_size: FontSize::Px(12.0),
                                     ..default()
                                 },
-                                TextColor(Color::srgb(0.92, 0.96, 1.0)),
+                                TextColor(Color::srgb(0.90, 0.95, 1.0)),
                             ));
                             ach.spawn((
                                 PlayGamesUiButton,
@@ -766,7 +895,7 @@ fn spawn_repository_drawer(commands: &mut Commands) {
                             .with_children(|btn| {
                                 btn.spawn((
                                     LocalizedLabel(UiKey::OpenPlayGames),
-                                    Text::new("OPEN GOOGLE PLAY ACHIEVEMENTS"),
+                                    Text::new("GOOGLE PLAY ACHIEVEMENTS"),
                                     TextFont {
                                         font_size: FontSize::Px(13.0),
                                         ..default()
@@ -776,29 +905,48 @@ fn spawn_repository_drawer(commands: &mut Commands) {
                             });
                         });
 
-                    // Footer row: Settings, Seasonal Theme Cycle, Language EN/DE, Trophies & Resume.
+                    // TAB 5: SETTINGS (Language, Season, Quality, FPS Mode, Opt-in FPS Counter, Audio)
                     panel
-                        .spawn(Node {
-                            flex_wrap: FlexWrap::Wrap,
-                            column_gap: Val::Px(8.0),
-                            row_gap: Val::Px(8.0),
-                            ..default()
-                        })
+                        .spawn((
+                            RepoTabPanel(RepoTab::Settings),
+                            Node {
+                                flex_wrap: FlexWrap::Wrap,
+                                column_gap: Val::Px(10.0),
+                                row_gap: Val::Px(10.0),
+                                display: Display::None,
+                                ..default()
+                            },
+                        ))
                         .with_children(|row| {
-                            spawn_localized_repo_btn(
+                            spawn_localized_btn(
                                 row,
-                                UiKey::CycleFps,
-                                Color::srgb(0.22, 0.48, 0.34),
+                                UiKey::CycleLanguage,
+                                Color::srgb(0.24, 0.44, 0.68),
                                 |_click: On<PointerClick>,
                                  mut settings: ResMut<AppSettings>,
+                                 mut active_lang: ResMut<ActiveLanguage>,
                                  mut profile: ResMut<SaveProfile>| {
-                                    settings.frame_rate_mode = settings.frame_rate_mode.next();
+                                    settings.language = settings.language.next();
+                                    active_lang.apply_preference(settings.language);
                                     profile.settings = settings.clone();
                                     save_profile(&profile);
                                 },
                             );
-
-                            spawn_localized_repo_btn(
+                            spawn_localized_btn(
+                                row,
+                                UiKey::CycleSeason,
+                                Color::srgb(0.76, 0.32, 0.38),
+                                |_click: On<PointerClick>,
+                                 mut settings: ResMut<AppSettings>,
+                                 mut season: ResMut<ActiveSeason>,
+                                 mut profile: ResMut<SaveProfile>| {
+                                    settings.season_preference = settings.season_preference.next();
+                                    season.apply_preference(settings.season_preference);
+                                    profile.settings = settings.clone();
+                                    save_profile(&profile);
+                                },
+                            );
+                            spawn_localized_btn(
                                 row,
                                 UiKey::CycleQuality,
                                 Color::srgb(0.28, 0.38, 0.60),
@@ -815,38 +963,31 @@ fn spawn_repository_drawer(commands: &mut Commands) {
                                     save_profile(&profile);
                                 },
                             );
-
-                            spawn_localized_repo_btn(
+                            spawn_localized_btn(
                                 row,
-                                UiKey::CycleSeason,
-                                Color::srgb(0.76, 0.32, 0.38),
+                                UiKey::CycleFps,
+                                Color::srgb(0.22, 0.48, 0.34),
                                 |_click: On<PointerClick>,
                                  mut settings: ResMut<AppSettings>,
-                                 mut season: ResMut<ActiveSeason>,
                                  mut profile: ResMut<SaveProfile>| {
-                                    settings.season_preference = settings.season_preference.next();
-                                    season.apply_preference(settings.season_preference);
+                                    settings.frame_rate_mode = settings.frame_rate_mode.next();
                                     profile.settings = settings.clone();
                                     save_profile(&profile);
                                 },
                             );
-
-                            spawn_localized_repo_btn(
+                            spawn_localized_btn(
                                 row,
-                                UiKey::CycleLanguage,
-                                Color::srgb(0.24, 0.44, 0.68),
+                                UiKey::ToggleShowFps,
+                                Color::srgb(0.24, 0.34, 0.46),
                                 |_click: On<PointerClick>,
                                  mut settings: ResMut<AppSettings>,
-                                 mut active_lang: ResMut<ActiveLanguage>,
                                  mut profile: ResMut<SaveProfile>| {
-                                    settings.language = settings.language.next();
-                                    active_lang.apply_preference(settings.language);
+                                    settings.show_fps = !settings.show_fps;
                                     profile.settings = settings.clone();
                                     save_profile(&profile);
                                 },
                             );
-
-                            spawn_localized_repo_btn(
+                            spawn_localized_btn(
                                 row,
                                 UiKey::ToggleAudio,
                                 Color::srgb(0.50, 0.30, 0.42),
@@ -862,31 +1003,12 @@ fn spawn_repository_drawer(commands: &mut Commands) {
                                     save_profile(&profile);
                                 },
                             );
-
-                            spawn_localized_repo_btn(
-                                row,
-                                UiKey::TrophiesBtn,
-                                Color::srgb(0.82, 0.58, 0.14),
-                                |_click: On<PointerClick>,
-                                 mut tab: ResMut<RepositoryAchievementsTab>| {
-                                    tab.0 = !tab.0;
-                                },
-                            );
-
-                            spawn_localized_repo_btn(
-                                row,
-                                UiKey::ResumeBattle,
-                                Color::srgb(0.16, 0.78, 0.44),
-                                |_click: On<PointerClick>, mut queue: ResMut<StageActionQueue>| {
-                                    queue.toggle_repository = true;
-                                },
-                            );
                         });
                 });
         });
 }
 
-fn spawn_localized_repo_btn<M>(
+fn spawn_localized_btn<M>(
     parent: &mut ChildSpawnerCommands,
     key: UiKey,
     bg: Color,
@@ -895,8 +1017,8 @@ fn spawn_localized_repo_btn<M>(
     parent
         .spawn((
             Node {
-                padding: UiRect::axes(Val::Px(11.0), Val::Px(7.0)),
-                border_radius: BorderRadius::all(Val::Px(8.0)),
+                padding: UiRect::axes(Val::Px(13.0), Val::Px(9.0)),
+                border_radius: BorderRadius::all(Val::Px(10.0)),
                 ..default()
             },
             BackgroundColor(bg),
@@ -905,9 +1027,9 @@ fn spawn_localized_repo_btn<M>(
         .with_children(|btn| {
             btn.spawn((
                 LocalizedLabel(key),
-                Text::new(tr(crate::i18n::ResolvedLang::En, key)),
+                Text::new(tr(ResolvedLang::En, key)),
                 TextFont {
-                    font_size: FontSize::Px(12.5),
+                    font_size: FontSize::Px(13.0),
                     ..default()
                 },
                 TextColor(Color::WHITE),
@@ -915,7 +1037,7 @@ fn spawn_localized_repo_btn<M>(
         });
 }
 
-fn spawn_repo_btn<M>(
+fn spawn_plain_btn<M>(
     parent: &mut ChildSpawnerCommands,
     label: &str,
     bg: Color,
@@ -924,8 +1046,8 @@ fn spawn_repo_btn<M>(
     parent
         .spawn((
             Node {
-                padding: UiRect::axes(Val::Px(11.0), Val::Px(7.0)),
-                border_radius: BorderRadius::all(Val::Px(8.0)),
+                padding: UiRect::axes(Val::Px(13.0), Val::Px(9.0)),
+                border_radius: BorderRadius::all(Val::Px(10.0)),
                 ..default()
             },
             BackgroundColor(bg),
@@ -935,7 +1057,7 @@ fn spawn_repo_btn<M>(
             btn.spawn((
                 Text::new(label.to_string()),
                 TextFont {
-                    font_size: FontSize::Px(12.5),
+                    font_size: FontSize::Px(13.0),
                     ..default()
                 },
                 TextColor(Color::WHITE),
@@ -960,139 +1082,131 @@ pub fn sync_localized_labels(
 pub fn update_hud_status(
     diagnostics: Res<DiagnosticsStore>,
     settings: Res<AppSettings>,
-    active_lang: Res<ActiveLanguage>,
     layout: Res<DisplayLayoutInfo>,
-    loadout: Res<HeroLoadout>,
     stats: Res<MatchStats>,
-    powerups: Res<ActivePowerUps>,
-    season: Res<ActiveSeason>,
-    endless: Res<EndlessRunState>,
     base_q: Query<&EnemyBase>,
-    mut top_bar_q: Query<&mut Node, With<HudTopBar>>,
-    mut base_hp_q: Query<
+    mut top_bar_q: Query<
+        &mut Node,
+        (
+            With<HudTopBar>,
+            Without<HudHpFill>,
+            Without<OptionalFpsPill>,
+            Without<TransientAdvisoryBox>,
+        ),
+    >,
+    mut hp_fill_q: Query<
+        &mut Node,
+        (
+            With<HudHpFill>,
+            Without<HudTopBar>,
+            Without<OptionalFpsPill>,
+            Without<TransientAdvisoryBox>,
+        ),
+    >,
+    mut fps_pill_q: Query<
+        &mut Node,
+        (
+            With<OptionalFpsPill>,
+            Without<HudTopBar>,
+            Without<HudHpFill>,
+            Without<TransientAdvisoryBox>,
+        ),
+    >,
+    mut adv_box_q: Query<
+        &mut Node,
+        (
+            With<TransientAdvisoryBox>,
+            Without<HudTopBar>,
+            Without<HudHpFill>,
+            Without<OptionalFpsPill>,
+        ),
+    >,
+    mut stage_badge_q: Query<
         &mut Text,
         (
-            With<BaseHpText>,
-            Without<PerfText>,
-            Without<LoadoutText>,
+            With<StageBadgeText>,
+            Without<CommitsPillText>,
+            Without<OptionalFpsText>,
             Without<AdvisoryText>,
         ),
     >,
-    mut perf_q: Query<
+    mut commits_q: Query<
         &mut Text,
         (
-            With<PerfText>,
-            Without<BaseHpText>,
-            Without<LoadoutText>,
+            With<CommitsPillText>,
+            Without<StageBadgeText>,
+            Without<OptionalFpsText>,
             Without<AdvisoryText>,
         ),
     >,
-    mut loadout_q: Query<
+    mut fps_text_q: Query<
         &mut Text,
         (
-            With<LoadoutText>,
-            Without<BaseHpText>,
-            Without<PerfText>,
+            With<OptionalFpsText>,
+            Without<StageBadgeText>,
+            Without<CommitsPillText>,
             Without<AdvisoryText>,
         ),
     >,
-    mut adv_q: Query<
+    mut adv_text_q: Query<
         &mut Text,
         (
             With<AdvisoryText>,
-            Without<BaseHpText>,
-            Without<PerfText>,
-            Without<LoadoutText>,
+            Without<StageBadgeText>,
+            Without<CommitsPillText>,
+            Without<OptionalFpsText>,
         ),
     >,
 ) {
-    let lang = active_lang.lang;
-
     if let Ok(mut top_node) = top_bar_q.single_mut() {
         top_node.top = Val::Px(12.0 + layout.safe_insets.top);
         top_node.left = Val::Px(14.0 + layout.safe_insets.left);
         top_node.right = Val::Px(14.0 + layout.safe_insets.right);
     }
 
+    if let Ok(mut text) = stage_badge_q.single_mut() {
+        **text = format!("S{:02}", stats.level_index.max(1));
+    }
+
     if let Ok(base) = base_q.single()
-        && let Ok(mut text) = base_hp_q.single_mut()
+        && let Ok(mut fill) = hp_fill_q.single_mut()
     {
-        **text = format!(
-            "{} | HP: {:.0}/{:.0} | +{} Commits",
-            stats.stage_name, base.hp, base.max_hp, stats.commits_earned
-        );
+        let pct = ((base.hp / base.max_hp.max(1.0)) * 100.0).clamp(0.0, 100.0);
+        fill.width = Val::Percent(pct);
     }
 
-    if let Ok(mut text) = loadout_q.single_mut() {
-        let partner = loadout.partner.map(HeroId::display_name).unwrap_or("Solo");
-        let combo = TeamUpKind::for_pair(loadout.primary, loadout.partner)
-            .map(TeamUpKind::display_name)
-            .unwrap_or("Solo");
-        let mods_tag = if endless.active && !endless.loaded_modules.is_empty() {
-            format!(" | {} mods", endless.loaded_modules.len())
+    if let Ok(mut text) = commits_q.single_mut() {
+        **text = format!("+{} c", stats.commits_earned);
+    }
+
+    if let Ok(mut pill) = fps_pill_q.single_mut() {
+        pill.display = if settings.show_fps {
+            Display::Flex
         } else {
-            String::new()
+            Display::None
         };
-        **text = format!(
-            "{} + {} ({}){mods_tag}",
-            loadout.primary.display_name(),
-            partner,
-            combo
-        );
     }
-
-    if let Ok(mut text) = perf_q.single_mut() {
+    if settings.show_fps
+        && let Ok(mut text) = fps_text_q.single_mut()
+    {
         let fps = diagnostics
             .get(&FrameTimeDiagnosticsPlugin::FPS)
             .and_then(|d| d.smoothed())
             .unwrap_or(0.0);
-        let posture_tag = match layout.posture {
-            FoldPosture::Flat => "",
-            FoldPosture::Tabletop => " | Tabletop",
-            FoldPosture::Book => " | Book",
-        };
-        let season_tag = if season.season != SeasonId::None {
-            format!(" | {}", tr_season_short(lang, season.season))
-        } else {
-            String::new()
-        };
-        **text = format!(
-            "{fps:.0} FPS | {:?} | {}{posture_tag}{season_tag}",
-            settings.quality,
-            tr_fps_mode(lang, settings.frame_rate_mode)
-        );
+        **text = format!("{fps:.0} FPS");
     }
 
-    if let Ok(mut text) = adv_q.single_mut() {
+    // Transient event alert: completely hidden during normal combat!
+    if let Ok(mut box_node) = adv_box_q.single_mut() {
         if stats.advisory_timer > 0.0
             && let Some(ref msg) = stats.last_advisory
         {
-            **text = msg.clone();
-        } else if powerups.overclock_secs > 0.0
-            || powerups.twin_stream_secs > 0.0
-            || powerups.enemy_freeze_secs > 0.0
-        {
-            let prefix = if active_lang.is_de() {
-                "AKTIVE BUFFS"
-            } else {
-                "ACTIVE BUFFS"
-            };
-            **text = format!(
-                "{prefix}: Overclock {:.1}s | Twin {:.1}s | Freeze {:.1}s",
-                powerups.overclock_secs, powerups.twin_stream_secs, powerups.enemy_freeze_secs
-            );
-        } else if season.season != SeasonId::None {
-            **text = tr_season_banner(lang, season.season).to_string();
-        } else if endless.active && !endless.mutators.is_empty() {
-            let flags = endless
-                .mutators
-                .iter()
-                .map(|m| format!("{} ({})", m.flag_name(), tr_mutator_desc(lang, *m)))
-                .collect::<Vec<_>>()
-                .join("  |  ");
-            **text = format!("ROLLING FLAGS: {flags}");
+            box_node.display = Display::Flex;
+            if let Ok(mut text) = adv_text_q.single_mut() {
+                **text = msg.clone();
+            }
         } else {
-            **text = tr(lang, UiKey::ControlsHint).to_string();
+            box_node.display = Display::None;
         }
     }
 }
@@ -1111,14 +1225,14 @@ pub fn update_ultimate_button(
             **text = if ready {
                 tr(lang, UiKey::TeamUpReady).to_string()
             } else {
-                format!("{}: {pct:.0}%", tr(lang, UiKey::TeamUpCharging))
+                format!("{} {pct:.0}%", tr(lang, UiKey::TeamUpCharging))
             };
         }
         if let Ok(mut bg) = ult_btn_q.single_mut() {
             bg.0 = if ready {
                 Color::srgb(0.98, 0.62, 0.10)
             } else {
-                Color::srgba(0.12, 0.20, 0.32, 0.88)
+                Color::srgba(0.10, 0.18, 0.30, 0.86)
             };
         }
     }
@@ -1133,47 +1247,41 @@ pub fn update_repository_drawer(
     season: Res<ActiveSeason>,
     active_lang: Res<ActiveLanguage>,
     repo_open: Res<RepositoryMenuOpen>,
-    ach_tab: Res<RepositoryAchievementsTab>,
+    active_tab: Res<RepositoryActiveTab>,
     mut drawer_q: Query<
         &mut Node,
         (
             With<RepositoryDrawer>,
-            Without<RepositoryMainControls>,
-            Without<RepositoryAchievementsPanel>,
+            Without<RepoTabPanel>,
             Without<PlayGamesUiButton>,
         ),
     >,
-    mut main_ctrl_q: Query<
-        &mut Node,
-        (
-            With<RepositoryMainControls>,
-            Without<RepositoryDrawer>,
-            Without<RepositoryAchievementsPanel>,
-            Without<PlayGamesUiButton>,
-        ),
+    mut tab_panels_q: Query<
+        (&RepoTabPanel, &mut Node),
+        (Without<RepositoryDrawer>, Without<PlayGamesUiButton>),
     >,
-    mut ach_panel_q: Query<
-        &mut Node,
-        (
-            With<RepositoryAchievementsPanel>,
-            Without<RepositoryDrawer>,
-            Without<RepositoryMainControls>,
-            Without<PlayGamesUiButton>,
-        ),
-    >,
+    mut tab_btns_q: Query<(&RepoTabButton, &mut BackgroundColor)>,
     mut play_btn_q: Query<
         &mut Node,
         (
             With<PlayGamesUiButton>,
             Without<RepositoryDrawer>,
-            Without<RepositoryMainControls>,
-            Without<RepositoryAchievementsPanel>,
+            Without<RepoTabPanel>,
         ),
     >,
-    mut repo_text_q: Query<
+    mut hdr_text_q: Query<
         &mut Text,
         (
-            With<RepositorySummaryText>,
+            With<RepositoryHeaderText>,
+            Without<RepositoryTabInfoText>,
+            Without<RepositoryAchievementsText>,
+        ),
+    >,
+    mut info_text_q: Query<
+        &mut Text,
+        (
+            With<RepositoryTabInfoText>,
+            Without<RepositoryHeaderText>,
             Without<RepositoryAchievementsText>,
         ),
     >,
@@ -1181,13 +1289,11 @@ pub fn update_repository_drawer(
         &mut Text,
         (
             With<RepositoryAchievementsText>,
-            Without<RepositorySummaryText>,
+            Without<RepositoryHeaderText>,
+            Without<RepositoryTabInfoText>,
         ),
     >,
 ) {
-    let lang = active_lang.lang;
-    let is_de = active_lang.is_de();
-
     if let Ok(mut drawer_node) = drawer_q.single_mut() {
         drawer_node.display = if repo_open.0 {
             Display::Flex
@@ -1195,109 +1301,139 @@ pub fn update_repository_drawer(
             Display::None
         };
     }
+    if !repo_open.0 {
+        return;
+    }
 
-    if repo_open.0 {
-        if let Ok(mut main_node) = main_ctrl_q.single_mut() {
-            main_node.display = if ach_tab.0 {
-                Display::None
-            } else {
-                Display::Flex
-            };
-        }
-        if let Ok(mut ach_node) = ach_panel_q.single_mut() {
-            ach_node.display = if ach_tab.0 {
-                Display::Flex
-            } else {
-                Display::None
-            };
-        }
-        if let Ok(mut pg_node) = play_btn_q.single_mut() {
-            pg_node.display = if ach_tab.0 && platform_achievements_available() {
-                Display::Flex
-            } else {
-                Display::None
-            };
-        }
+    let lang = active_lang.lang;
+    let is_de = active_lang.is_de();
+    let current = active_tab.0;
 
-        if let Ok(mut text) = repo_text_q.single_mut() {
-            let partner = loadout.partner.map(HeroId::display_name).unwrap_or("None");
-            let audio = if settings.master_volume > 0.01 {
-                if is_de { "AN" } else { "ON" }
-            } else if is_de {
-                "STUMM"
-            } else {
-                "MUTED"
-            };
-            let best_label = if is_de {
-                "Rekord Endless"
-            } else {
-                "Best Endless"
-            };
-            let lang_label = if is_de { "Sprache" } else { "Lang" };
-            **text = format!(
-                "THE REPOSITORY | Commits: {} | {best_label}: S{:02} | Achievements: {}/{} | Season: {} ({}) | {lang_label}: {}\nLauncher: {} | Fire Lv.{} HP Lv.{} Buff Lv.{} | {} + {} | Audio: {}",
-                profile.total_commits,
-                profile.highest_endless_stage.max(10),
-                profile.achievements.unlocked_count(),
-                AchievementProgress::total_count(),
-                tr_season_pref(lang, settings.season_preference),
-                tr_season_short(lang, season.season),
-                lang.code(),
+    for (panel, mut node) in &mut tab_panels_q {
+        node.display = if panel.0 == current {
+            Display::Flex
+        } else {
+            Display::None
+        };
+    }
+    for (btn, mut bg) in &mut tab_btns_q {
+        bg.0 = if btn.0 == current {
+            Color::srgb(0.18, 0.56, 0.92)
+        } else {
+            Color::srgb(0.13, 0.19, 0.30)
+        };
+    }
+    if let Ok(mut pg_node) = play_btn_q.single_mut() {
+        pg_node.display = if current == RepoTab::Trophies && platform_achievements_available() {
+            Display::Flex
+        } else {
+            Display::None
+        };
+    }
+
+    if let Ok(mut text) = hdr_text_q.single_mut() {
+        **text = format!("THE REPOSITORY  ·  {} Commits", profile.total_commits);
+    }
+
+    if let Ok(mut text) = info_text_q.single_mut() {
+        **text = match current {
+            RepoTab::Upgrades => format!(
+                "Launcher: {}  ·  Fire Lv.{} ({}c)  ·  HP Lv.{} ({}c)  ·  Power-Ups Lv.{} ({}c)",
                 upgrades.selected_launcher.display_name(),
                 upgrades.fire_rate_level,
+                RepositoryUpgrades::upgrade_cost(upgrades.fire_rate_level),
                 upgrades.unit_hp_level,
+                RepositoryUpgrades::upgrade_cost(upgrades.unit_hp_level),
                 upgrades.powerup_duration_level,
-                loadout.primary.display_name(),
-                partner,
-                audio,
-            );
-        }
-
-        if ach_tab.0
-            && let Ok(mut text) = ach_text_q.single_mut()
-        {
-            let mut lines = Vec::with_capacity(ACHIEVEMENT_CATALOG.len() + 2);
-            let daily_lbl = if is_de {
-                "Daily Build Rekord"
-            } else {
-                "Daily Best"
-            };
-            lines.push(format!(
-                "ACHIEVEMENTS ({}/{})  |  {daily_lbl} ({}): Stage +{}",
+                RepositoryUpgrades::upgrade_cost(upgrades.powerup_duration_level),
+            ),
+            RepoTab::Heroes => {
+                let partner = loadout.partner.map(HeroId::display_name).unwrap_or("None");
+                let combo = TeamUpKind::for_pair(loadout.primary, loadout.partner)
+                    .map(TeamUpKind::display_name)
+                    .unwrap_or("Solo");
+                format!(
+                    "{} + {}  ·  Team-Up: {}",
+                    loadout.primary.display_name(),
+                    partner,
+                    combo
+                )
+            }
+            RepoTab::Stages => {
+                if is_de {
+                    format!(
+                        "Aktuell: Stage {:02}  ·  Endless Rekord: S{:02}  ·  Daily Rekord: +{}",
+                        profile.current_stage + 1,
+                        profile.highest_endless_stage.max(10),
+                        profile.daily_best_depth,
+                    )
+                } else {
+                    format!(
+                        "Current: Stage {:02}  ·  Best Endless: S{:02}  ·  Daily Best: +{}",
+                        profile.current_stage + 1,
+                        profile.highest_endless_stage.max(10),
+                        profile.daily_best_depth,
+                    )
+                }
+            }
+            RepoTab::Trophies => format!(
+                "Achievements: {}/{}",
                 profile.achievements.unlocked_count(),
                 AchievementProgress::total_count(),
-                if profile.daily_best_date.is_empty() {
-                    "--"
-                } else {
-                    profile.daily_best_date.as_str()
-                },
-                profile.daily_best_depth,
-            ));
-            for def in ACHIEVEMENT_CATALOG {
-                let done = profile.achievements.is_unlocked(def.id);
-                let count = profile.achievements.count(def.id);
-                let badge = if done {
-                    if is_de {
-                        "[FERTIG]".to_string()
-                    } else {
-                        "[DONE]".to_string()
-                    }
-                } else if def.target > 1 {
-                    format!("[{count}/{}]", def.target)
+            ),
+            RepoTab::Settings => {
+                let audio = if settings.master_volume > 0.01 {
+                    if is_de { "AN" } else { "ON" }
                 } else if is_de {
-                    "[GESPERRT]".to_string()
+                    "AUS"
                 } else {
-                    "[LOCKED]".to_string()
+                    "OFF"
                 };
-                lines.push(format!(
-                    "{badge} {} — {} (+{}c)",
-                    def.title,
-                    tr_achievement_desc(lang, def.id),
-                    def.reward_commits
-                ));
+                let fps_vis = if settings.show_fps {
+                    if is_de { "AN" } else { "ON" }
+                } else if is_de {
+                    "AUS"
+                } else {
+                    "OFF"
+                };
+                format!(
+                    "{}  ·  Season: {} ({})  ·  {:?}  ·  {}  ·  FPS: {fps_vis}  ·  Audio: {audio}",
+                    lang.code(),
+                    tr_season_pref(lang, settings.season_preference),
+                    tr_season_short(lang, season.season),
+                    settings.quality,
+                    tr_fps_mode(lang, settings.frame_rate_mode),
+                )
             }
-            **text = lines.join("\n");
+        };
+    }
+
+    if current == RepoTab::Trophies
+        && let Ok(mut text) = ach_text_q.single_mut()
+    {
+        let mut lines = Vec::with_capacity(ACHIEVEMENT_CATALOG.len());
+        for def in ACHIEVEMENT_CATALOG {
+            let done = profile.achievements.is_unlocked(def.id);
+            let count = profile.achievements.count(def.id);
+            let badge = if done {
+                if is_de {
+                    "[FERTIG]".to_string()
+                } else {
+                    "[DONE]".to_string()
+                }
+            } else if def.target > 1 {
+                format!("[{count}/{}]", def.target)
+            } else {
+                "[ - ]".to_string()
+            };
+            lines.push(format!(
+                "{badge} {} — {} (+{}c)",
+                def.title,
+                tr_achievement_desc(lang, def.id),
+                def.reward_commits
+            ));
         }
+        **text = lines.join("\n");
     }
 }
 
@@ -1394,7 +1530,7 @@ pub fn update_overlay_and_toasts(
                 } else {
                     "ACHIEVEMENT UNLOCKED"
                 };
-                **text = format!("{prefix}: {title} (+{reward} Commits)");
+                **text = format!("{prefix}: {title} (+{reward} c)");
             }
         } else {
             box_node.display = Display::None;
@@ -1453,41 +1589,29 @@ pub fn update_overlay_and_toasts(
                     if show_draft {
                         **title = if is_de {
                             format!(
-                                "ROLLING STAGE {} GESCHAFFT! (+{}c) — KERNEL MODULE WÄHLEN:",
+                                "STAGE {} GESCHAFFT! (+{}c) — KERNEL MODULE:",
                                 stats.level_index, stats.commits_earned
                             )
                         } else {
                             format!(
-                                "ROLLING STAGE {} CLEARED! (+{}c) — LOAD A KERNEL MODULE:",
+                                "STAGE {} CLEARED! (+{}c) — PICK A KERNEL MODULE:",
                                 stats.level_index, stats.commits_earned
                             )
                         };
                     } else {
                         **title = if is_de {
-                            format!(
-                                "MONOLITH BESIEGT! (+{} Commits, {} CVEs gepatcht)",
-                                stats.commits_earned, stats.cves_neutralized
-                            )
+                            format!("MONOLITH BESIEGT! (+{} Commits)", stats.commits_earned)
                         } else {
-                            format!(
-                                "MONOLITH OVERTHROWN! (+{} Commits, {} CVEs Patched)",
-                                stats.commits_earned, stats.cves_neutralized
-                            )
+                            format!("MONOLITH OVERTHROWN! (+{} Commits)", stats.commits_earned)
                         };
                     }
                 }
                 MatchState::KernelPanic => {
                     if endless.active {
                         **title = if is_de {
-                            format!(
-                                "KERNEL PANIC! — Endless Run beendet bei Stage {}",
-                                stats.level_index
-                            )
+                            format!("KERNEL PANIC! — Stage {} erreicht", stats.level_index)
                         } else {
-                            format!(
-                                "KERNEL PANIC! — Endless Run Ended at Stage {}",
-                                stats.level_index
-                            )
+                            format!("KERNEL PANIC! — Reached Stage {}", stats.level_index)
                         };
                     } else {
                         **title = tr(lang, UiKey::KernelPanicTitle).to_string();

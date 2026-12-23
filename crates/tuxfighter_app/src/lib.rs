@@ -7,6 +7,7 @@ pub mod interpolation;
 pub mod render;
 pub mod save;
 pub mod settings;
+pub mod textures;
 pub mod ui;
 pub mod vfx;
 
@@ -28,7 +29,7 @@ use crate::achievements::{AchievementToastQueue, evaluate_victory_achievements};
 use crate::i18n::ActiveLanguage;
 use crate::save::{SaveProfile, save_profile};
 use crate::settings::{DisplayLayoutInfo, current_calendar_ymd};
-use crate::ui::{RepositoryAchievementsTab, RepositoryMenuOpen, StageActionQueue};
+use crate::ui::{RepoTab, RepositoryActiveTab, RepositoryMenuOpen, StageActionQueue};
 use crate::vfx::CameraShake;
 
 pub struct TuxFighterAppPlugin;
@@ -55,7 +56,7 @@ impl Plugin for TuxFighterAppPlugin {
             .init_resource::<DisplayLayoutInfo>()
             .init_resource::<StageActionQueue>()
             .init_resource::<RepositoryMenuOpen>()
-            .init_resource::<RepositoryAchievementsTab>()
+            .init_resource::<RepositoryActiveTab>()
             .init_resource::<AchievementToastQueue>()
             .init_resource::<CameraShake>()
             .add_systems(
@@ -185,7 +186,7 @@ fn handle_stage_and_menu_actions(
     keys: Res<ButtonInput<KeyCode>>,
     mut queue: ResMut<StageActionQueue>,
     mut repo_open: ResMut<RepositoryMenuOpen>,
-    mut ach_tab: ResMut<RepositoryAchievementsTab>,
+    mut active_tab: ResMut<RepositoryActiveTab>,
     mut profile: ResMut<SaveProfile>,
     catalog: Res<CampaignCatalog>,
     season: Res<ActiveSeason>,
@@ -214,7 +215,7 @@ fn handle_stage_and_menu_actions(
         queue.toggle_repository = false;
         repo_open.0 = !repo_open.0;
         if !repo_open.0 {
-            ach_tab.0 = false;
+            active_tab.0 = RepoTab::Upgrades;
         }
         if repo_open.0 && *state.get() == MatchState::Playing {
             next_state.set(MatchState::Paused);
@@ -266,7 +267,7 @@ fn handle_stage_and_menu_actions(
 
     if spawn_endless_now {
         repo_open.0 = false;
-        ach_tab.0 = false;
+        active_tab.0 = RepoTab::Upgrades;
         for entity in &cleanup_q {
             commands.entity(entity).despawn();
         }
@@ -297,7 +298,7 @@ fn handle_stage_and_menu_actions(
         profile.current_stage = clamped;
         save_profile(&profile);
         repo_open.0 = false;
-        ach_tab.0 = false;
+        active_tab.0 = RepoTab::Upgrades;
         endless.reset_campaign(clamped + 1);
 
         for entity in &cleanup_q {

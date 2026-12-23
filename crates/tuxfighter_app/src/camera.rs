@@ -23,15 +23,32 @@ pub fn spawn_battle_camera(mut commands: Commands) {
     let target = Vec3::new(0.0, 0.0, -0.5);
     commands.insert_resource(BaseCameraPose { eye, target });
 
+    // Bright studio ambient fill so Tux's dark feathers, metallic armor, and colors look vivid
+    // on Android mobile GPUs, WebGPU, and Desktop alike.
+    commands.insert_resource(GlobalAmbientLight {
+        color: Color::srgb(0.84, 0.90, 1.0),
+        brightness: 420.0,
+        ..default()
+    });
+
+    let initial_sky = Color::srgb(0.05, 0.08, 0.16);
     commands.spawn((
         MainBattleCamera,
         Camera3d::default(),
         Camera {
-            clear_color: ClearColorConfig::Custom(Color::srgb(0.04, 0.06, 0.11)),
+            clear_color: ClearColorConfig::Custom(initial_sky),
+            ..default()
+        },
+        DistanceFog {
+            color: initial_sky,
+            falloff: FogFalloff::Linear {
+                start: 38.0,
+                end: 94.0,
+            },
             ..default()
         },
         Bloom {
-            intensity: 0.18,
+            intensity: 0.22,
             ..Bloom::NATURAL
         },
         Projection::Perspective(PerspectiveProjection {
@@ -43,38 +60,40 @@ pub fn spawn_battle_camera(mut commands: Commands) {
         Transform::from_translation(eye).looking_at(target, Vec3::Y),
     ));
 
-    // Smooth PBR 3-point lighting (key directional light + cool fill + warm rim).
+    // Warm sunlit key light casting soft shadows along the arena lane.
     commands.spawn((
         KeyDirectionalLight,
         DirectionalLight {
-            color: Color::srgb(1.0, 0.98, 0.94),
-            illuminance: 12_000.0,
+            color: Color::srgb(1.0, 0.97, 0.92),
+            illuminance: 16_000.0,
             shadow_maps_enabled: true,
             ..default()
         },
-        Transform::from_xyz(12.0, 28.0, 18.0).looking_at(Vec3::ZERO, Vec3::Y),
+        Transform::from_xyz(14.0, 32.0, 20.0).looking_at(Vec3::ZERO, Vec3::Y),
     ));
 
+    // Cool cyan left-front rim fill to sculpt Cute Tux silhouettes & metallic highlights.
     commands.spawn((
         PointLight {
-            color: Color::srgb(0.28, 0.72, 1.0),
-            intensity: 600_000.0,
-            range: 55.0,
+            color: Color::srgb(0.32, 0.80, 1.0),
+            intensity: 900_000.0,
+            range: 65.0,
             shadow_maps_enabled: false,
             ..default()
         },
-        Transform::from_xyz(-12.0, 12.0, 6.0),
+        Transform::from_xyz(-12.0, 14.0, 10.0),
     ));
 
+    // Warm magenta-crimson backlight behind the Enemy Monolith for strong dramatic contrast.
     commands.spawn((
         PointLight {
-            color: Color::srgb(1.0, 0.45, 0.30),
-            intensity: 450_000.0,
-            range: 55.0,
+            color: Color::srgb(1.0, 0.36, 0.48),
+            intensity: 800_000.0,
+            range: 65.0,
             shadow_maps_enabled: false,
             ..default()
         },
-        Transform::from_xyz(10.0, 10.0, -16.0),
+        Transform::from_xyz(10.0, 12.0, -18.0),
     ));
 }
 
@@ -150,25 +169,25 @@ pub fn update_adaptive_camera(
         let tan_half_y = (fov_y * 0.5).tan();
         let tan_half_x = tan_half_y * aspect;
 
-        let needed_half_width = config.lane_half_width + 1.45;
-        let lane_depth = (config.player_z - config.enemy_base_z) + 5.5;
+        let needed_half_width = config.lane_half_width + 1.85;
+        let lane_depth = (config.player_z - config.enemy_base_z) + 8.0;
 
         let dist_for_width = needed_half_width / tan_half_x;
-        let dist_for_depth = (lane_depth * 0.44) / tan_half_y;
-        let dist = dist_for_width.max(dist_for_depth).clamp(24.0, 62.0);
+        let dist_for_depth = (lane_depth * 0.49) / tan_half_y;
+        let dist = dist_for_width.max(dist_for_depth).clamp(26.0, 66.0);
 
         let pitch_deg: f32 = if aspect < 0.75 {
-            56.0
+            55.0
         } else if aspect < 1.15 {
-            53.0
+            52.0
         } else {
-            49.0
+            48.0
         };
         let pitch = pitch_deg.to_radians();
 
         let target_z = match layout.posture {
-            FoldPosture::Tabletop => 2.5,
-            _ => -0.8,
+            FoldPosture::Tabletop => 2.8,
+            _ => 0.2,
         };
         let target = Vec3::new(0.0, 0.0, target_z);
         let eye = Vec3::new(0.0, dist * pitch.sin(), target_z + dist * pitch.cos());

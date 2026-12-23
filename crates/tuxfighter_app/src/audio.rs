@@ -212,3 +212,23 @@ fn make_wav_source(samples: &[i16]) -> AudioSource {
     }
     AudioSource { bytes: buf.into() }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bevy::audio::Decodable;
+
+    #[test]
+    fn procedural_wav_sources_decode_cleanly_without_panic() {
+        let tone = make_wav_source(&synth_tone(420.0, 620.0, 0.055, 0.16, false));
+        let mut decoder = tone.decoder();
+        assert!(decoder.next().is_some(), "tone WAV must yield PCM samples");
+
+        let chime = make_wav_source(&synth_chime(&[523.25, 659.25, 783.99], 0.055, 0.22));
+        let mut chime_dec = chime.decoder();
+        assert!(
+            chime_dec.next().is_some(),
+            "chime WAV must yield PCM samples"
+        );
+    }
+}

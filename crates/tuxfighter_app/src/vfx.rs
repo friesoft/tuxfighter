@@ -1,3 +1,4 @@
+use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use tuxfighter_sim::components::{SimFeedback, Team};
 use tuxfighter_sim::seasons::{ActiveSeason, SeasonId};
@@ -194,6 +195,7 @@ pub fn spawn_feedback_vfx(
                     lifetime: 3.4,
                     max_lifetime: 3.4,
                 },
+                NotShadowCaster,
                 Mesh3d(assets.spark_mesh.clone()),
                 MeshMaterial3d(assets.mat_snow.clone()),
                 Transform::from_xyz(rx, 9.5, rz).with_scale(Vec3::splat(0.7)),
@@ -230,6 +232,7 @@ pub fn spawn_feedback_vfx(
                     lifetime: 2.6,
                     max_lifetime: 2.6,
                 },
+                NotShadowCaster,
                 Mesh3d(assets.spark_mesh.clone()),
                 MeshMaterial3d(mat),
                 Transform::from_xyz(rx, 8.5, rz).with_scale(Vec3::splat(0.65)),
@@ -249,6 +252,7 @@ pub fn spawn_feedback_vfx(
                     lifetime: 2.2,
                     max_lifetime: 2.2,
                 },
+                NotShadowCaster,
                 Mesh3d(assets.spark_mesh.clone()),
                 MeshMaterial3d(mat),
                 Transform::from_xyz(rx, 0.4, rz).with_scale(Vec3::splat(0.65)),
@@ -284,6 +288,7 @@ fn spawn_burst(
                 lifetime: 0.42,
                 max_lifetime: 0.42,
             },
+            NotShadowCaster,
             Mesh3d(mesh.clone()),
             MeshMaterial3d(mat.clone()),
             Transform::from_xyz(pos.x, 0.75, pos.y),

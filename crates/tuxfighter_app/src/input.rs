@@ -66,19 +66,23 @@ pub fn gather_player_input(
     }
     input.move_axis = axis;
 
+    let is_playing = *state.get() == MatchState::Playing;
+
     // Viewport-normalized pointer/touch projection onto the Y=0 battle plane.
     let mut pointer_screen_pos: Option<Vec2> = None;
     let mut pointer_firing = false;
 
-    if let Some(touch) = touches.iter().next() {
-        pointer_screen_pos = Some(touch.position());
-        pointer_firing = true;
-    } else if mouse_buttons.pressed(MouseButton::Left)
-        && let Ok(window) = window_q.single()
-        && let Some(cursor) = window.cursor_position()
-    {
-        pointer_screen_pos = Some(cursor);
-        pointer_firing = true;
+    if is_playing {
+        if let Some(touch) = touches.iter().next() {
+            pointer_screen_pos = Some(touch.position());
+            pointer_firing = true;
+        } else if mouse_buttons.pressed(MouseButton::Left)
+            && let Ok(window) = window_q.single()
+            && let Some(cursor) = window.cursor_position()
+        {
+            pointer_screen_pos = Some(cursor);
+            pointer_firing = true;
+        }
     }
 
     input.pointer_target_x = None;
@@ -95,9 +99,9 @@ pub fn gather_player_input(
         }
     }
 
-    input.firing = pointer_firing || keys.pressed(KeyCode::Space);
+    input.firing = is_playing && (pointer_firing || keys.pressed(KeyCode::Space));
 
-    if keys.just_pressed(KeyCode::KeyE) || keys.just_pressed(KeyCode::ShiftLeft) {
+    if is_playing && (keys.just_pressed(KeyCode::KeyE) || keys.just_pressed(KeyCode::ShiftLeft)) {
         input.trigger_ultimate = true;
     }
 }

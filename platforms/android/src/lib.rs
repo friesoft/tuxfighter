@@ -2,6 +2,15 @@ use bevy::prelude::bevy_main;
 
 #[bevy_main]
 fn main() {
+    #[cfg(target_os = "android")]
+    {
+        let default_hook = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            default_hook(info);
+            // Terminate cleanly on panic so Android never reuses a poisoned process on relaunch.
+            std::process::abort();
+        }));
+    }
     tuxfighter_app::run_app();
 }
 
@@ -13,6 +22,7 @@ mod android_bridge {
         PlatformAchievementSink, register_platform_achievement_sink,
     };
     use tuxfighter_app::i18n::set_platform_locale_hint;
+    use tuxfighter_app::save::set_platform_save_dir;
 
     struct AndroidPlayGamesSink {
         vm: JavaVM,
@@ -87,9 +97,13 @@ mod android_bridge {
         mut env: JNIEnv,
         activity: JObject,
         locale_language: JString,
+        save_dir: JString,
     ) {
         if let Ok(lang) = env.get_string(&locale_language) {
             set_platform_locale_hint(lang.into());
+        }
+        if let Ok(dir) = env.get_string(&save_dir) {
+            set_platform_save_dir(dir.into());
         }
         if let (Ok(vm), Ok(global_activity)) = (env.get_java_vm(), env.new_global_ref(activity)) {
             register_platform_achievement_sink(AndroidPlayGamesSink {

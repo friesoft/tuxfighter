@@ -14,7 +14,9 @@ tuxfighter_sim = { workspace = true }
 bevy = { workspace = true, features = [
     "3d",
     "ui",
+    "ui_picking",
     "audio",
+    "wav",
     "default_font",
     "tonemapping_luts",
 ] }

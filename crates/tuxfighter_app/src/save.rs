@@ -74,11 +74,30 @@ pub fn save_profile(profile: &SaveProfile) {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
+static PLATFORM_SAVE_DIR: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn set_platform_save_dir(path: String) {
+    if !path.is_empty() {
+        let _ = PLATFORM_SAVE_DIR.set(std::path::PathBuf::from(path));
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn resolve_save_dir() -> Option<std::path::PathBuf> {
+    if let Some(dir) = PLATFORM_SAVE_DIR.get() {
+        return Some(dir.clone());
+    }
+    directories::ProjectDirs::from("org", "friesoft", "tuxfighter")
+        .map(|d| d.data_dir().to_path_buf())
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 pub fn load_profile() -> SaveProfile {
-    let Some(dirs) = directories::ProjectDirs::from("org", "friesoft", "tuxfighter") else {
+    let Some(dir) = resolve_save_dir() else {
         return SaveProfile::default();
     };
-    let path = dirs.data_dir().join("profile_v2.json");
+    let path = dir.join("profile_v2.json");
     std::fs::read_to_string(path)
         .ok()
         .and_then(|json| serde_json::from_str(&json).ok())
@@ -87,11 +106,10 @@ pub fn load_profile() -> SaveProfile {
 
 #[cfg(not(target_arch = "wasm32"))]
 pub fn save_profile(profile: &SaveProfile) {
-    let Some(dirs) = directories::ProjectDirs::from("org", "friesoft", "tuxfighter") else {
+    let Some(dir) = resolve_save_dir() else {
         return;
     };
-    let dir = dirs.data_dir();
-    if std::fs::create_dir_all(dir).is_ok()
+    if std::fs::create_dir_all(&dir).is_ok()
         && let Ok(json) = serde_json::to_string_pretty(profile)
     {
         let _ = std::fs::write(dir.join("profile_v2.json"), json);

@@ -29,7 +29,7 @@ class MainActivity : GameActivity() {
     private var lastInsetLeft = 0f
     private var lastInsetRight = 0f
 
-    private external fun nativeRegisterActivityBridge(localeLanguage: String)
+    private external fun nativeRegisterActivityBridge(localeLanguage: String, saveDir: String)
 
     private external fun nativeUpdateFoldableLayout(
         postureCode: Int,
@@ -69,11 +69,17 @@ class MainActivity : GameActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Register locale & internal filesDir BEFORE GameActivity.onCreate() starts android_main
+        // so Rust's initial profile load and language detection see the exact Android paths.
+        nativeRegisterActivityBridge(
+            java.util.Locale.getDefault().language,
+            filesDir.absolutePath,
+        )
+
         super.onCreate(savedInstanceState)
 
         playGames = PlayGamesBridge(this)
         playGames.initialize()
-        nativeRegisterActivityBridge(java.util.Locale.getDefault().language)
 
         // Edge-to-edge immersive display while respecting display cutouts via safe insets.
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -168,5 +174,14 @@ class MainActivity : GameActivity() {
         val params = window.attributes
         params.preferredDisplayModeId = bestMode.modeId
         window.attributes = params
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        if (isFinishing) {
+            // Bevy/winit/tracing hold process-global singletons on Android; ensure a clean
+            // process restart if the user re-opens TuxFighter after exiting.
+            android.os.Process.killProcess(android.os.Process.myPid())
+        }
     }
 }
