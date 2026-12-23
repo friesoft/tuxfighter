@@ -58,6 +58,7 @@ pub struct BattleRenderAssets {
     pub mat_tux_beak: Handle<StandardMaterial>,
     pub mat_tux_pupil: Handle<StandardMaterial>,
     pub mat_tux_cheek: Handle<StandardMaterial>,
+    pub mat_tux_scarf: Handle<StandardMaterial>,
     pub mat_santa_red: Handle<StandardMaterial>,
     pub mat_bunny_pink: Handle<StandardMaterial>,
     pub mat_witch_purple: Handle<StandardMaterial>,
@@ -383,6 +384,12 @@ pub fn setup_render_assets_and_arena(
             base_color: Color::srgb(1.0, 0.56, 0.68),
             emissive: LinearRgba::rgb(0.32, 0.08, 0.14),
             perceptual_roughness: 0.45,
+            ..default()
+        }),
+        mat_tux_scarf: materials.add(StandardMaterial {
+            base_color: Color::srgb(0.24, 0.92, 1.0),
+            emissive: LinearRgba::rgb(0.35, 1.55, 2.2),
+            perceptual_roughness: 0.25,
             ..default()
         }),
         mat_santa_red: materials.add(StandardMaterial {
@@ -902,10 +909,10 @@ fn spawn_cute_tux_parts(
         Transform::from_translation(offset + Vec3::new(0.0, -0.02, 0.02) * scale)
             .with_scale(Vec3::new(1.08, 1.14, 0.98) * scale),
     ));
-    // Stylized cyan Hero Scarf collar so Tux's silhouette pops brightly against every biome!
+    // Stylized Hero Scarf collar (unlockable colors earned via Stage Stars!).
     parent.spawn((
         Mesh3d(assets.halo_torus_mesh.clone()),
-        MeshMaterial3d(assets.mat_bolt_cyan.clone()),
+        MeshMaterial3d(assets.mat_tux_scarf.clone()),
         Transform::from_translation(offset + Vec3::new(0.0, 0.24, -0.01) * scale)
             .with_scale(Vec3::new(0.60, 0.85, 0.58) * scale),
     ));
@@ -2835,5 +2842,21 @@ pub fn sync_boss_hazard_visuals(
         let pulse = 1.0 + (frac * std::f32::consts::TAU * 4.0).sin() * 0.08;
         let s = zone.radius * 2.1 * (0.45 + 0.55 * frac) * pulse;
         tf.scale = Vec3::new(s, 0.28 + frac * 0.35, s);
+    }
+}
+
+/// Keeps Cute Tux's 3D Hero Scarf material synced live with the player's equipped cosmetic style!
+pub fn sync_tux_scarf_material(
+    profile: Res<crate::save::SaveProfile>,
+    assets: Res<BattleRenderAssets>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    if !profile.is_changed() {
+        return;
+    }
+    let (base, emissive) = profile.active_scarf.colors();
+    if let Some(mut mat) = materials.get_mut(&assets.mat_tux_scarf) {
+        mat.base_color = base;
+        mat.emissive = emissive;
     }
 }

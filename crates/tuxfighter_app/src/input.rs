@@ -13,6 +13,7 @@ pub fn gather_player_input(
     keys: Res<ButtonInput<KeyCode>>,
     mouse_buttons: Res<ButtonInput<MouseButton>>,
     touches: Res<Touches>,
+    gamepads: Query<&Gamepad>,
     window_q: Query<&Window, With<PrimaryWindow>>,
     cam_q: Query<(&Camera, &GlobalTransform), With<MainBattleCamera>>,
     config: Res<SimConfig>,
@@ -26,7 +27,37 @@ pub fn gather_player_input(
     if keys.just_pressed(KeyCode::KeyF) {
         settings.frame_rate_mode = settings.frame_rate_mode.next();
     }
-    if keys.just_pressed(KeyCode::Escape) || keys.just_pressed(KeyCode::KeyP) {
+
+    let mut gamepad_pause = false;
+    let mut gamepad_axis = 0.0_f32;
+    let mut gamepad_ultimate = false;
+    let mut gamepad_fire = false;
+    for gp in &gamepads {
+        if gp.just_pressed(GamepadButton::Start) {
+            gamepad_pause = true;
+        }
+        if let Some(lx) = gp.get(GamepadAxis::LeftStickX)
+            && lx.abs() > 0.16
+        {
+            gamepad_axis = lx.clamp(-1.0, 1.0);
+        }
+        if gp.pressed(GamepadButton::DPadLeft) {
+            gamepad_axis = -1.0;
+        } else if gp.pressed(GamepadButton::DPadRight) {
+            gamepad_axis = 1.0;
+        }
+        if gp.just_pressed(GamepadButton::RightTrigger)
+            || gp.just_pressed(GamepadButton::West)
+            || gp.just_pressed(GamepadButton::North)
+        {
+            gamepad_ultimate = true;
+        }
+        if gp.pressed(GamepadButton::South) || gp.pressed(GamepadButton::RightTrigger2) {
+            gamepad_fire = true;
+        }
+    }
+
+    if keys.just_pressed(KeyCode::Escape) || keys.just_pressed(KeyCode::KeyP) || gamepad_pause {
         match *state.get() {
             MatchState::Playing => next_state.set(MatchState::Paused),
             MatchState::Paused => next_state.set(MatchState::Playing),
@@ -56,15 +87,15 @@ pub fn gather_player_input(
         loadout.partner = Some(next);
     }
 
-    // Horizontal keyboard axis.
-    let mut axis = 0.0_f32;
+    // Horizontal keyboard + analog gamepad axis.
+    let mut axis = gamepad_axis;
     if keys.pressed(KeyCode::KeyA) || keys.pressed(KeyCode::ArrowLeft) {
         axis -= 1.0;
     }
     if keys.pressed(KeyCode::KeyD) || keys.pressed(KeyCode::ArrowRight) {
         axis += 1.0;
     }
-    input.move_axis = axis;
+    input.move_axis = axis.clamp(-1.0, 1.0);
 
     let is_playing = *state.get() == MatchState::Playing;
 
@@ -99,9 +130,13 @@ pub fn gather_player_input(
         }
     }
 
-    input.firing = is_playing && (pointer_firing || keys.pressed(KeyCode::Space));
+    input.firing = is_playing && (pointer_firing || keys.pressed(KeyCode::Space) || gamepad_fire);
 
-    if is_playing && (keys.just_pressed(KeyCode::KeyE) || keys.just_pressed(KeyCode::ShiftLeft)) {
+    if is_playing
+        && (keys.just_pressed(KeyCode::KeyE)
+            || keys.just_pressed(KeyCode::ShiftLeft)
+            || gamepad_ultimate)
+    {
         input.trigger_ultimate = true;
     }
 }

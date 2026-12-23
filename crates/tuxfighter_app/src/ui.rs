@@ -139,9 +139,13 @@ pub enum RepoTab {
     Upgrades,
     Heroes,
     Stages,
+    Codex,
     Trophies,
     Settings,
 }
+
+#[derive(Component)]
+pub struct RepositoryCodexText;
 
 #[derive(Resource, Default)]
 pub struct RepositoryActiveTab(pub RepoTab);
@@ -1664,6 +1668,7 @@ fn spawn_repository_drawer(commands: &mut Commands) {
                                 (RepoTab::Upgrades, UiKey::TabUpgrades),
                                 (RepoTab::Heroes, UiKey::TabHeroes),
                                 (RepoTab::Stages, UiKey::TabStages),
+                                (RepoTab::Codex, UiKey::TabCodex),
                                 (RepoTab::Trophies, UiKey::TrophiesBtn),
                                 (RepoTab::Settings, UiKey::TabSettings),
                             ] {
@@ -1864,9 +1869,29 @@ fn spawn_repository_drawer(commands: &mut Commands) {
                                     save_profile(&profile);
                                 },
                             );
+                            spawn_localized_btn(
+                                row,
+                                UiKey::CycleScarf,
+                                Color::srgb(0.20, 0.54, 0.72),
+                                |_click: On<PointerClick>, mut profile: ResMut<SaveProfile>| {
+                                    let stars = profile.total_stars();
+                                    let all = crate::save::TuxScarfStyle::ALL;
+                                    let cur_idx = all
+                                        .iter()
+                                        .position(|&s| s == profile.active_scarf)
+                                        .unwrap_or(0);
+                                    for step in 1..=all.len() {
+                                        let cand = all[(cur_idx + step) % all.len()];
+                                        if stars >= cand.required_stars() {
+                                            profile.active_scarf = cand;
+                                            save_profile(&profile);
+                                            break;
+                                        }
+                                    }
+                                },
+                            );
                         });
 
-                    // TAB 3: STAGES, ENDLESS & DAILY BUILD
                     // TAB 3: 5-BIOME 3-STAR WORLD MAP, ENDLESS & DAILY BUILD
                     panel
                         .spawn((
@@ -1936,7 +1961,30 @@ fn spawn_repository_drawer(commands: &mut Commands) {
                             );
                         });
 
-                    // TAB 4: ACHIEVEMENTS / TROPHIES
+                    // TAB 4: COLLECTIBLE SECURITY FIELD GUIDE (CODEX)
+                    panel
+                        .spawn((
+                            RepoTabPanel(RepoTab::Codex),
+                            Node {
+                                flex_direction: FlexDirection::Column,
+                                row_gap: Val::Px(8.0),
+                                display: Display::None,
+                                ..default()
+                            },
+                        ))
+                        .with_children(|codex| {
+                            codex.spawn((
+                                RepositoryCodexText,
+                                Text::new(""),
+                                TextFont {
+                                    font_size: FontSize::Px(12.0),
+                                    ..default()
+                                },
+                                TextColor(Color::srgb(0.88, 0.94, 1.0)),
+                            ));
+                        });
+
+                    // TAB 5: ACHIEVEMENTS / TROPHIES
                     panel
                         .spawn((
                             RepoTabPanel(RepoTab::Trophies),
@@ -2651,27 +2699,37 @@ pub fn update_repository_drawer(
                     .map(TeamUpKind::display_name)
                     .unwrap_or("Solo");
                 format!(
-                    "{} + {}  ·  Team-Up: {}",
+                    "{} + {}  ·  Team-Up: {}  ·  Scarf: {} ({} Stars)",
                     loadout.primary.display_name(),
                     partner,
-                    combo
+                    combo,
+                    profile.active_scarf.display_name(),
+                    profile.total_stars(),
                 )
             }
             RepoTab::Stages => {
                 if is_de {
                     format!(
-                        "Aktuell: Stage {:02}  ·  Endless Rekord: S{:02}  ·  Daily Rekord: +{}",
+                        "Aktuell: Stage {:02}  ·  Sterne: {}/30  ·  Endless: S{:02}",
                         profile.current_stage + 1,
+                        profile.total_stars(),
                         profile.highest_endless_stage.max(10),
-                        profile.daily_best_depth,
                     )
                 } else {
                     format!(
-                        "Current: Stage {:02}  ·  Best Endless: S{:02}  ·  Daily Best: +{}",
+                        "Current: Stage {:02}  ·  Stars: {}/30  ·  Best Endless: S{:02}",
                         profile.current_stage + 1,
+                        profile.total_stars(),
                         profile.highest_endless_stage.max(10),
-                        profile.daily_best_depth,
                     )
+                }
+            }
+            RepoTab::Codex => {
+                let unlocked = profile.highest_unlocked_stage.min(10);
+                if is_de {
+                    format!("Security Field Guide: {unlocked}/10 Einträge freigeschaltet")
+                } else {
+                    format!("Security Field Guide: {unlocked}/10 Entries Unlocked")
                 }
             }
             RepoTab::Trophies => format!(
@@ -3428,4 +3486,42 @@ pub fn sync_world_map_stars(profile: Res<SaveProfile>, mut q: Query<(&StageStarL
         let tag = tags.get(slot.0 / 2).copied().unwrap_or("STAGE");
         **text = format!("S{:02} {tag}\n[{filled}{empty}]", slot.0 + 1);
     }
+}
+
+/// Populates the collectible Security Field Guide (Codex) with plain-language Linux/CVE stories
+/// unlocked as the player clears Stages 1-10!
+pub fn sync_codex_panel(
+    repo_open: Res<RepositoryMenuOpen>,
+    active_tab: Res<RepositoryActiveTab>,
+    profile: Res<SaveProfile>,
+    active_lang: Res<ActiveLanguage>,
+    mut codex_q: Query<&mut Text, With<RepositoryCodexText>>,
+) {
+    if !repo_open.0 || active_tab.0 != RepoTab::Codex {
+        return;
+    }
+    let Ok(mut text) = codex_q.single_mut() else {
+        return;
+    };
+    let unlocked = profile.highest_unlocked_stage.min(10);
+    let is_de = active_lang.is_de();
+    let mut lines = Vec::with_capacity(10);
+    for stage in 1..=10 {
+        if stage <= unlocked || stage == 1 {
+            // Stage 1's entry is always unlocked as a friendly starter sample!
+            let note = tr_stage_debrief(active_lang.lang, stage);
+            let first_line = note.lines().next().unwrap_or(note);
+            let second_line = note.lines().nth(1).unwrap_or("");
+            lines.push(format!("S{stage:02}: {first_line} {second_line}"));
+        } else if is_de {
+            lines.push(format!(
+                "S{stage:02}: [GESPERRT — Schließe Stage {stage:02} ab]"
+            ));
+        } else {
+            lines.push(format!(
+                "S{stage:02}: [LOCKED — Clear Stage {stage:02} to unlock]"
+            ));
+        }
+    }
+    **text = lines.join("\n");
 }

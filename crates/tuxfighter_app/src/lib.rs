@@ -102,7 +102,13 @@ impl Plugin for TuxFighterAppPlugin {
                     render::sync_dynamic_materials,
                     render::sync_unit_hp_bars,
                     render::sync_boss_hazard_visuals,
+                    render::sync_tux_scarf_material,
                     render::sync_arena_theme,
+                ),
+            )
+            .add_systems(
+                Update,
+                (
                     interpolation::interpolate_battle_transforms,
                     interpolation::interpolate_pickup_crates,
                     interpolation::animate_character_limbs,
@@ -130,6 +136,7 @@ impl Plugin for TuxFighterAppPlugin {
                     ui::update_ultimate_button,
                     ui::update_repository_drawer,
                     ui::sync_world_map_stars,
+                    ui::sync_codex_panel,
                     ui::update_overlay_and_toasts,
                     ui::update_victory_debrief,
                     handle_stage_and_menu_actions,

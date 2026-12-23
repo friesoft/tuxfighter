@@ -181,6 +181,8 @@ pub enum UiKey {
     PlayTutorialBtn,
     ToggleMusic,
     ToggleHaptics,
+    TabCodex,
+    CycleScarf,
 }
 
 pub fn tr(lang: ResolvedLang, key: UiKey) -> &'static str {
@@ -273,6 +275,10 @@ pub fn tr(lang: ResolvedLang, key: UiKey) -> &'static str {
         (ResolvedLang::De, UiKey::ToggleMusic) => "MUSIK AN / AUS",
         (ResolvedLang::En, UiKey::ToggleHaptics) => "HAPTICS ON / OFF",
         (ResolvedLang::De, UiKey::ToggleHaptics) => "VIBRATION AN / AUS",
+        (ResolvedLang::En, UiKey::TabCodex) => "FIELD GUIDE",
+        (ResolvedLang::De, UiKey::TabCodex) => "LEXIKON",
+        (ResolvedLang::En, UiKey::CycleScarf) => "TUX SCARF STYLE",
+        (ResolvedLang::De, UiKey::CycleScarf) => "TUX-SCHAL STIL",
     }
 }
 

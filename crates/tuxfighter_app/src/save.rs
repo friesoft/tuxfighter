@@ -5,6 +5,72 @@ use tuxfighter_sim::components::{HeroId, RepositoryUpgrades};
 
 use crate::settings::AppSettings;
 
+/// Cozy unlockable Tux Hero Scarf cosmetics earned naturally via Stage Stars (zero pay-to-win).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum TuxScarfStyle {
+    #[default]
+    CyberCyan,
+    GoldenKernel,
+    MintOpenSource,
+    CrimsonRoot,
+    RoyalArch,
+}
+
+impl TuxScarfStyle {
+    pub const ALL: [TuxScarfStyle; 5] = [
+        TuxScarfStyle::CyberCyan,
+        TuxScarfStyle::GoldenKernel,
+        TuxScarfStyle::MintOpenSource,
+        TuxScarfStyle::CrimsonRoot,
+        TuxScarfStyle::RoyalArch,
+    ];
+
+    pub fn required_stars(self) -> u32 {
+        match self {
+            TuxScarfStyle::CyberCyan => 0,
+            TuxScarfStyle::GoldenKernel => 3,
+            TuxScarfStyle::MintOpenSource => 6,
+            TuxScarfStyle::CrimsonRoot => 12,
+            TuxScarfStyle::RoyalArch => 18,
+        }
+    }
+
+    pub fn display_name(self) -> &'static str {
+        match self {
+            TuxScarfStyle::CyberCyan => "Cyber Cyan",
+            TuxScarfStyle::GoldenKernel => "Golden Kernel",
+            TuxScarfStyle::MintOpenSource => "Mint FOSS",
+            TuxScarfStyle::CrimsonRoot => "Crimson Root",
+            TuxScarfStyle::RoyalArch => "Royal Arch",
+        }
+    }
+
+    pub fn colors(self) -> (Color, LinearRgba) {
+        match self {
+            TuxScarfStyle::CyberCyan => (
+                Color::srgb(0.24, 0.92, 1.0),
+                LinearRgba::rgb(0.35, 1.55, 2.2),
+            ),
+            TuxScarfStyle::GoldenKernel => (
+                Color::srgb(1.0, 0.84, 0.22),
+                LinearRgba::rgb(2.2, 1.55, 0.24),
+            ),
+            TuxScarfStyle::MintOpenSource => (
+                Color::srgb(0.26, 0.96, 0.62),
+                LinearRgba::rgb(0.35, 1.85, 1.0),
+            ),
+            TuxScarfStyle::CrimsonRoot => (
+                Color::srgb(1.0, 0.24, 0.36),
+                LinearRgba::rgb(2.4, 0.35, 0.50),
+            ),
+            TuxScarfStyle::RoyalArch => (
+                Color::srgb(0.72, 0.42, 1.0),
+                LinearRgba::rgb(1.4, 0.55, 2.5),
+            ),
+        }
+    }
+}
+
 #[derive(Resource, Debug, Clone, Serialize, Deserialize)]
 pub struct SaveProfile {
     pub schema_version: u32,
@@ -27,6 +93,8 @@ pub struct SaveProfile {
     #[serde(default)]
     pub stage_stars: Vec<u8>,
     #[serde(default)]
+    pub active_scarf: TuxScarfStyle,
+    #[serde(default)]
     pub intro_seen: bool,
     pub settings: AppSettings,
 }
@@ -34,6 +102,10 @@ pub struct SaveProfile {
 impl SaveProfile {
     pub fn stars_for_stage(&self, stage_idx: usize) -> u8 {
         self.stage_stars.get(stage_idx).copied().unwrap_or(0)
+    }
+
+    pub fn total_stars(&self) -> u32 {
+        self.stage_stars.iter().map(|&s| s.min(3) as u32).sum()
     }
 
     pub fn record_stage_stars(&mut self, stage_idx: usize, stars: u8) {
@@ -63,6 +135,7 @@ impl Default for SaveProfile {
             upgrades: RepositoryUpgrades::default(),
             achievements: AchievementProgress::default(),
             stage_stars: Vec::new(),
+            active_scarf: TuxScarfStyle::CyberCyan,
             intro_seen: false,
             settings: AppSettings::default(),
         }
