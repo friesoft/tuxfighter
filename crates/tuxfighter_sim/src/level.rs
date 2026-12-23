@@ -2,8 +2,9 @@ use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::components::{
-    BossModifier, CaptureRelay, CronGear, EnemyBase, Gate, GateKind, HeroId, LaneObstacle,
-    MatchStats, PlayerLauncher, PowerUpCrate, PowerUpKind, SimConfig, SimPosition, SpeedPad, Team,
+    BossModifier, CaptureRelay, CronGear, DefenderSentinel, DefenseGarrison, EnemyBase, Gate,
+    GateKind, HeroId, LaneObstacle, MatchStats, PlayerLauncher, PowerUpCrate, PowerUpKind,
+    RepositoryUpgrades, SimConfig, SimPosition, SpeedPad, Team,
 };
 use crate::heroes::TeamUpKind;
 use crate::powerups::ActivePowerUps;
@@ -172,11 +173,14 @@ impl LevelDef {
 }
 
 /// Spawns all entities for a stage into the simulation world.
+#[allow(clippy::too_many_arguments)]
 pub fn spawn_level(
     commands: &mut Commands,
     level_index_1based: usize,
     level: &LevelDef,
     config: &SimConfig,
+    upgrades: &RepositoryUpgrades,
+    garrison: &mut DefenseGarrison,
     stats: &mut MatchStats,
     powerups: &mut ActivePowerUps,
 ) {
@@ -187,8 +191,21 @@ pub fn spawn_level(
         ..Default::default()
     };
     *powerups = ActivePowerUps::default();
+    *garrison = DefenseGarrison::default();
 
     commands.spawn(PlayerLauncher::default());
+
+    // Spawn the initial frontline Defender Tux Sentinels protecting the defense perimeter!
+    let initial_count = upgrades.starting_defenders().min(garrison.max_slots);
+    let mut occupied = vec![false; garrison.max_slots];
+    for _ in 0..initial_count {
+        if let Some(slot) = DefenseGarrison::pick_open_slot(&occupied, garrison.max_slots) {
+            occupied[slot] = true;
+            let pos = DefenseGarrison::slot_position(slot, garrison.max_slots, config);
+            commands.spawn((DefenderSentinel::new(slot, true), SimPosition::new(pos)));
+            garrison.active_count += 1;
+        }
+    }
 
     commands.spawn((
         EnemyBase {

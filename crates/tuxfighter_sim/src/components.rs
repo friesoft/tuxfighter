@@ -120,12 +120,18 @@ impl LauncherKind {
     }
 }
 
+fn default_level_one() -> u8 {
+    1
+}
+
 /// Persistent Repository Upgrades applied inside simulation systems.
 #[derive(Resource, Debug, Clone, Serialize, Deserialize)]
 pub struct RepositoryUpgrades {
     pub fire_rate_level: u8,
     pub unit_hp_level: u8,
     pub powerup_duration_level: u8,
+    #[serde(default = "default_level_one")]
+    pub garrison_level: u8,
     pub selected_launcher: LauncherKind,
     pub unlocked_launchers: Vec<LauncherKind>,
 }
@@ -136,6 +142,7 @@ impl Default for RepositoryUpgrades {
             fire_rate_level: 1,
             unit_hp_level: 1,
             powerup_duration_level: 1,
+            garrison_level: 1,
             selected_launcher: LauncherKind::AptCannon,
             unlocked_launchers: vec![LauncherKind::AptCannon],
         }
@@ -155,6 +162,10 @@ impl RepositoryUpgrades {
 
     pub fn powerup_duration_mult(&self) -> f32 {
         1.0 + (self.powerup_duration_level.saturating_sub(1) as f32) * 0.18
+    }
+
+    pub fn starting_defenders(&self) -> usize {
+        (4 + self.garrison_level.saturating_sub(1) as usize).min(8)
     }
 
     pub fn upgrade_cost(current_level: u8) -> u32 {
@@ -532,6 +543,85 @@ pub struct MatchStats {
     pub advisory_timer: f32,
 }
 
+/// Frontline Tux Defender Sentinel standing guard along the player's defense line.
+/// Intercepts breaching enemies so a single leak takes down defenders instead of instant Game Over.
+#[derive(Component, Debug, Clone)]
+pub struct DefenderSentinel {
+    pub slot_index: usize,
+    pub hp: f32,
+    pub max_hp: f32,
+    /// > 0.0 while lunging forward to intercept an enemy.
+    pub lunge_timer: f32,
+    pub lunge_target: Vec2,
+    /// > 0.0 right after deploying onto the defense line (triggers drop-in bounce anim).
+    pub deploy_timer: f32,
+    /// > 0.0 right after absorbing an enemy clash (triggers hit-recoil & spark flash).
+    pub hit_timer: f32,
+}
+
+impl DefenderSentinel {
+    pub fn new(slot_index: usize, deploy_anim: bool) -> Self {
+        Self {
+            slot_index,
+            hp: 2.0,
+            max_hp: 2.0,
+            lunge_timer: 0.0,
+            lunge_target: Vec2::ZERO,
+            deploy_timer: if deploy_anim { 0.55 } else { 0.0 },
+            hit_timer: 0.0,
+        }
+    }
+}
+
+/// Tracks the player's buildable line of Defender Tux Sentinels protecting the Launcher.
+#[derive(Resource, Debug, Clone)]
+pub struct DefenseGarrison {
+    pub active_count: usize,
+    pub max_slots: usize,
+    pub reinforce_progress: u32,
+    pub reinforce_threshold: u32,
+    /// Periodic scrolling supply drop timer for fresh mid-match power-up crates.
+    pub supply_drop_timer: f32,
+}
+
+impl Default for DefenseGarrison {
+    fn default() -> Self {
+        Self {
+            active_count: 0,
+            max_slots: 8,
+            reinforce_progress: 0,
+            reinforce_threshold: 7,
+            supply_drop_timer: 14.0,
+        }
+    }
+}
+
+impl DefenseGarrison {
+    /// Computes the world XZ guard position for a defender slot along the curved defense line.
+    pub fn slot_position(slot_index: usize, max_slots: usize, config: &SimConfig) -> Vec2 {
+        let slots = max_slots.max(2);
+        let frac = slot_index as f32 / (slots - 1) as f32; // 0.0 .. 1.0
+        let span = config.lane_half_width - 1.15;
+        let x = -span + frac * (span * 2.0);
+        // Gentle forward arc: center defenders stand slightly further forward.
+        let arch = ((frac - 0.5).abs() * 2.0) * 0.55;
+        let z = config.player_z - 2.15 + arch;
+        Vec2::new(x, z)
+    }
+
+    /// Picks the open slot index closest to the center of the lane.
+    pub fn pick_open_slot(occupied: &[bool], max_slots: usize) -> Option<usize> {
+        let center = (max_slots as f32 - 1.0) * 0.5;
+        (0..max_slots)
+            .filter(|&i| !occupied.get(i).copied().unwrap_or(false))
+            .min_by(|&a, &b| {
+                (a as f32 - center)
+                    .abs()
+                    .total_cmp(&(b as f32 - center).abs())
+            })
+    }
+}
+
 /// Buffered simulation events consumed by `tuxfighter_app` for UI banners, VFX, and audio.
 #[derive(Message, Debug, Clone)]
 pub enum SimFeedback {
@@ -564,6 +654,14 @@ pub enum SimFeedback {
     UnitDefeated {
         pos: Vec2,
         team: Team,
+    },
+    DefenderClash {
+        defender_pos: Vec2,
+        enemy_pos: Vec2,
+        defender_fell: bool,
+    },
+    DefenderDeployed {
+        pos: Vec2,
     },
     BaseDamaged {
         remaining_hp: f32,

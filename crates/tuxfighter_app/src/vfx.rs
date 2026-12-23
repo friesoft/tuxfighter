@@ -17,6 +17,8 @@ impl CameraShake {
 #[derive(Resource)]
 pub struct VfxAssets {
     pub spark_mesh: Handle<Mesh>,
+    pub shard_mesh: Handle<Mesh>,
+    pub ring_mesh: Handle<Mesh>,
     pub mat_cyan: Handle<StandardMaterial>,
     pub mat_gold: Handle<StandardMaterial>,
     pub mat_red: Handle<StandardMaterial>,
@@ -29,9 +31,19 @@ pub struct VfxAssets {
 #[derive(Component)]
 pub struct VfxParticle {
     pub velocity: Vec3,
+    pub spin: Vec3,
     pub gravity: f32,
     pub lifetime: f32,
     pub max_lifetime: f32,
+}
+
+/// Expanding horizontal energy shockwave ring for power-up pickups, defender clashes & deploys.
+#[derive(Component)]
+pub struct ShockwaveRing {
+    pub age: f32,
+    pub max_age: f32,
+    pub max_scale: f32,
+    pub rise_speed: f32,
 }
 
 pub fn setup_vfx_assets(
@@ -41,6 +53,13 @@ pub fn setup_vfx_assets(
 ) {
     let assets = VfxAssets {
         spark_mesh: meshes.add(Sphere::new(0.16).mesh().uv(14, 10)),
+        shard_mesh: meshes.add(Cuboid::new(0.24, 0.24, 0.24)),
+        ring_mesh: meshes.add(
+            Torus::new(0.75, 0.92)
+                .mesh()
+                .minor_resolution(10)
+                .major_resolution(28),
+        ),
         mat_cyan: materials.add(StandardMaterial {
             base_color: Color::srgb(0.25, 0.90, 1.0),
             emissive: LinearRgba::rgb(1.2, 3.2, 4.2),
@@ -72,6 +91,7 @@ pub fn setup_vfx_assets(
     commands.insert_resource(assets);
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn spawn_feedback_vfx(
     mut commands: Commands,
     time: Res<Time>,
@@ -81,7 +101,7 @@ pub fn spawn_feedback_vfx(
     mut feedback: MessageReader<SimFeedback>,
     existing_particles: Query<(), With<VfxParticle>>,
 ) {
-    let mut budget = 160_usize.saturating_sub(existing_particles.iter().len());
+    let mut budget = 170_usize.saturating_sub(existing_particles.iter().len());
     let new_year_fireworks = season.season == SeasonId::NewYear;
 
     for ev in feedback.read() {
@@ -102,7 +122,7 @@ pub fn spawn_feedback_vfx(
                     mat,
                     *pos,
                     if new_year_fireworks && *positive {
-                        8
+                        7
                     } else {
                         4
                     },
@@ -110,10 +130,39 @@ pub fn spawn_feedback_vfx(
                     &mut budget,
                 );
             }
-            SimFeedback::PowerUpActivated { pos, .. }
-            | SimFeedback::RelayCaptured { pos }
-            | SimFeedback::CveNeutralized { pos } => {
+            SimFeedback::PowerUpActivated { pos, .. } => {
+                // Juicy crate shatter + rising golden shockwave ring when the crate vanishes!
+                shake.add_trauma(0.30);
+                spawn_ring(
+                    &mut commands,
+                    &assets.ring_mesh,
+                    assets.mat_gold.clone(),
+                    *pos,
+                    0.55,
+                    3.2,
+                    2.6,
+                );
+                spawn_burst(
+                    &mut commands,
+                    &assets.shard_mesh,
+                    assets.mat_gold.clone(),
+                    *pos,
+                    12,
+                    7.8,
+                    &mut budget,
+                );
+            }
+            SimFeedback::RelayCaptured { pos } | SimFeedback::CveNeutralized { pos } => {
                 shake.add_trauma(0.32);
+                spawn_ring(
+                    &mut commands,
+                    &assets.ring_mesh,
+                    assets.mat_cyan.clone(),
+                    *pos,
+                    0.48,
+                    3.5,
+                    1.2,
+                );
                 spawn_burst(
                     &mut commands,
                     &assets.spark_mesh,
@@ -124,14 +173,94 @@ pub fn spawn_feedback_vfx(
                     &mut budget,
                 );
             }
+            SimFeedback::DefenderClash {
+                defender_pos,
+                enemy_pos,
+                defender_fell,
+            } => {
+                let mid = (*defender_pos + *enemy_pos) * 0.5;
+                if *defender_fell {
+                    // Dramatic shield-shatter shockwave & tumbling debris when a Defender falls!
+                    shake.add_trauma(0.45);
+                    spawn_ring(
+                        &mut commands,
+                        &assets.ring_mesh,
+                        assets.mat_red.clone(),
+                        mid,
+                        0.45,
+                        3.6,
+                        0.6,
+                    );
+                    spawn_burst(
+                        &mut commands,
+                        &assets.shard_mesh,
+                        assets.mat_cyan.clone(),
+                        mid,
+                        10,
+                        7.4,
+                        &mut budget,
+                    );
+                } else {
+                    // Crisp cyan shield-block impact ring & sparks!
+                    shake.add_trauma(0.22);
+                    spawn_ring(
+                        &mut commands,
+                        &assets.ring_mesh,
+                        assets.mat_cyan.clone(),
+                        mid,
+                        0.34,
+                        2.4,
+                        0.4,
+                    );
+                    spawn_burst(
+                        &mut commands,
+                        &assets.spark_mesh,
+                        assets.mat_cyan.clone(),
+                        mid,
+                        7,
+                        5.8,
+                        &mut budget,
+                    );
+                }
+            }
+            SimFeedback::DefenderDeployed { pos } => {
+                // Heroic cyan landing shockwave + gold celebration sparks when a new Defender drops in!
+                spawn_ring(
+                    &mut commands,
+                    &assets.ring_mesh,
+                    assets.mat_cyan.clone(),
+                    *pos,
+                    0.46,
+                    2.6,
+                    0.3,
+                );
+                spawn_burst(
+                    &mut commands,
+                    &assets.spark_mesh,
+                    assets.mat_gold.clone(),
+                    *pos,
+                    8,
+                    5.4,
+                    &mut budget,
+                );
+            }
             SimFeedback::TeamUpUnleashed { .. } => {
                 shake.add_trauma(0.55);
+                spawn_ring(
+                    &mut commands,
+                    &assets.ring_mesh,
+                    assets.mat_gold.clone(),
+                    Vec2::new(0.0, 8.0),
+                    0.60,
+                    6.0,
+                    1.0,
+                );
                 spawn_burst(
                     &mut commands,
                     &assets.spark_mesh,
                     assets.mat_gold.clone(),
                     Vec2::new(0.0, 8.0),
-                    if new_year_fireworks { 24 } else { 16 },
+                    if new_year_fireworks { 22 } else { 16 },
                     9.2,
                     &mut budget,
                 );
@@ -149,23 +278,15 @@ pub fn spawn_feedback_vfx(
                 );
             }
             SimFeedback::UnitDefeated { pos, team } => {
-                let mat = if *team == Team::Enemy {
-                    assets.mat_red.clone()
+                let (mesh, mat) = if *team == Team::Enemy {
+                    (&assets.shard_mesh, assets.mat_red.clone())
                 } else {
-                    assets.mat_cyan.clone()
+                    (&assets.spark_mesh, assets.mat_cyan.clone())
                 };
-                spawn_burst(
-                    &mut commands,
-                    &assets.spark_mesh,
-                    mat,
-                    *pos,
-                    2,
-                    4.2,
-                    &mut budget,
-                );
+                spawn_burst(&mut commands, mesh, mat, *pos, 3, 4.8, &mut budget);
             }
             SimFeedback::BaseDamaged { .. } => {
-                shake.add_trauma(0.10);
+                shake.add_trauma(0.11);
             }
             SimFeedback::UnitFired { .. } => {}
         }
@@ -190,7 +311,8 @@ pub fn spawn_feedback_vfx(
             budget = budget.saturating_sub(1);
             commands.spawn((
                 VfxParticle {
-                    velocity: Vec3::new((seq * 0.7).sin() * 0.8, -2.4, 0.4),
+                    velocity: Vec3::new((seq * 0.7).sin() * 0.8, -2.4, 1.4),
+                    spin: Vec3::ZERO,
                     gravity: 0.0,
                     lifetime: 3.4,
                     max_lifetime: 3.4,
@@ -198,7 +320,7 @@ pub fn spawn_feedback_vfx(
                 NotShadowCaster,
                 Mesh3d(assets.spark_mesh.clone()),
                 MeshMaterial3d(assets.mat_snow.clone()),
-                Transform::from_xyz(rx, 9.5, rz).with_scale(Vec3::splat(0.7)),
+                Transform::from_xyz(rx, 9.5, rz).with_scale(Vec3::splat(0.65)),
             ));
         }
         SeasonId::NewYear => {
@@ -227,7 +349,8 @@ pub fn spawn_feedback_vfx(
             };
             commands.spawn((
                 VfxParticle {
-                    velocity: Vec3::new((seq * 1.3).sin() * 1.1, -1.7, (seq * 0.9).cos() * 0.6),
+                    velocity: Vec3::new((seq * 1.3).sin() * 1.1, -1.7, 1.2),
+                    spin: Vec3::ZERO,
                     gravity: 0.0,
                     lifetime: 2.6,
                     max_lifetime: 2.6,
@@ -247,7 +370,8 @@ pub fn spawn_feedback_vfx(
             };
             commands.spawn((
                 VfxParticle {
-                    velocity: Vec3::new((seq * 1.1).sin() * 0.7, 1.8, 0.0),
+                    velocity: Vec3::new((seq * 1.1).sin() * 0.7, 1.8, 0.8),
+                    spin: Vec3::ZERO,
                     gravity: 0.0,
                     lifetime: 2.2,
                     max_lifetime: 2.2,
@@ -261,6 +385,29 @@ pub fn spawn_feedback_vfx(
         SeasonId::None => {}
     }
     let _ = budget;
+}
+
+fn spawn_ring(
+    commands: &mut Commands,
+    mesh: &Handle<Mesh>,
+    mat: Handle<StandardMaterial>,
+    pos: Vec2,
+    max_age: f32,
+    max_scale: f32,
+    rise_speed: f32,
+) {
+    commands.spawn((
+        ShockwaveRing {
+            age: 0.0,
+            max_age,
+            max_scale,
+            rise_speed,
+        },
+        NotShadowCaster,
+        Mesh3d(mesh.clone()),
+        MeshMaterial3d(mat),
+        Transform::from_xyz(pos.x, 0.42, pos.y).with_scale(Vec3::splat(0.25)),
+    ));
 }
 
 fn spawn_burst(
@@ -278,20 +425,26 @@ fn spawn_burst(
         let angle = (i as f32 / n.max(1) as f32) * std::f32::consts::TAU;
         let vel = Vec3::new(
             angle.cos() * speed,
-            3.2 + (i % 3) as f32 * 1.1,
+            3.5 + (i % 3) as f32 * 1.2,
             angle.sin() * speed,
+        );
+        let spin = Vec3::new(
+            (i as f32 * 3.1).sin() * 8.0,
+            (i as f32 * 2.3).cos() * 8.0,
+            6.0,
         );
         commands.spawn((
             VfxParticle {
                 velocity: vel,
-                gravity: 11.5,
-                lifetime: 0.42,
-                max_lifetime: 0.42,
+                spin,
+                gravity: 12.0,
+                lifetime: 0.48,
+                max_lifetime: 0.48,
             },
             NotShadowCaster,
             Mesh3d(mesh.clone()),
             MeshMaterial3d(mat.clone()),
-            Transform::from_xyz(pos.x, 0.75, pos.y),
+            Transform::from_xyz(pos.x, 0.78, pos.y),
         ));
     }
 }
@@ -300,7 +453,8 @@ pub fn tick_vfx_and_shake(
     mut commands: Commands,
     time: Res<Time>,
     mut shake: ResMut<CameraShake>,
-    mut particles_q: Query<(Entity, &mut VfxParticle, &mut Transform)>,
+    mut particles_q: Query<(Entity, &mut VfxParticle, &mut Transform), Without<ShockwaveRing>>,
+    mut rings_q: Query<(Entity, &mut ShockwaveRing, &mut Transform), Without<VfxParticle>>,
 ) {
     let dt = time.delta_secs();
     shake.trauma = (shake.trauma - dt * 1.8).max(0.0);
@@ -313,7 +467,26 @@ pub fn tick_vfx_and_shake(
         }
         p.velocity.y -= p.gravity * dt;
         tf.translation += p.velocity * dt;
+        if p.spin != Vec3::ZERO {
+            tf.rotate_x(p.spin.x * dt);
+            tf.rotate_y(p.spin.y * dt);
+            tf.rotate_z(p.spin.z * dt);
+        }
         let frac = (p.lifetime / p.max_lifetime).clamp(0.0, 1.0);
         tf.scale = Vec3::splat(frac);
+    }
+
+    for (entity, mut ring, mut tf) in &mut rings_q {
+        ring.age += dt;
+        if ring.age >= ring.max_age {
+            commands.entity(entity).despawn();
+            continue;
+        }
+        let frac = (ring.age / ring.max_age).clamp(0.0, 1.0);
+        let ease = 1.0 - (1.0 - frac).powi(3);
+        let s = 0.25 + ease * ring.max_scale;
+        let thickness = (1.0 - frac).max(0.05);
+        tf.translation.y += ring.rise_speed * dt;
+        tf.scale = Vec3::new(s, thickness, s);
     }
 }

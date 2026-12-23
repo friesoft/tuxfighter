@@ -15,7 +15,8 @@ pub mod waves;
 use bevy::prelude::*;
 
 use crate::components::{
-    MatchState, MatchStats, PlayerInputState, RepositoryUpgrades, SimConfig, SimFeedback,
+    DefenseGarrison, MatchState, MatchStats, PlayerInputState, RepositoryUpgrades, SimConfig,
+    SimFeedback,
 };
 use crate::endless::EndlessRunState;
 use crate::gates::SimRng;
@@ -43,6 +44,7 @@ impl Plugin for TuxFighterSimPlugin {
             .init_resource::<HeroLoadout>()
             .init_resource::<RepositoryUpgrades>()
             .init_resource::<ActivePowerUps>()
+            .init_resource::<DefenseGarrison>()
             .init_resource::<SpatialHashGrid>()
             .init_resource::<SimRng>()
             .init_resource::<MatchStats>()
@@ -291,28 +293,30 @@ mod tests {
         assert_eq!(parsed.gates.len(), level.gates.len());
 
         let mut app = test_app();
+        let crate_ent = app
+            .world_mut()
+            .spawn((
+                PowerUpCrate {
+                    kind: PowerUpKind::TeeTwinStream,
+                    hp: 55.0,
+                    max_hp: 55.0,
+                    radius: 1.0,
+                },
+                SimPosition::new(Vec2::new(0.0, 0.0)),
+            ))
+            .id();
         app.world_mut().spawn((
-            PowerUpCrate {
-                kind: PowerUpKind::TeeTwinStream,
-                hp: 1.0,
-                max_hp: 1.0,
-                radius: 1.0,
-            },
-            SimPosition::new(Vec2::new(0.0, 0.0)),
-        ));
-        app.world_mut().spawn((
-            SwarmUnit::spawn_stats(
-                Team::Friendly,
-                UnitKind::Champion(HeroId::CuteTux),
-                true,
-                0.0,
-            ),
+            SwarmUnit::spawn_stats(Team::Friendly, UnitKind::MiniTux, false, 0.0),
             SimPosition::new(Vec2::new(0.0, 0.0)),
             SimVelocity(Vec2::ZERO),
         ));
 
         step_fixed(&mut app);
         assert!(app.world().resource::<ActivePowerUps>().is_twin_stream());
+        assert!(
+            app.world().get_entity(crate_ent).is_err(),
+            "Power-up crate must vanish immediately when collected"
+        );
     }
 
     #[test]
@@ -440,6 +444,8 @@ mod tests {
         let mut app = test_app();
         let level = LevelDef::stage_one();
         let config = app.world().resource::<SimConfig>().clone();
+        let upgrades = RepositoryUpgrades::default();
+        let mut garrison = DefenseGarrison::default();
         let mut stats = MatchStats::default();
         let mut powerups = ActivePowerUps::default();
         spawn_level(
@@ -447,9 +453,12 @@ mod tests {
             1,
             &level,
             &config,
+            &upgrades,
+            &mut garrison,
             &mut stats,
             &mut powerups,
         );
+        app.world_mut().insert_resource(garrison);
         app.world_mut().flush();
 
         let mut bq = app.world_mut().query::<&mut EnemyBase>();
@@ -473,6 +482,51 @@ mod tests {
         assert_eq!(
             *app.world().resource::<State<MatchState>>().get(),
             MatchState::Victory
+        );
+    }
+
+    #[test]
+    fn defenders_intercept_breaching_enemies_and_prevent_instant_loss() {
+        use crate::components::DefenderSentinel;
+
+        let mut app = test_app();
+        let config = app.world().resource::<SimConfig>().clone();
+        let def_pos = DefenseGarrison::slot_position(3, 8, &config);
+        app.world_mut()
+            .spawn((DefenderSentinel::new(3, false), SimPosition::new(def_pos)));
+        app.world_mut()
+            .resource_mut::<DefenseGarrison>()
+            .active_count = 1;
+
+        // First breaching heavy enemy takes down the Defender instead of causing instant KernelPanic!
+        app.world_mut().spawn((
+            SwarmUnit::spawn_stats(Team::Enemy, UnitKind::BloatwareCube, false, 0.0),
+            SimPosition::new(Vec2::new(def_pos.x, config.player_z - 1.5)),
+            SimVelocity(Vec2::new(0.0, 4.0)),
+        ));
+
+        step_fixed(&mut app);
+        app.update();
+
+        assert_eq!(
+            *app.world().resource::<State<MatchState>>().get(),
+            MatchState::Playing,
+            "Defender must absorb breach instead of instant KernelPanic"
+        );
+        assert_eq!(app.world().resource::<DefenseGarrison>().active_count, 0);
+
+        // Once ZERO defenders remain, a breaching enemy reaching player_z triggers KernelPanic.
+        app.world_mut().spawn((
+            SwarmUnit::spawn_stats(Team::Enemy, UnitKind::TelemetryDrone, false, 0.0),
+            SimPosition::new(Vec2::new(0.0, config.player_z + 0.1)),
+            SimVelocity(Vec2::new(0.0, 4.0)),
+        ));
+        step_fixed(&mut app);
+        app.update();
+
+        assert_eq!(
+            *app.world().resource::<State<MatchState>>().get(),
+            MatchState::KernelPanic
         );
     }
 

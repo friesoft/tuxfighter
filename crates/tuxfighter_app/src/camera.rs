@@ -1,7 +1,7 @@
 use bevy::post_process::bloom::Bloom;
 use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowResized};
-use tuxfighter_sim::components::SimConfig;
+use tuxfighter_sim::components::{PlayerLauncher, SimConfig};
 
 use crate::settings::{AppSettings, DisplayLayoutInfo, FoldPosture, GraphicsQuality};
 use crate::vfx::CameraShake;
@@ -16,18 +16,23 @@ pub struct KeyDirectionalLight;
 pub struct BaseCameraPose {
     pub eye: Vec3,
     pub target: Vec3,
+    pub smooth_sway_x: f32,
 }
 
 pub fn spawn_battle_camera(mut commands: Commands) {
-    let eye = Vec3::new(0.0, 26.0, 27.0);
-    let target = Vec3::new(0.0, 0.0, -0.5);
-    commands.insert_resource(BaseCameraPose { eye, target });
+    let eye = Vec3::new(0.0, 23.0, 28.5);
+    let target = Vec3::new(0.0, 0.0, 0.4);
+    commands.insert_resource(BaseCameraPose {
+        eye,
+        target,
+        smooth_sway_x: 0.0,
+    });
 
-    // Bright studio ambient fill so Tux's dark feathers, metallic armor, and colors look vivid
-    // on Android mobile GPUs, WebGPU, and Desktop alike.
+    // Bright studio ambient fill so Tux's dark feathers, orange bill/feet, and cyber-metals pop
+    // vividly on Android mobile GPUs, WebGPU, and Desktop alike.
     commands.insert_resource(GlobalAmbientLight {
-        color: Color::srgb(0.84, 0.90, 1.0),
-        brightness: 420.0,
+        color: Color::srgb(0.88, 0.93, 1.0),
+        brightness: 480.0,
         ..default()
     });
 
@@ -42,17 +47,17 @@ pub fn spawn_battle_camera(mut commands: Commands) {
         DistanceFog {
             color: initial_sky,
             falloff: FogFalloff::Linear {
-                start: 38.0,
-                end: 94.0,
+                start: 40.0,
+                end: 98.0,
             },
             ..default()
         },
         Bloom {
-            intensity: 0.22,
+            intensity: 0.20,
             ..Bloom::NATURAL
         },
         Projection::Perspective(PerspectiveProjection {
-            fov: 44.0_f32.to_radians(),
+            fov: 43.0_f32.to_radians(),
             near: 0.2,
             far: 200.0,
             ..default()
@@ -60,36 +65,36 @@ pub fn spawn_battle_camera(mut commands: Commands) {
         Transform::from_translation(eye).looking_at(target, Vec3::Y),
     ));
 
-    // Warm sunlit key light casting soft shadows along the arena lane.
+    // Warm sunlit key light casting soft shadows along the vertical lane.
     commands.spawn((
         KeyDirectionalLight,
         DirectionalLight {
             color: Color::srgb(1.0, 0.97, 0.92),
-            illuminance: 16_000.0,
+            illuminance: 16_500.0,
             shadow_maps_enabled: true,
             ..default()
         },
-        Transform::from_xyz(14.0, 32.0, 20.0).looking_at(Vec3::ZERO, Vec3::Y),
+        Transform::from_xyz(14.0, 32.0, 22.0).looking_at(Vec3::ZERO, Vec3::Y),
     ));
 
     // Cool cyan left-front rim fill to sculpt Cute Tux silhouettes & metallic highlights.
     commands.spawn((
         PointLight {
-            color: Color::srgb(0.32, 0.80, 1.0),
-            intensity: 900_000.0,
-            range: 65.0,
+            color: Color::srgb(0.32, 0.82, 1.0),
+            intensity: 950_000.0,
+            range: 68.0,
             shadow_maps_enabled: false,
             ..default()
         },
-        Transform::from_xyz(-12.0, 14.0, 10.0),
+        Transform::from_xyz(-12.0, 14.0, 12.0),
     ));
 
     // Warm magenta-crimson backlight behind the Enemy Monolith for strong dramatic contrast.
     commands.spawn((
         PointLight {
             color: Color::srgb(1.0, 0.36, 0.48),
-            intensity: 800_000.0,
-            range: 65.0,
+            intensity: 820_000.0,
+            range: 68.0,
             shadow_maps_enabled: false,
             ..default()
         },
@@ -110,7 +115,7 @@ pub fn apply_graphics_quality(
         GraphicsQuality::Low => (false, 0.0),
         GraphicsQuality::Medium => (false, 0.12),
         GraphicsQuality::High => (true, 0.18),
-        GraphicsQuality::Ultra => (true, 0.26),
+        GraphicsQuality::Ultra => (true, 0.25),
     };
     if let Ok(mut light) = light_q.single_mut() {
         light.shadow_maps_enabled = shadows;
@@ -120,14 +125,15 @@ pub fn apply_graphics_quality(
     }
 }
 
-/// Continuously adapts camera distance and framing across portrait phones, narrow foldable cover
-/// screens (21:9), unfolded square displays (1:1 / 6:5), landscape desktop/tablets, and
-/// half-opened tabletop posture, then applies subtle damped camera shake.
+/// Continuously adapts vertical-scrolling chase camera distance and framing across portrait phones,
+/// narrow foldable cover screens (21:9), unfolded square displays (1:1 / 6:5), landscape
+/// desktop/tablets, and tabletop posture, adding smooth launcher-follow parallax & camera shake.
 #[allow(clippy::too_many_arguments)]
 pub fn update_adaptive_camera(
     time: Res<Time>,
     config: Res<SimConfig>,
     shake: Res<CameraShake>,
+    launcher_q: Query<&PlayerLauncher>,
     mut base_pose: ResMut<BaseCameraPose>,
     mut layout: ResMut<DisplayLayoutInfo>,
     mut resize_events: MessageReader<WindowResized>,
@@ -162,32 +168,34 @@ pub fn update_adaptive_camera(
     if dirty {
         let fov_y = match projection {
             Projection::Perspective(p) => p.fov,
-            _ => 44.0_f32.to_radians(),
+            _ => 43.0_f32.to_radians(),
         };
 
         let aspect = layout.aspect.clamp(0.35, 3.5);
         let tan_half_y = (fov_y * 0.5).tan();
         let tan_half_x = tan_half_y * aspect;
 
-        let needed_half_width = config.lane_half_width + 1.85;
-        let lane_depth = (config.player_z - config.enemy_base_z) + 8.0;
+        let needed_half_width = config.lane_half_width + 1.65;
+        let lane_depth = (config.player_z - config.enemy_base_z) + 7.5;
 
         let dist_for_width = needed_half_width / tan_half_x;
-        let dist_for_depth = (lane_depth * 0.49) / tan_half_y;
-        let dist = dist_for_width.max(dist_for_depth).clamp(26.0, 66.0);
+        let dist_for_depth = (lane_depth * 0.48) / tan_half_y;
+        let dist = dist_for_width.max(dist_for_depth).clamp(25.0, 64.0);
 
+        // Dynamic forward-looking vertical-scroller pitch so Cute Tux & Defenders sit hero-sized
+        // in the foreground while the scrolling highway stretches up toward the Monolith!
         let pitch_deg: f32 = if aspect < 0.75 {
-            55.0
-        } else if aspect < 1.15 {
-            52.0
-        } else {
             48.0
+        } else if aspect < 1.15 {
+            46.0
+        } else {
+            43.0
         };
         let pitch = pitch_deg.to_radians();
 
         let target_z = match layout.posture {
-            FoldPosture::Tabletop => 2.8,
-            _ => 0.2,
+            FoldPosture::Tabletop => 3.2,
+            _ => 0.4,
         };
         let target = Vec3::new(0.0, 0.0, target_z);
         let eye = Vec3::new(0.0, dist * pitch.sin(), target_z + dist * pitch.cos());
@@ -195,10 +203,17 @@ pub fn update_adaptive_camera(
         base_pose.target = target;
     }
 
-    // Apply subtle trauma-squared camera shake on top of the adaptive base pose.
+    // Smooth horizontal parallax follow as the player steers Cute Tux across the vertical highway.
+    let dt = time.delta_secs();
+    let desired_sway = launcher_q.single().map(|l| l.x * 0.16).unwrap_or(0.0);
+    base_pose.smooth_sway_x += (desired_sway - base_pose.smooth_sway_x) * (dt * 7.0).min(1.0);
+
+    // Apply subtle trauma-squared camera shake on top of the adaptive chase pose.
     let t = time.elapsed_secs();
     let mag = shake.trauma * shake.trauma * 0.45;
-    let offset = Vec3::new((t * 47.0).sin() * mag, (t * 53.0).cos() * mag * 0.6, 0.0);
-    *transform = Transform::from_translation(base_pose.eye + offset)
-        .looking_at(base_pose.target + offset * 0.5, Vec3::Y);
+    let shake_offset = Vec3::new((t * 47.0).sin() * mag, (t * 53.0).cos() * mag * 0.6, 0.0);
+    let sway_eye = Vec3::new(base_pose.smooth_sway_x, 0.0, 0.0);
+    let sway_target = Vec3::new(base_pose.smooth_sway_x * 0.45, 0.0, 0.0);
+    *transform = Transform::from_translation(base_pose.eye + sway_eye + shake_offset)
+        .looking_at(base_pose.target + sway_target + shake_offset * 0.5, Vec3::Y);
 }

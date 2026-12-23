@@ -1,10 +1,12 @@
 use bevy::prelude::*;
+use rand::Rng;
 
 use crate::components::{
-    MatchStats, PlayerLauncher, PowerUpCrate, PowerUpKind, RepositoryUpgrades, SimFeedback,
-    SimPosition, SwarmUnit, Team,
+    DefenderSentinel, DefenseGarrison, MatchStats, PlayerLauncher, PowerUpCrate, PowerUpKind,
+    RepositoryUpgrades, SimConfig, SimFeedback, SimPosition, SwarmUnit, Team,
 };
 use crate::endless::EndlessRunState;
+use crate::gates::SimRng;
 use crate::seasons::ActiveSeason;
 
 /// Active timed mid-match power-up buffs.
@@ -42,18 +44,24 @@ pub fn tick_powerups(time: Res<Time<Fixed>>, mut active: ResMut<ActivePowerUps>)
     active.enemy_freeze_secs = (active.enemy_freeze_secs - dt).max(0.0);
 }
 
-/// Friendly units colliding with battlefield Package Crates smash them open for Power-Ups.
-#[allow(clippy::too_many_arguments)]
+/// Friendly units colliding with battlefield Package Crates immediately smash & collect them so
+/// used power-ups cleanly vanish with a burst animation. Also periodically scrolls fresh supply
+/// drops down the vertical lane during longer battles.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn resolve_powerup_crates(
     mut commands: Commands,
     time: Res<Time<Fixed>>,
+    config: Res<SimConfig>,
     upgrades: Res<RepositoryUpgrades>,
     endless: Res<EndlessRunState>,
     season: Res<ActiveSeason>,
+    mut rng: ResMut<SimRng>,
+    mut garrison: ResMut<DefenseGarrison>,
     mut active: ResMut<ActivePowerUps>,
     mut launcher_q: Query<&mut PlayerLauncher>,
-    mut crates_q: Query<(Entity, &mut PowerUpCrate, &SimPosition)>,
-    mut units_q: Query<(&mut SwarmUnit, &SimPosition)>,
+    mut crates_q: Query<(Entity, &mut PowerUpCrate, &mut SimPosition)>,
+    mut units_q: Query<(&mut SwarmUnit, &SimPosition), Without<PowerUpCrate>>,
+    defenders_q: Query<&DefenderSentinel>,
     mut stats: ResMut<MatchStats>,
     mut feedback: MessageWriter<SimFeedback>,
 ) {
@@ -61,22 +69,72 @@ pub fn resolve_powerup_crates(
     let dur_mult = upgrades.powerup_duration_mult() * endless.powerup_duration_mult();
     let golden_egg = season.modifiers().golden_egg_bonus;
     let mut triggered: Vec<(PowerUpKind, Vec2)> = Vec::new();
+    let mut active_crates = 0_usize;
 
-    for (crate_entity, mut crate_comp, crate_pos) in &mut crates_q {
+    for (crate_entity, mut crate_comp, mut crate_pos) in &mut crates_q {
+        crate_pos.snapshot();
+        // Gently scroll crates down the vertical lane so power-ups feel alive & moving.
+        crate_pos.current.y += 0.42 * dt;
+        if crate_pos.current.y > config.player_z - 2.6 {
+            commands.entity(crate_entity).despawn();
+            continue;
+        }
+
+        let mut collected = false;
         for (unit, unit_pos) in &units_q {
-            if unit.team != Team::Friendly {
+            if unit.team != Team::Friendly || unit.hp <= 0.0 {
                 continue;
             }
             let dist_sq = unit_pos.current.distance_squared(crate_pos.current);
-            let hit_r = unit.radius + crate_comp.radius;
+            let hit_r = unit.radius + crate_comp.radius + 0.35;
             if dist_sq <= hit_r * hit_r {
-                crate_comp.hp -= unit.effective_dps() * dt * 2.2;
+                crate_comp.hp = 0.0;
+                collected = true;
+                break;
             }
         }
 
-        if crate_comp.hp <= 0.0 {
+        if collected || crate_comp.hp <= 0.0 {
             triggered.push((crate_comp.kind, crate_pos.current));
             commands.entity(crate_entity).despawn();
+        } else {
+            active_crates += 1;
+        }
+    }
+
+    // Periodic scrolling supply drop down the vertical cyber highway during active battles.
+    garrison.supply_drop_timer -= dt;
+    if garrison.supply_drop_timer <= 0.0 {
+        garrison.supply_drop_timer = 15.0;
+        if active_crates < 2 {
+            let kinds = [
+                PowerUpKind::NiceOverclock,
+                PowerUpKind::TeeTwinStream,
+                PowerUpKind::ChmodGiant,
+                PowerUpKind::LivepatchDrop,
+                PowerUpKind::IptablesFreeze,
+                PowerUpKind::KillallPing,
+            ];
+            let kind = kinds[rng.0.random_range(0..kinds.len())];
+            let x = rng
+                .0
+                .random_range(-(config.lane_half_width - 1.8)..(config.lane_half_width - 1.8));
+            commands.spawn((
+                PowerUpCrate {
+                    kind,
+                    hp: 1.0,
+                    max_hp: 1.0,
+                    radius: 0.78,
+                },
+                SimPosition::new(Vec2::new(x, config.enemy_base_z + 5.0)),
+            ));
+        }
+    }
+
+    let mut occupied = vec![false; garrison.max_slots];
+    for d in &defenders_q {
+        if d.slot_index < occupied.len() {
+            occupied[d.slot_index] = true;
         }
     }
 
@@ -100,6 +158,13 @@ pub fn resolve_powerup_crates(
                         unit.hardened = true;
                     }
                 }
+                // Livepatch supply crate also deploys a fresh Defender Sentinel if a slot is open!
+                if let Some(slot) = DefenseGarrison::pick_open_slot(&occupied, garrison.max_slots) {
+                    occupied[slot] = true;
+                    let def_pos = DefenseGarrison::slot_position(slot, garrison.max_slots, &config);
+                    commands.spawn((DefenderSentinel::new(slot, true), SimPosition::new(def_pos)));
+                    feedback.write(SimFeedback::DefenderDeployed { pos: def_pos });
+                }
             }
             PowerUpKind::IptablesFreeze => active.enemy_freeze_secs = 4.5 * dur_mult,
             PowerUpKind::KillallPing => {
@@ -122,6 +187,9 @@ pub fn resolve_powerup_crates(
                 }
             }
         }
+
+        // Every collected crate also accelerates Defender Garrison build-up!
+        garrison.reinforce_progress = garrison.reinforce_progress.saturating_add(3);
 
         if golden_egg {
             stats.commits_earned += 45;

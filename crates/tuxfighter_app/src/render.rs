@@ -1,10 +1,11 @@
 use std::collections::HashMap;
 
 use bevy::light::NotShadowCaster;
+use bevy::math::Affine2;
 use bevy::prelude::*;
 use tuxfighter_sim::components::{
-    CaptureRelay, CronGear, EnemyBase, Gate, GateKind, HeroId, LaneObstacle, PowerUpCrate,
-    SimConfig, SimPosition, SpeedPad, SwarmUnit, Team, UnitKind,
+    CaptureRelay, CronGear, DefenderSentinel, EnemyBase, Gate, GateKind, HeroId, LaneObstacle,
+    MatchState, PowerUpCrate, SimConfig, SimPosition, SpeedPad, SwarmUnit, Team, UnitKind,
 };
 use tuxfighter_sim::endless::{ArenaBiome, EndlessRunState};
 use tuxfighter_sim::heroes::HeroLoadout;
@@ -18,7 +19,7 @@ use crate::textures::{
 };
 
 /// Shared smooth high-segment PBR meshes, procedural textures, and materials so hundreds of units
-/// batch/instance cleanly across Linux, Windows, WebGPU, and Android at 60–240+ FPS.
+/// batch/instance cleanly across Linux, Windows, WebGPU, and Android at 60-240+ FPS.
 #[derive(Resource)]
 pub struct BattleRenderAssets {
     pub unit_body_mesh: Handle<Mesh>,
@@ -32,6 +33,7 @@ pub struct BattleRenderAssets {
     pub halo_torus_mesh: Handle<Mesh>,
     pub hat_cone_mesh: Handle<Mesh>,
     pub bunny_ear_mesh: Handle<Mesh>,
+    pub defender_shield_mesh: Handle<Mesh>,
     pub enemy_sphere_mesh: Handle<Mesh>,
     pub enemy_visor_mesh: Handle<Mesh>,
     pub enemy_padlock_mesh: Handle<Mesh>,
@@ -52,6 +54,8 @@ pub struct BattleRenderAssets {
     pub mat_witch_purple: Handle<StandardMaterial>,
     pub mat_ferris: Handle<StandardMaterial>,
     pub mat_hardened_halo: Handle<StandardMaterial>,
+    pub mat_defender_shield_ok: Handle<StandardMaterial>,
+    pub mat_defender_shield_warn: Handle<StandardMaterial>,
     pub mat_enemy_drone: Handle<StandardMaterial>,
     pub mat_enemy_visor: Handle<StandardMaterial>,
     pub mat_enemy_lock: Handle<StandardMaterial>,
@@ -73,11 +77,47 @@ pub struct BattleRenderAssets {
     pub mat_monolith_core: Handle<StandardMaterial>,
     pub mat_hp_bg: Handle<StandardMaterial>,
     pub mat_hp_fill: Handle<StandardMaterial>,
+    pub deck_scroll_v: f32,
     pub gate_sign_cache: HashMap<String, Handle<StandardMaterial>>,
 }
 
 #[derive(Component)]
 pub struct BattleSceneVisual;
+
+/// Vertical-scrolling roadside tower / speed arch that wraps continuously along Z.
+#[derive(Component)]
+pub struct ScrollingDecor {
+    pub speed: f32,
+    pub z_min: f32,
+    pub z_max: f32,
+}
+
+/// Animated penguin flipper mounted on Cute Tux units, Commander, and Defenders.
+#[derive(Component)]
+pub struct TuxFlipper {
+    pub side: f32,
+    pub base_y: f32,
+    pub phase: f32,
+}
+
+/// Animated webbed penguin foot mounted on Cute Tux units, Commander, and Defenders.
+#[derive(Component)]
+pub struct TuxFoot {
+    pub side: f32,
+    pub base_z: f32,
+    pub phase: f32,
+}
+
+/// Marker on the Hero Commander Tux mounted on the Launcher (faces 3/4 toward camera!).
+#[derive(Component)]
+pub struct LauncherCommanderVisual;
+
+/// Springy squash-and-stretch pop-in animation for newly spawned units.
+#[derive(Component)]
+pub struct SpawnPopAnim {
+    pub age: f32,
+    pub duration: f32,
+}
 
 #[derive(Component)]
 pub struct LauncherHatAnchor;
@@ -100,6 +140,12 @@ pub struct RotatingOrnament {
 
 #[derive(Component)]
 pub struct RelayCoreVisual;
+
+#[derive(Component)]
+pub struct DefenderShieldVisual;
+
+#[derive(Component)]
+pub struct DefenderVisualAttached;
 
 #[derive(Component)]
 pub struct UnitVisualAttached;
@@ -166,6 +212,7 @@ pub fn setup_render_assets_and_arena(
             .latitudes(10)
             .longitudes(16),
     );
+    let defender_shield_mesh = meshes.add(Cuboid::new(1.18, 0.92, 0.12));
     let enemy_sphere_mesh = meshes.add(Sphere::new(0.38).mesh().uv(28, 18));
     let enemy_visor_mesh = meshes.add(Cuboid::new(0.56, 0.14, 0.24));
     let enemy_padlock_mesh = meshes.add(Cuboid::new(0.62, 0.56, 0.38));
@@ -187,8 +234,9 @@ pub fn setup_render_assets_and_arena(
     let deck_mat = materials.add(StandardMaterial {
         base_color: Color::srgb(0.28, 0.34, 0.46),
         base_color_texture: Some(deck_tex),
+        uv_transform: Affine2::from_scale(Vec2::new(1.0, 2.6)),
         metallic: 0.22,
-        perceptual_roughness: 0.46,
+        perceptual_roughness: 0.44,
         ..default()
     });
     let rail_mat = materials.add(StandardMaterial {
@@ -217,6 +265,7 @@ pub fn setup_render_assets_and_arena(
         halo_torus_mesh,
         hat_cone_mesh,
         bunny_ear_mesh,
+        defender_shield_mesh,
         enemy_sphere_mesh,
         enemy_visor_mesh,
         enemy_padlock_mesh,
@@ -228,26 +277,27 @@ pub fn setup_render_assets_and_arena(
         mat_rail: rail_mat.clone(),
         mat_pillar_body: pillar_body_mat.clone(),
         mat_tux_dark: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.12, 0.15, 0.22),
-            perceptual_roughness: 0.26,
+            base_color: Color::srgb(0.08, 0.10, 0.15),
+            perceptual_roughness: 0.22,
             metallic: 0.08,
             ..default()
         }),
         mat_tux_belly: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.98, 0.99, 1.0),
-            perceptual_roughness: 0.32,
+            base_color: Color::srgb(0.99, 0.995, 1.0),
+            emissive: LinearRgba::rgb(0.10, 0.11, 0.12),
+            perceptual_roughness: 0.28,
             ..default()
         }),
         mat_tux_beak: materials.add(StandardMaterial {
-            base_color: Color::srgb(1.0, 0.66, 0.12),
-            emissive: LinearRgba::rgb(0.18, 0.09, 0.0),
-            perceptual_roughness: 0.22,
+            base_color: Color::srgb(1.0, 0.68, 0.06),
+            emissive: LinearRgba::rgb(0.42, 0.22, 0.0),
+            perceptual_roughness: 0.20,
             ..default()
         }),
         mat_tux_pupil: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.04, 0.05, 0.08),
-            perceptual_roughness: 0.08,
-            metallic: 0.1,
+            base_color: Color::srgb(0.02, 0.03, 0.05),
+            perceptual_roughness: 0.06,
+            metallic: 0.12,
             ..default()
         }),
         mat_tux_cheek: materials.add(StandardMaterial {
@@ -286,6 +336,22 @@ pub fn setup_render_assets_and_arena(
             emissive: LinearRgba::rgb(2.6, 1.9, 0.3),
             perceptual_roughness: 0.18,
             metallic: 0.7,
+            ..default()
+        }),
+        mat_defender_shield_ok: materials.add(StandardMaterial {
+            base_color: Color::srgba(0.18, 0.86, 1.0, 0.56),
+            emissive: LinearRgba::rgb(0.45, 2.2, 3.0),
+            alpha_mode: AlphaMode::Blend,
+            double_sided: true,
+            cull_mode: None,
+            ..default()
+        }),
+        mat_defender_shield_warn: materials.add(StandardMaterial {
+            base_color: Color::srgba(1.0, 0.54, 0.16, 0.62),
+            emissive: LinearRgba::rgb(2.6, 1.0, 0.2),
+            alpha_mode: AlphaMode::Blend,
+            double_sided: true,
+            cull_mode: None,
             ..default()
         }),
         mat_enemy_drone: materials.add(StandardMaterial {
@@ -440,14 +506,15 @@ pub fn setup_render_assets_and_arena(
             unlit: true,
             ..default()
         }),
+        deck_scroll_v: 0.0,
         gate_sign_cache: HashMap::new(),
     };
 
     let lane_width = config.lane_half_width * 2.0;
-    let lane_len = (config.player_z - config.enemy_base_z) + 8.0;
+    let lane_len = (config.player_z - config.enemy_base_z) + 12.0;
     let lane_center_z = (config.player_z + config.enemy_base_z) * 0.5;
 
-    // 1. Textured main battlefield deck + architectural beveled under-chassis.
+    // 1. Seamlessly scrolling vertical cyber-highway deck + architectural beveled under-chassis.
     commands.spawn((
         BattleSceneVisual,
         Mesh3d(meshes.add(Cuboid::new(lane_width + 0.6, 0.42, lane_len))),
@@ -459,6 +526,15 @@ pub fn setup_render_assets_and_arena(
         Mesh3d(meshes.add(Cuboid::new(lane_width + 2.6, 0.85, lane_len + 1.8))),
         MeshMaterial3d(pillar_body_mat.clone()),
         Transform::from_xyz(0.0, -0.82, lane_center_z),
+    ));
+
+    // Glowing Defender Perimeter line strip right under the Defender Sentinel wall.
+    commands.spawn((
+        BattleSceneVisual,
+        NotShadowCaster,
+        Mesh3d(meshes.add(Cuboid::new(lane_width - 0.2, 0.05, 0.22))),
+        MeshMaterial3d(rail_mat.clone()),
+        Transform::from_xyz(0.0, 0.03, config.player_z - 1.95),
     ));
 
     // 2. Stepped metallic side curbs + glowing neon guide rails.
@@ -485,24 +561,44 @@ pub fn setup_render_assets_and_arena(
         ));
     }
 
-    // 3. Flanking Linux Data-Center Server Towers + Overhead Cyber Archways for real 3D depth!
-    let tower_mesh = meshes.add(Cuboid::new(2.2, 7.5, 2.4));
-    let strip_mesh = meshes.add(Cuboid::new(0.16, 6.2, 0.24));
-    for z in [-18.0_f32, -8.5, 1.5, 11.5] {
+    // 3. Vertical-Scrolling Flanking Data-Center Server Towers + Light Pylons!
+    // Continuously scroll from far horizon (-32) past the player (+22) for dynamic vertical-scroller motion.
+    let tower_mesh = meshes.add(Cuboid::new(2.2, 7.6, 2.4));
+    let strip_mesh = meshes.add(Cuboid::new(0.18, 6.2, 0.28));
+    let pylon_mesh = meshes.add(Cuboid::new(0.32, 2.2, 0.32));
+    for i in 0..6 {
+        let z = -32.0 + (i as f32) * 9.0;
         for side in [-1.0_f32, 1.0] {
-            let tx = side * (config.lane_half_width + 3.1);
-            commands.spawn((
-                BattleSceneVisual,
-                Mesh3d(tower_mesh.clone()),
-                MeshMaterial3d(pillar_body_mat.clone()),
-                Transform::from_xyz(tx, 2.4, z),
-            ));
-            commands.spawn((
-                BattleSceneVisual,
-                Mesh3d(strip_mesh.clone()),
-                MeshMaterial3d(rail_mat.clone()),
-                Transform::from_xyz(tx - side * 1.12, 2.5, z),
-            ));
+            let tx = side * (config.lane_half_width + 3.15);
+            commands
+                .spawn((
+                    BattleSceneVisual,
+                    ScrollingDecor {
+                        speed: 7.2,
+                        z_min: -32.0,
+                        z_max: 22.0,
+                    },
+                    Transform::from_xyz(tx, 2.4, z),
+                    Visibility::default(),
+                ))
+                .with_children(|tower| {
+                    tower.spawn((
+                        Mesh3d(tower_mesh.clone()),
+                        MeshMaterial3d(pillar_body_mat.clone()),
+                    ));
+                    tower.spawn((
+                        Mesh3d(strip_mesh.clone()),
+                        MeshMaterial3d(rail_mat.clone()),
+                        Transform::from_xyz(-side * 1.12, 0.15, 0.0),
+                    ));
+                    // Roadside glowing speed marker pylon closer to the lane rail.
+                    tower.spawn((
+                        NotShadowCaster,
+                        Mesh3d(pylon_mesh.clone()),
+                        MeshMaterial3d(rail_mat.clone()),
+                        Transform::from_xyz(-side * 2.15, -1.2, 2.2),
+                    ));
+                });
         }
     }
 
@@ -520,7 +616,7 @@ pub fn setup_render_assets_and_arena(
         Transform::from_xyz(0.0, 5.95, config.enemy_base_z - 1.75),
     ));
 
-    // 4. Sculpted Player Launcher Cannon + Cute Tux Commander + Sidecar Cute Ferris!
+    // 4. Sculpted Player Launcher Cannon + Iconic Camera-Facing Cute Tux Commander + Sidecar Ferris!
     let cannon_mat = materials.add(StandardMaterial {
         base_color: Color::srgb(0.14, 0.48, 0.92),
         metallic: 0.64,
@@ -544,12 +640,12 @@ pub fn setup_render_assets_and_arena(
         .with_children(|parent| {
             // Sleek turret hover-sled base.
             parent.spawn((
-                Mesh3d(meshes.add(Cuboid::new(2.2, 0.34, 1.35))),
+                Mesh3d(meshes.add(Cuboid::new(2.3, 0.34, 1.38))),
                 MeshMaterial3d(pillar_body_mat.clone()),
                 Transform::from_xyz(0.0, -0.22, 0.18),
             ));
             // Dual glowing side thrusters.
-            for sx in [-1.08_f32, 1.08] {
+            for sx in [-1.14_f32, 1.14] {
                 parent.spawn((
                     Mesh3d(
                         meshes.add(
@@ -568,21 +664,21 @@ pub fn setup_render_assets_and_arena(
             parent.spawn((
                 Mesh3d(
                     meshes.add(
-                        Capsule3d::new(0.58, 0.60)
+                        Capsule3d::new(0.56, 0.62)
                             .mesh()
                             .latitudes(16)
                             .longitudes(24),
                     ),
                 ),
                 MeshMaterial3d(cannon_mat),
-                Transform::from_xyz(0.0, 0.08, 0.12)
+                Transform::from_xyz(0.0, 0.08, 0.06)
                     .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)),
             ));
-            // Chrome barrel + glowing neon muzzle ring.
+            // Chrome barrel + glowing neon muzzle ring pointing up the lane (-Z).
             parent.spawn((
                 Mesh3d(meshes.add(Cylinder::new(0.30, 1.25).mesh().resolution(28))),
                 MeshMaterial3d(barrel_mat),
-                Transform::from_xyz(0.0, 0.22, -0.78)
+                Transform::from_xyz(0.0, 0.22, -0.82)
                     .with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
             ));
             parent.spawn((
@@ -595,31 +691,57 @@ pub fn setup_render_assets_and_arena(
                     ),
                 ),
                 MeshMaterial3d(rail_mat),
-                Transform::from_xyz(0.0, 0.22, -1.36)
+                Transform::from_xyz(0.0, 0.22, -1.40)
                     .with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
             ));
 
-            // Cute Tux riding on top of the launcher!
-            spawn_cute_tux_parts(
-                parent,
-                &assets,
-                Vec3::new(0.0, 0.92, 0.14),
-                1.35,
-                true,
-                SeasonId::None,
-            );
+            // Hero Commander Cute Tux facing 3/4 toward the player so his iconic white belly,
+            // bright orange bill, big white oval eyes, flapping flippers, and huge orange webbed
+            // feet are unmistakably visible front-and-center!
             parent
                 .spawn((
-                    LauncherHatAnchor,
-                    Transform::from_translation(Vec3::new(0.0, 0.92, 0.14)),
+                    LauncherCommanderVisual,
+                    Transform::from_xyz(0.0, 1.05, 0.22)
+                        .with_rotation(Quat::from_rotation_y(std::f32::consts::PI - 0.32)),
                     Visibility::default(),
                 ))
-                .with_children(|hat_parent| {
-                    spawn_seasonal_tux_hat(hat_parent, &assets, Vec3::ZERO, 1.35, season.season);
+                .with_children(|commander| {
+                    spawn_cute_tux_parts(
+                        commander,
+                        &assets,
+                        Vec3::ZERO,
+                        1.48,
+                        true,
+                        SeasonId::None,
+                        0.0,
+                    );
+                    commander
+                        .spawn((
+                            LauncherHatAnchor,
+                            Transform::IDENTITY,
+                            Visibility::default(),
+                        ))
+                        .with_children(|hat_parent| {
+                            spawn_seasonal_tux_hat(
+                                hat_parent,
+                                &assets,
+                                Vec3::ZERO,
+                                1.48,
+                                season.season,
+                            );
+                        });
                 });
 
-            // Cute Ferris partner perched on the sidecar!
-            spawn_cute_ferris_parts(parent, &assets, Vec3::new(1.18, 0.34, 0.34), 0.95);
+            // Cute Ferris partner perched on the sidecar, also turned 3/4 toward the player!
+            parent
+                .spawn((
+                    Transform::from_xyz(1.26, 0.40, 0.36)
+                        .with_rotation(Quat::from_rotation_y(std::f32::consts::PI + 0.35)),
+                    Visibility::default(),
+                ))
+                .with_children(|sidecar| {
+                    spawn_cute_ferris_parts(sidecar, &assets, Vec3::ZERO, 1.0);
+                });
         });
 
     commands.insert_resource(assets);
@@ -717,9 +839,10 @@ fn spawn_seasonal_tux_hat(
     }
 }
 
-/// Sculpted Pixar-inspired glossy 3D Cute Tux with distinct plump body + round head, white belly,
-/// expressive eyes with shiny dark pupils & catchlights, rosy cheeks, rounded golden beak,
-/// angled side flippers, cute orange webbed feet, and optional Livepatch energy halo!
+/// Sculpted iconic 3D Cute Tux penguin: plump pear-shaped dark torso with tail tuft, wide glossy
+/// white front-and-side belly, round head with big close-set vertical white oval Tux eyes + glossy
+/// pupils + catchlights, wide sculpted golden-orange upper/lower bill, animated flapping flippers,
+/// and huge iconic bright-orange webbed penguin feet!
 fn spawn_cute_tux_parts(
     parent: &mut ChildSpawnerCommands,
     assets: &BattleRenderAssets,
@@ -727,81 +850,110 @@ fn spawn_cute_tux_parts(
     scale: f32,
     hardened: bool,
     season: SeasonId,
+    anim_phase: f32,
 ) {
-    // Plump penguin torso.
+    // Plump pear-shaped black penguin body.
     parent.spawn((
         Mesh3d(assets.unit_body_mesh.clone()),
         MeshMaterial3d(assets.mat_tux_dark.clone()),
-        Transform::from_translation(offset + Vec3::new(0.0, -0.02, 0.0) * scale)
-            .with_scale(Vec3::new(1.04, 1.06, 0.98) * scale),
+        Transform::from_translation(offset + Vec3::new(0.0, -0.02, 0.02) * scale)
+            .with_scale(Vec3::new(1.08, 1.14, 0.98) * scale),
     ));
-    // Oversized cute round head.
+    // Cute little black penguin tail tuft sticking out the back (+Z) so Tux reads cleanly from behind too!
+    parent.spawn((
+        Mesh3d(assets.unit_beak_mesh.clone()),
+        MeshMaterial3d(assets.mat_tux_dark.clone()),
+        Transform::from_translation(offset + Vec3::new(0.0, -0.22, 0.34) * scale)
+            .with_rotation(Quat::from_rotation_x(-0.35))
+            .with_scale(Vec3::new(1.25, 0.72, 1.55) * scale),
+    ));
+    // Oversized cute round penguin head.
     parent.spawn((
         Mesh3d(assets.unit_head_mesh.clone()),
         MeshMaterial3d(assets.mat_tux_dark.clone()),
-        Transform::from_translation(offset + Vec3::new(0.0, 0.36, -0.02) * scale)
-            .with_scale(Vec3::new(1.06, 1.0, 1.02) * scale),
+        Transform::from_translation(offset + Vec3::new(0.0, 0.42, -0.02) * scale)
+            .with_scale(Vec3::new(1.08, 1.02, 1.04) * scale),
     ));
-    // Bright glossy white belly patch.
+    // Wide bright glossy white Tux belly wrapping across the front and curving around the sides!
     parent.spawn((
         Mesh3d(assets.unit_belly_mesh.clone()),
         MeshMaterial3d(assets.mat_tux_belly.clone()),
-        Transform::from_translation(offset + Vec3::new(0.0, -0.03, -0.15) * scale)
-            .with_scale(Vec3::new(0.92, 1.02, 0.72) * scale),
+        Transform::from_translation(offset + Vec3::new(0.0, -0.04, -0.14) * scale)
+            .with_scale(Vec3::new(1.06, 1.10, 0.86) * scale),
     ));
-    // Cute rounded golden-orange duckbill beak.
+    // Iconic WIDE golden-orange penguin bill (broad upper bill + smiling lower bill).
     parent.spawn((
         Mesh3d(assets.unit_beak_mesh.clone()),
         MeshMaterial3d(assets.mat_tux_beak.clone()),
-        Transform::from_translation(offset + Vec3::new(0.0, 0.33, -0.30) * scale)
-            .with_scale(Vec3::new(1.18, 0.56, 1.35) * scale),
+        Transform::from_translation(offset + Vec3::new(0.0, 0.37, -0.32) * scale)
+            .with_scale(Vec3::new(1.68, 0.56, 1.50) * scale),
     ));
-    // Expressive eyes (white sclera + dark glossy pupil + cute catchlight dot) + rosy cheeks!
+    parent.spawn((
+        Mesh3d(assets.unit_beak_mesh.clone()),
+        MeshMaterial3d(assets.mat_tux_beak.clone()),
+        Transform::from_translation(offset + Vec3::new(0.0, 0.31, -0.29) * scale)
+            .with_scale(Vec3::new(1.26, 0.44, 1.18) * scale),
+    ));
+    // Iconic Larry Ewing Tux vertical oval white eyes + large glossy black pupils + catchlights!
     for side in [-1.0_f32, 1.0] {
         parent.spawn((
             Mesh3d(assets.unit_eye_mesh.clone()),
             MeshMaterial3d(assets.mat_tux_belly.clone()),
-            Transform::from_translation(offset + Vec3::new(side * 0.105, 0.42, -0.24) * scale)
-                .with_scale(Vec3::new(0.95, 1.12, 0.85) * scale),
+            Transform::from_translation(offset + Vec3::new(side * 0.095, 0.49, -0.25) * scale)
+                .with_scale(Vec3::new(1.08, 1.48, 0.82) * scale),
         ));
         parent.spawn((
             Mesh3d(assets.unit_pupil_mesh.clone()),
             MeshMaterial3d(assets.mat_tux_pupil.clone()),
-            Transform::from_translation(offset + Vec3::new(side * 0.105, 0.42, -0.292) * scale)
-                .with_scale(Vec3::splat(scale)),
+            Transform::from_translation(offset + Vec3::new(side * 0.088, 0.48, -0.302) * scale)
+                .with_scale(Vec3::new(1.15, 1.32, 0.90) * scale),
         ));
         parent.spawn((
             Mesh3d(assets.unit_pupil_mesh.clone()),
             MeshMaterial3d(assets.mat_tux_belly.clone()),
-            Transform::from_translation(offset + Vec3::new(side * 0.12, 0.44, -0.312) * scale)
-                .with_scale(Vec3::splat(0.36 * scale)),
+            Transform::from_translation(offset + Vec3::new(side * 0.105, 0.51, -0.324) * scale)
+                .with_scale(Vec3::splat(0.42 * scale)),
         ));
         // Rosy blush cheek!
         parent.spawn((
             Mesh3d(assets.unit_pupil_mesh.clone()),
             MeshMaterial3d(assets.mat_tux_cheek.clone()),
-            Transform::from_translation(offset + Vec3::new(side * 0.17, 0.33, -0.24) * scale)
-                .with_scale(Vec3::new(1.25, 0.72, 0.65) * scale),
+            Transform::from_translation(offset + Vec3::new(side * 0.19, 0.38, -0.22) * scale)
+                .with_scale(Vec3::new(1.30, 0.72, 0.65) * scale),
         ));
-        // Cute flapping side flipper!
+        // Animated broad glossy black penguin flipper!
+        let flipper_y = offset.y + 0.06 * scale;
         parent.spawn((
+            TuxFlipper {
+                side,
+                base_y: flipper_y,
+                phase: anim_phase,
+            },
             Mesh3d(assets.unit_flipper_mesh.clone()),
             MeshMaterial3d(assets.mat_tux_dark.clone()),
-            Transform::from_translation(offset + Vec3::new(side * 0.36, 0.04, 0.0) * scale)
-                .with_rotation(Quat::from_rotation_z(side * 0.48))
-                .with_scale(Vec3::splat(scale)),
+            Transform::from_translation(offset + Vec3::new(side * 0.41, 0.06, 0.0) * scale)
+                .with_rotation(Quat::from_rotation_z(side * 0.56))
+                .with_scale(Vec3::new(1.15, 1.18, 0.78) * scale),
         ));
-        // Cute orange webbed foot!
+        // Animated HUGE iconic bright-orange webbed Tux penguin foot!
+        let foot_z = offset.z - 0.14 * scale;
         parent.spawn((
+            TuxFoot {
+                side,
+                base_z: foot_z,
+                phase: anim_phase,
+            },
             Mesh3d(assets.unit_foot_mesh.clone()),
             MeshMaterial3d(assets.mat_tux_beak.clone()),
-            Transform::from_translation(offset + Vec3::new(side * 0.15, -0.36, -0.08) * scale)
-                .with_scale(Vec3::new(1.05, 0.45, 1.45) * scale),
+            Transform::from_translation(offset + Vec3::new(side * 0.21, -0.37, -0.14) * scale)
+                .with_rotation(Quat::from_rotation_y(-side * 0.26))
+                .with_scale(Vec3::new(1.48, 0.42, 1.92) * scale),
         ));
     }
 
     if hardened {
         parent.spawn((
+            NotShadowCaster,
             Mesh3d(assets.halo_torus_mesh.clone()),
             MeshMaterial3d(assets.mat_hardened_halo.clone()),
             Transform::from_translation(offset + Vec3::new(0.0, 0.04, 0.0) * scale)
@@ -930,6 +1082,10 @@ pub fn attach_sim_visuals(
     new_pads: Query<(Entity, &SpeedPad, &SimPosition), Without<SpeedPadVisualAttached>>,
     new_relays: Query<(Entity, &CaptureRelay, &SimPosition), Without<RelayVisualAttached>>,
     new_bases: Query<(Entity, &EnemyBase, &SimPosition), Without<BaseVisualAttached>>,
+    new_defenders: Query<
+        (Entity, &DefenderSentinel, &SimPosition),
+        Without<DefenderVisualAttached>,
+    >,
 ) {
     let reveal_trojans = loadout.modifiers().reveal_trojans;
 
@@ -937,6 +1093,10 @@ pub fn attach_sim_visuals(
         let mut ec = commands.entity(entity);
         ec.insert((
             UnitVisualAttached,
+            SpawnPopAnim {
+                age: 0.0,
+                duration: 0.24,
+            },
             Transform::from_xyz(pos.current.x, 0.42, pos.current.y),
             Visibility::default(),
         ));
@@ -948,6 +1108,7 @@ pub fn attach_sim_visuals(
                         spawn_cute_ferris_parts(parent, &assets, Vec3::ZERO, 1.0);
                         if unit.hardened {
                             parent.spawn((
+                                NotShadowCaster,
                                 Mesh3d(assets.halo_torus_mesh.clone()),
                                 MeshMaterial3d(assets.mat_hardened_halo.clone()),
                                 Transform::from_xyz(0.0, 0.04, 0.0),
@@ -962,6 +1123,7 @@ pub fn attach_sim_visuals(
                             1.0,
                             unit.hardened,
                             season.season,
+                            unit.anim_phase,
                         );
                     }
                 }
@@ -1400,10 +1562,87 @@ pub fn attach_sim_visuals(
                 ));
             });
     }
+
+    // Frontline Defender Tux Sentinels standing guard with glowing Cyber-Shields!
+    for (entity, defender, pos) in &new_defenders {
+        let phase = (defender.slot_index as f32) * 1.15;
+        let start_y = if defender.deploy_timer > 0.0 {
+            4.0
+        } else {
+            0.48
+        };
+        commands
+            .entity(entity)
+            .insert((
+                DefenderVisualAttached,
+                Transform::from_xyz(pos.current.x, start_y, pos.current.y),
+                Visibility::default(),
+            ))
+            .with_children(|parent| {
+                // Guardian Tux turned slightly 3/4 so players clearly see the adorable Tux face!
+                parent
+                    .spawn((
+                        Transform::from_rotation(Quat::from_rotation_y(
+                            std::f32::consts::PI * 0.72,
+                        )),
+                        Visibility::default(),
+                    ))
+                    .with_children(|tux_p| {
+                        spawn_cute_tux_parts(
+                            tux_p,
+                            &assets,
+                            Vec3::ZERO,
+                            1.06,
+                            true,
+                            season.season,
+                            phase,
+                        );
+                    });
+                // Glowing translucent Cyber-Shield floating in front of the Defender (-Z)!
+                parent.spawn((
+                    DefenderShieldVisual,
+                    NotShadowCaster,
+                    Mesh3d(assets.defender_shield_mesh.clone()),
+                    MeshMaterial3d(assets.mat_defender_shield_ok.clone()),
+                    Transform::from_xyz(0.0, 0.14, -0.62),
+                ));
+            });
+    }
+}
+
+/// Continuously scrolls the vertical cyber-highway deck UVs and flanking data-center towers/pylons
+/// whenever the match is playing, delivering crisp vertical-scrolling momentum!
+pub fn animate_scrolling_world(
+    time: Res<Time>,
+    state: Res<State<MatchState>>,
+    mut assets: ResMut<BattleRenderAssets>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut decor_q: Query<(&ScrollingDecor, &mut Transform)>,
+) {
+    if *state.get() != MatchState::Playing {
+        return;
+    }
+    let dt = time.delta_secs();
+
+    // Scroll highway floor texture smoothly toward the player (+Z / -V in texture space).
+    assets.deck_scroll_v = (assets.deck_scroll_v + dt * 0.52).rem_euclid(1.0);
+    if let Some(mut mat) = materials.get_mut(&assets.mat_deck) {
+        mat.uv_transform = Affine2::from_translation(Vec2::new(0.0, -assets.deck_scroll_v))
+            * Affine2::from_scale(Vec2::new(1.0, 2.6));
+    }
+
+    // Scroll roadside server racks & light pylons smoothly down the lane and wrap cleanly.
+    for (decor, mut tf) in &mut decor_q {
+        tf.translation.z += decor.speed * dt;
+        if tf.translation.z > decor.z_max {
+            let span = decor.z_max - decor.z_min;
+            tf.translation.z -= span;
+        }
+    }
 }
 
 /// Syncs gate curtains + overhead 3D text signs (Open Canvas / Mirror Gates / Cleansed XZ),
-/// Capture Relay cores, rotating cyber ornaments, and the Monolith's 3D world-space HP bar.
+/// Capture Relay cores, Defender Sentinel shield colors, rotating ornaments, and Monolith HP bar.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn sync_dynamic_materials(
     time: Res<Time>,
@@ -1413,6 +1652,7 @@ pub fn sync_dynamic_materials(
     mut materials: ResMut<Assets<StandardMaterial>>,
     gates_q: Query<(&Gate, &Children)>,
     relays_q: Query<(&CaptureRelay, &Children)>,
+    defenders_q: Query<(&DefenderSentinel, &Children)>,
     base_q: Query<&EnemyBase>,
     mut pane_q: Query<
         &mut MeshMaterial3d<StandardMaterial>,
@@ -1420,11 +1660,16 @@ pub fn sync_dynamic_materials(
             With<GatePaneVisual>,
             Without<RelayCoreVisual>,
             Without<GateSignVisual>,
+            Without<DefenderShieldVisual>,
         ),
     >,
     mut sign_q: Query<
         (&mut GateSignVisual, &mut MeshMaterial3d<StandardMaterial>),
-        (Without<GatePaneVisual>, Without<RelayCoreVisual>),
+        (
+            Without<GatePaneVisual>,
+            Without<RelayCoreVisual>,
+            Without<DefenderShieldVisual>,
+        ),
     >,
     mut relay_core_q: Query<
         &mut MeshMaterial3d<StandardMaterial>,
@@ -1432,6 +1677,16 @@ pub fn sync_dynamic_materials(
             With<RelayCoreVisual>,
             Without<GatePaneVisual>,
             Without<GateSignVisual>,
+            Without<DefenderShieldVisual>,
+        ),
+    >,
+    mut shield_q: Query<
+        &mut MeshMaterial3d<StandardMaterial>,
+        (
+            With<DefenderShieldVisual>,
+            Without<GatePaneVisual>,
+            Without<GateSignVisual>,
+            Without<RelayCoreVisual>,
         ),
     >,
     mut hp_fill_q: Query<&mut Transform, (With<MonolithHpFillVisual>, Without<RotatingOrnament>)>,
@@ -1508,6 +1763,21 @@ pub fn sync_dynamic_materials(
         };
         for child in children.iter() {
             if let Ok(mut mat) = relay_core_q.get_mut(child)
+                && mat.0 != desired
+            {
+                mat.0 = desired.clone();
+            }
+        }
+    }
+
+    for (defender, children) in &defenders_q {
+        let desired = if defender.hp <= 1.0 || defender.hit_timer > 0.0 {
+            assets.mat_defender_shield_warn.clone()
+        } else {
+            assets.mat_defender_shield_ok.clone()
+        };
+        for child in children.iter() {
+            if let Ok(mut mat) = shield_q.get_mut(child)
                 && mat.0 != desired
             {
                 mat.0 = desired.clone();
@@ -1644,7 +1914,7 @@ pub fn sync_arena_theme(
             }
         }
         commands.entity(anchor).with_children(|parent| {
-            spawn_seasonal_tux_hat(parent, &assets, Vec3::ZERO, 1.35, season.season);
+            spawn_seasonal_tux_hat(parent, &assets, Vec3::ZERO, 1.48, season.season);
         });
     }
 }

@@ -1,11 +1,11 @@
 use bevy::diagnostic::{DiagnosticsStore, FrameTimeDiagnosticsPlugin};
 use bevy::picking::events::PointerClick;
 use bevy::prelude::*;
-use bevy::text::FontSize;
+use bevy::text::{FontSize, FontSource};
 use tuxfighter_sim::achievements::{ACHIEVEMENT_CATALOG, AchievementProgress};
 use tuxfighter_sim::components::{
-    EnemyBase, HeroId, LauncherKind, MatchState, MatchStats, PlayerInputState, PlayerLauncher,
-    RepositoryUpgrades,
+    DefenseGarrison, EnemyBase, HeroId, LauncherKind, MatchState, MatchStats, PlayerInputState,
+    PlayerLauncher, RepositoryUpgrades,
 };
 use tuxfighter_sim::endless::EndlessRunState;
 use tuxfighter_sim::heroes::{HeroLoadout, TeamUpKind};
@@ -20,6 +20,24 @@ use crate::i18n::{
 };
 use crate::save::{SaveProfile, save_profile};
 use crate::settings::{AppSettings, DisplayLayoutInfo, GraphicsQuality};
+use crate::textures::{
+    make_ui_icon_bolt, make_ui_icon_commit, make_ui_icon_fortress, make_ui_icon_menu,
+    make_ui_icon_shield,
+};
+
+/// Embedded SIL-OFL LiberationSans-Bold font with full Latin/German umlaut & punctuation coverage
+/// (replaces Bevy's ASCII-only FiraMono subset so zero square missing-glyph blocks ever appear).
+const UI_FONT_BYTES: &[u8] = include_bytes!("../../../assets/fonts/LiberationSans-Bold.ttf");
+
+#[derive(Resource)]
+pub struct UiAssets {
+    pub font: Handle<Font>,
+    pub icon_menu: Handle<Image>,
+    pub icon_shield: Handle<Image>,
+    pub icon_fortress: Handle<Image>,
+    pub icon_commit: Handle<Image>,
+    pub icon_bolt: Handle<Image>,
+}
 
 #[derive(Component, Clone, Copy)]
 pub struct LocalizedLabel(pub UiKey);
@@ -58,6 +76,12 @@ pub struct StageBadgeText;
 
 #[derive(Component)]
 pub struct HudHpFill;
+
+#[derive(Component)]
+pub struct DefenderBadgePill;
+
+#[derive(Component)]
+pub struct DefenderBadgeText;
 
 #[derive(Component)]
 pub struct CommitsPillText;
@@ -125,8 +149,33 @@ pub struct RepositoryAchievementsText;
 #[derive(Component)]
 pub struct PlayGamesUiButton;
 
-pub fn spawn_hud(mut commands: Commands) {
-    // Minimal, uncluttered top HUD bar: [MENU]   [S01 ████████░░]   [0 c] (+ opt-in FPS pill).
+/// Applies the bundled full-glyph UI font to every newly spawned UI text node so Bevy never falls
+/// back to its ASCII-only default font (preventing square tofu boxes on German umlauts/symbols).
+pub fn apply_ui_font_to_all_text(
+    ui_assets: Res<UiAssets>,
+    mut q: Query<&mut TextFont, Added<TextFont>>,
+) {
+    for mut tf in &mut q {
+        tf.font = FontSource::Handle(ui_assets.font.clone());
+    }
+}
+
+pub fn spawn_hud(
+    mut commands: Commands,
+    mut fonts: ResMut<Assets<Font>>,
+    mut images: ResMut<Assets<Image>>,
+) {
+    let ui_assets = UiAssets {
+        font: fonts.add(Font::from_bytes(UI_FONT_BYTES.to_vec())),
+        icon_menu: images.add(make_ui_icon_menu()),
+        icon_shield: images.add(make_ui_icon_shield()),
+        icon_fortress: images.add(make_ui_icon_fortress()),
+        icon_commit: images.add(make_ui_icon_commit()),
+        icon_bolt: images.add(make_ui_icon_bolt()),
+    };
+
+    // Minimal, uncluttered top HUD bar with crisp procedural icons:
+    // [Menu]  [Shield Defenders]  [Fortress S01 ██████░░]  [Coin Commits] (+ opt-in FPS pill).
     commands
         .spawn((
             HudTopBar,
@@ -137,49 +186,106 @@ pub fn spawn_hud(mut commands: Commands) {
                 right: Val::Px(14.0),
                 justify_content: JustifyContent::SpaceBetween,
                 align_items: AlignItems::Center,
-                column_gap: Val::Px(10.0),
+                column_gap: Val::Px(8.0),
                 ..default()
             },
         ))
         .with_children(|top| {
-            // Compact MENU button (clean, zero keyboard noise on mobile).
-            top.spawn((
-                Node {
-                    padding: UiRect::axes(Val::Px(14.0), Val::Px(8.0)),
-                    border_radius: BorderRadius::all(Val::Px(12.0)),
-                    ..default()
-                },
-                BackgroundColor(Color::srgba(0.10, 0.22, 0.40, 0.88)),
-            ))
-            .observe(
-                |_click: On<PointerClick>, mut queue: ResMut<StageActionQueue>| {
-                    queue.toggle_repository = true;
-                },
-            )
-            .with_children(|btn| {
-                btn.spawn((
-                    LocalizedLabel(UiKey::MenuBtn),
-                    Text::new("MENU"),
-                    TextFont {
-                        font_size: FontSize::Px(14.0),
+            // Left group: Menu button + live Defender Garrison shield counter.
+            top.spawn(Node {
+                align_items: AlignItems::Center,
+                column_gap: Val::Px(8.0),
+                ..default()
+            })
+            .with_children(|left| {
+                left.spawn((
+                    Node {
+                        padding: UiRect::axes(Val::Px(12.0), Val::Px(7.0)),
+                        border_radius: BorderRadius::all(Val::Px(12.0)),
+                        align_items: AlignItems::Center,
+                        column_gap: Val::Px(6.0),
                         ..default()
                     },
-                    TextColor(Color::WHITE),
-                ));
+                    BackgroundColor(Color::srgba(0.10, 0.22, 0.40, 0.88)),
+                ))
+                .observe(
+                    |_click: On<PointerClick>, mut queue: ResMut<StageActionQueue>| {
+                        queue.toggle_repository = true;
+                    },
+                )
+                .with_children(|btn| {
+                    btn.spawn((
+                        ImageNode::new(ui_assets.icon_menu.clone()),
+                        Node {
+                            width: Val::Px(16.0),
+                            height: Val::Px(16.0),
+                            ..default()
+                        },
+                    ));
+                    btn.spawn((
+                        LocalizedLabel(UiKey::MenuBtn),
+                        Text::new("MENU"),
+                        TextFont {
+                            font_size: FontSize::Px(14.0),
+                            ..default()
+                        },
+                        TextColor(Color::WHITE),
+                    ));
+                });
+
+                // Live Defender Sentinel Shield counter!
+                left.spawn((
+                    DefenderBadgePill,
+                    Node {
+                        padding: UiRect::axes(Val::Px(10.0), Val::Px(7.0)),
+                        border_radius: BorderRadius::all(Val::Px(12.0)),
+                        align_items: AlignItems::Center,
+                        column_gap: Val::Px(5.0),
+                        ..default()
+                    },
+                    BackgroundColor(Color::srgba(0.05, 0.14, 0.22, 0.84)),
+                ))
+                .with_children(|pill| {
+                    pill.spawn((
+                        ImageNode::new(ui_assets.icon_shield.clone()),
+                        Node {
+                            width: Val::Px(16.0),
+                            height: Val::Px(16.0),
+                            ..default()
+                        },
+                    ));
+                    pill.spawn((
+                        DefenderBadgeText,
+                        Text::new("4"),
+                        TextFont {
+                            font_size: FontSize::Px(14.0),
+                            ..default()
+                        },
+                        TextColor(Color::srgb(0.42, 0.92, 1.0)),
+                    ));
+                });
             });
 
-            // Sleek centered Stage + Graphical Monolith HP Bar.
+            // Sleek centered Fortress icon + Stage + Graphical Monolith HP Bar.
             top.spawn((
                 Node {
-                    padding: UiRect::axes(Val::Px(12.0), Val::Px(7.0)),
+                    padding: UiRect::axes(Val::Px(11.0), Val::Px(7.0)),
                     border_radius: BorderRadius::all(Val::Px(12.0)),
                     align_items: AlignItems::Center,
-                    column_gap: Val::Px(10.0),
+                    column_gap: Val::Px(8.0),
                     ..default()
                 },
-                BackgroundColor(Color::srgba(0.05, 0.08, 0.14, 0.78)),
+                BackgroundColor(Color::srgba(0.05, 0.08, 0.14, 0.80)),
             ))
             .with_children(|pill| {
+                pill.spawn((
+                    ImageNode::new(ui_assets.icon_fortress.clone()),
+                    Node {
+                        width: Val::Px(16.0),
+                        height: Val::Px(16.0),
+                        ..default()
+                    },
+                ));
                 pill.spawn((
                     StageBadgeText,
                     Text::new("S01"),
@@ -191,7 +297,7 @@ pub fn spawn_hud(mut commands: Commands) {
                 ));
                 pill.spawn((
                     Node {
-                        width: Val::Px(132.0),
+                        width: Val::Px(118.0),
                         height: Val::Px(11.0),
                         border_radius: BorderRadius::all(Val::Px(6.0)),
                         overflow: Overflow::clip(),
@@ -213,7 +319,7 @@ pub fn spawn_hud(mut commands: Commands) {
                 });
             });
 
-            // Right group: compact Commits counter (+ opt-in FPS pill hidden by default).
+            // Right group: compact Commits coin counter (+ opt-in FPS pill hidden by default).
             top.spawn(Node {
                 align_items: AlignItems::Center,
                 column_gap: Val::Px(8.0),
@@ -229,7 +335,7 @@ pub fn spawn_hud(mut commands: Commands) {
                             display: Display::None,
                             ..default()
                         },
-                        BackgroundColor(Color::srgba(0.05, 0.08, 0.14, 0.78)),
+                        BackgroundColor(Color::srgba(0.05, 0.08, 0.14, 0.80)),
                     ))
                     .with_children(|pill| {
                         pill.spawn((
@@ -246,16 +352,26 @@ pub fn spawn_hud(mut commands: Commands) {
                 right
                     .spawn((
                         Node {
-                            padding: UiRect::axes(Val::Px(12.0), Val::Px(7.0)),
+                            padding: UiRect::axes(Val::Px(11.0), Val::Px(7.0)),
                             border_radius: BorderRadius::all(Val::Px(12.0)),
+                            align_items: AlignItems::Center,
+                            column_gap: Val::Px(6.0),
                             ..default()
                         },
-                        BackgroundColor(Color::srgba(0.05, 0.08, 0.14, 0.78)),
+                        BackgroundColor(Color::srgba(0.05, 0.08, 0.14, 0.80)),
                     ))
                     .with_children(|pill| {
                         pill.spawn((
+                            ImageNode::new(ui_assets.icon_commit.clone()),
+                            Node {
+                                width: Val::Px(16.0),
+                                height: Val::Px(16.0),
+                                ..default()
+                            },
+                        ));
+                        pill.spawn((
                             CommitsPillText,
-                            Text::new("0 c"),
+                            Text::new("0"),
                             TextFont {
                                 font_size: FontSize::Px(14.0),
                                 ..default()
@@ -346,8 +462,10 @@ pub fn spawn_hud(mut commands: Commands) {
                 position_type: PositionType::Absolute,
                 bottom: Val::Px(22.0),
                 right: Val::Px(20.0),
-                padding: UiRect::axes(Val::Px(16.0), Val::Px(12.0)),
+                padding: UiRect::axes(Val::Px(14.0), Val::Px(11.0)),
                 border_radius: BorderRadius::all(Val::Px(16.0)),
+                align_items: AlignItems::Center,
+                column_gap: Val::Px(7.0),
                 ..default()
             },
             BackgroundColor(Color::srgba(0.10, 0.18, 0.30, 0.86)),
@@ -358,6 +476,14 @@ pub fn spawn_hud(mut commands: Commands) {
             },
         )
         .with_children(|btn| {
+            btn.spawn((
+                ImageNode::new(ui_assets.icon_bolt.clone()),
+                Node {
+                    width: Val::Px(18.0),
+                    height: Val::Px(18.0),
+                    ..default()
+                },
+            ));
             btn.spawn((
                 UltimateButtonText,
                 Text::new("TEAM-UP 0%"),
@@ -536,6 +662,7 @@ pub fn spawn_hud(mut commands: Commands) {
         });
 
     spawn_repository_drawer(&mut commands);
+    commands.insert_resource(ui_assets);
 }
 
 fn spawn_repository_drawer(commands: &mut Commands) {
@@ -714,6 +841,25 @@ fn spawn_repository_drawer(commands: &mut Commands) {
                                     {
                                         profile.total_commits -= cost;
                                         upgrades.powerup_duration_level += 1;
+                                        profile.upgrades = upgrades.clone();
+                                        save_profile(&profile);
+                                    }
+                                },
+                            );
+                            spawn_localized_btn(
+                                row,
+                                UiKey::UpgradeGarrison,
+                                Color::srgb(0.14, 0.56, 0.72),
+                                |_click: On<PointerClick>,
+                                 mut profile: ResMut<SaveProfile>,
+                                 mut upgrades: ResMut<RepositoryUpgrades>| {
+                                    let cost = RepositoryUpgrades::upgrade_cost(
+                                        upgrades.garrison_level,
+                                    );
+                                    if profile.total_commits >= cost && upgrades.garrison_level < 5
+                                    {
+                                        profile.total_commits -= cost;
+                                        upgrades.garrison_level += 1;
                                         profile.upgrades = upgrades.clone();
                                         save_profile(&profile);
                                     }
@@ -1176,7 +1322,7 @@ pub fn update_hud_status(
     }
 
     if let Ok(mut text) = commits_q.single_mut() {
-        **text = format!("+{} c", stats.commits_earned);
+        **text = format!("+{}", stats.commits_earned);
     }
 
     if let Ok(mut pill) = fps_pill_q.single_mut() {
@@ -1208,6 +1354,25 @@ pub fn update_hud_status(
         } else {
             box_node.display = Display::None;
         }
+    }
+}
+
+pub fn update_defender_badge(
+    garrison: Res<DefenseGarrison>,
+    mut def_pill_q: Query<&mut BackgroundColor, With<DefenderBadgePill>>,
+    mut def_text_q: Query<&mut Text, With<DefenderBadgeText>>,
+) {
+    if let Ok(mut text) = def_text_q.single_mut() {
+        **text = format!("{}/{}", garrison.active_count, garrison.max_slots);
+    }
+    if let Ok(mut bg) = def_pill_q.single_mut() {
+        bg.0 = if garrison.active_count == 0 {
+            Color::srgba(0.62, 0.12, 0.16, 0.92)
+        } else if garrison.active_count <= 2 {
+            Color::srgba(0.54, 0.30, 0.08, 0.90)
+        } else {
+            Color::srgba(0.05, 0.14, 0.22, 0.84)
+        };
     }
 }
 
@@ -1338,7 +1503,7 @@ pub fn update_repository_drawer(
     if let Ok(mut text) = info_text_q.single_mut() {
         **text = match current {
             RepoTab::Upgrades => format!(
-                "Launcher: {}  ·  Fire Lv.{} ({}c)  ·  HP Lv.{} ({}c)  ·  Power-Ups Lv.{} ({}c)",
+                "Launcher: {}  ·  Fire Lv.{} ({}c)  ·  HP Lv.{} ({}c)  ·  Power-Ups Lv.{} ({}c)  ·  Defenders {} ({}c)",
                 upgrades.selected_launcher.display_name(),
                 upgrades.fire_rate_level,
                 RepositoryUpgrades::upgrade_cost(upgrades.fire_rate_level),
@@ -1346,6 +1511,8 @@ pub fn update_repository_drawer(
                 RepositoryUpgrades::upgrade_cost(upgrades.unit_hp_level),
                 upgrades.powerup_duration_level,
                 RepositoryUpgrades::upgrade_cost(upgrades.powerup_duration_level),
+                upgrades.starting_defenders(),
+                RepositoryUpgrades::upgrade_cost(upgrades.garrison_level),
             ),
             RepoTab::Heroes => {
                 let partner = loadout.partner.map(HeroId::display_name).unwrap_or("None");

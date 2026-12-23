@@ -123,8 +123,17 @@ pub fn play_sim_feedback_audio(
             }
             SimFeedback::PowerUpActivated { .. }
             | SimFeedback::RelayCaptured { .. }
-            | SimFeedback::CveNeutralized { .. } => {
+            | SimFeedback::CveNeutralized { .. }
+            | SimFeedback::DefenderDeployed { .. } => {
                 spawn_sfx(&mut commands, sfx.powerup_chime.clone(), vol * 0.85);
+            }
+            SimFeedback::DefenderClash { defender_fell, .. } => {
+                let handle = if *defender_fell {
+                    sfx.cve_alarm.clone()
+                } else {
+                    sfx.gate_bad.clone()
+                };
+                spawn_sfx(&mut commands, handle, vol * 0.78);
             }
             SimFeedback::TeamUpUnleashed { .. } => {
                 spawn_sfx(&mut commands, sfx.teamup_boom.clone(), vol);

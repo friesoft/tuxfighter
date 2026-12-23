@@ -16,8 +16,9 @@ use bevy::diagnostic::FrameTimeDiagnosticsPlugin;
 use bevy::prelude::*;
 use tuxfighter_sim::TuxFighterSimPlugin;
 use tuxfighter_sim::components::{
-    CaptureRelay, CronGear, EnemyBase, Gate, LaneObstacle, MatchState, MatchStats, PlayerLauncher,
-    PowerUpCrate, SimConfig, SpeedPad, SwarmUnit,
+    CaptureRelay, CronGear, DefenderSentinel, DefenseGarrison, EnemyBase, Gate, LaneObstacle,
+    MatchState, MatchStats, PlayerLauncher, PowerUpCrate, RepositoryUpgrades, SimConfig, SpeedPad,
+    SwarmUnit,
 };
 use tuxfighter_sim::endless::{EndlessRunState, generate_endless_stage};
 use tuxfighter_sim::heroes::HeroLoadout;
@@ -88,9 +89,11 @@ impl Plugin for TuxFighterAppPlugin {
                     camera::update_adaptive_camera,
                     input::gather_player_input,
                     render::attach_sim_visuals,
+                    render::animate_scrolling_world,
                     render::sync_dynamic_materials,
                     render::sync_arena_theme,
                     interpolation::interpolate_battle_transforms,
+                    interpolation::animate_character_limbs,
                     vfx::spawn_feedback_vfx,
                     vfx::tick_vfx_and_shake,
                 ),
@@ -101,8 +104,10 @@ impl Plugin for TuxFighterAppPlugin {
                     audio::track_audio_focus,
                     audio::play_sim_feedback_audio,
                     achievements::track_live_achievements,
+                    ui::apply_ui_font_to_all_text,
                     ui::sync_localized_labels,
                     ui::update_hud_status,
+                    ui::update_defender_badge,
                     ui::update_ultimate_button,
                     ui::update_repository_drawer,
                     ui::update_overlay_and_toasts,
@@ -112,11 +117,14 @@ impl Plugin for TuxFighterAppPlugin {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn start_current_stage(
     mut commands: Commands,
     profile: Res<SaveProfile>,
     catalog: Res<CampaignCatalog>,
     config: Res<SimConfig>,
+    upgrades: Res<RepositoryUpgrades>,
+    mut garrison: ResMut<DefenseGarrison>,
     mut endless: ResMut<EndlessRunState>,
     mut stats: ResMut<MatchStats>,
     mut powerups: ResMut<ActivePowerUps>,
@@ -131,6 +139,8 @@ fn start_current_stage(
         idx + 1,
         level,
         &config,
+        &upgrades,
+        &mut garrison,
         &mut stats,
         &mut powerups,
     );
@@ -180,6 +190,18 @@ fn award_victory_progression(
     save_profile(&profile);
 }
 
+#[derive(bevy::ecs::system::SystemParam)]
+struct StageSpawnRes<'w> {
+    catalog: Res<'w, CampaignCatalog>,
+    season: Res<'w, ActiveSeason>,
+    upgrades: Res<'w, RepositoryUpgrades>,
+    config: Res<'w, SimConfig>,
+    garrison: ResMut<'w, DefenseGarrison>,
+    endless: ResMut<'w, EndlessRunState>,
+    stats: ResMut<'w, MatchStats>,
+    powerups: ResMut<'w, ActivePowerUps>,
+}
+
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn handle_stage_and_menu_actions(
     mut commands: Commands,
@@ -188,18 +210,14 @@ fn handle_stage_and_menu_actions(
     mut repo_open: ResMut<RepositoryMenuOpen>,
     mut active_tab: ResMut<RepositoryActiveTab>,
     mut profile: ResMut<SaveProfile>,
-    catalog: Res<CampaignCatalog>,
-    season: Res<ActiveSeason>,
-    mut endless: ResMut<EndlessRunState>,
     state: Res<State<MatchState>>,
     mut next_state: ResMut<NextState<MatchState>>,
-    config: Res<SimConfig>,
-    mut stats: ResMut<MatchStats>,
-    mut powerups: ResMut<ActivePowerUps>,
+    mut spawn_res: StageSpawnRes,
     cleanup_q: Query<
         Entity,
         Or<(
             With<SwarmUnit>,
+            With<DefenderSentinel>,
             With<Gate>,
             With<LaneObstacle>,
             With<PowerUpCrate>,
@@ -211,6 +229,14 @@ fn handle_stage_and_menu_actions(
         )>,
     >,
 ) {
+    let catalog = &spawn_res.catalog;
+    let season = &spawn_res.season;
+    let upgrades = &spawn_res.upgrades;
+    let config = &spawn_res.config;
+    let garrison = &mut spawn_res.garrison;
+    let endless = &mut spawn_res.endless;
+    let stats = &mut spawn_res.stats;
+    let powerups = &mut spawn_res.powerups;
     if keys.just_pressed(KeyCode::Tab) || queue.toggle_repository {
         queue.toggle_repository = false;
         repo_open.0 = !repo_open.0;
@@ -285,9 +311,11 @@ fn handle_stage_and_menu_actions(
             &mut commands,
             stage_1based,
             &generated.level,
-            &config,
-            &mut stats,
-            &mut powerups,
+            config,
+            upgrades,
+            garrison,
+            stats,
+            powerups,
         );
         next_state.set(MatchState::Playing);
         return;
@@ -309,9 +337,11 @@ fn handle_stage_and_menu_actions(
             &mut commands,
             clamped + 1,
             level,
-            &config,
-            &mut stats,
-            &mut powerups,
+            config,
+            upgrades,
+            garrison,
+            stats,
+            powerups,
         );
         next_state.set(MatchState::Playing);
     }

@@ -3,76 +3,61 @@ use bevy::image::{ImageAddressMode, ImageSampler, ImageSamplerDescriptor};
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
-/// Creates a crisp patterned cyber-deck PBR texture (512x1024) with tiled floor panels,
-/// glowing lane border rails, directional center chevrons, and subtle circuit seams.
+/// Creates a seamlessly tileable vertical-scrolling cyber-highway PBR texture (512x512) with
+/// metallic floor tiles, glowing guide tracks, and forward chevrons pointing up the lane.
 pub fn make_arena_deck_texture() -> Image {
     let w = 512_u32;
-    let h = 1024_u32;
+    let h = 512_u32;
     let mut data = vec![0_u8; (w * h * 4) as usize];
 
     for y in 0..h {
         for x in 0..w {
             let u = x as f32 / w as f32;
-            let v = y as f32 / h as f32;
 
-            // Subtle slate tile pattern with beveled metallic seams.
+            // Crisp tileable slate deck panels with beveled seams.
             let tile_x = x % 64;
             let tile_y = y % 64;
             let is_seam = tile_x < 2 || tile_y < 2;
             let is_bevel = tile_x == 2 || tile_y == 2;
 
             let checker = ((x / 64) + (y / 64)) % 2 == 0;
-            let mut r = if checker { 190.0_f32 } else { 174.0 };
-            let mut g = if checker { 202.0_f32 } else { 188.0 };
-            let mut b = if checker { 222.0_f32 } else { 210.0 };
+            let mut r = if checker { 196.0_f32 } else { 176.0 };
+            let mut g = if checker { 208.0_f32 } else { 190.0 };
+            let mut b = if checker { 228.0_f32 } else { 214.0 };
 
             if is_seam {
-                r *= 0.56;
-                g *= 0.62;
-                b *= 0.72;
+                r *= 0.54;
+                g *= 0.60;
+                b *= 0.70;
             } else if is_bevel {
-                r = (r * 1.12).min(255.0);
-                g = (g * 1.12).min(255.0);
-                b = (b * 1.12).min(255.0);
+                r = (r * 1.14).min(255.0);
+                g = (g * 1.14).min(255.0);
+                b = (b * 1.14).min(255.0);
             }
 
-            // Soft vignette darkening toward lane edges for strong focal depth.
-            let edge_dist = (u - 0.5).abs() * 2.0; // 0 at center, 1 at edge
-            let vignette = 1.0 - (edge_dist * edge_dist) * 0.24;
+            // Soft vignette darkening toward lane edges for strong corridor depth.
+            let edge_dist = (u - 0.5).abs() * 2.0;
+            let vignette = 1.0 - (edge_dist * edge_dist) * 0.28;
             r *= vignette;
             g *= vignette;
             b *= vignette;
 
-            // Dual glowing cyan guide tracks along left/right lane lanes (u ~ 0.16 & 0.84).
-            let near_track = (u - 0.16).abs() < 0.010 || (u - 0.84).abs() < 0.010;
-            if near_track && (y % 48) < 32 {
-                r = 120.0;
-                g = 232.0;
+            // Dual dashed glowing cyan highway tracks along left & right edges.
+            let near_track = (u - 0.14).abs() < 0.012 || (u - 0.86).abs() < 0.012;
+            if near_track && (y % 64) < 40 {
+                r = 115.0;
+                g = 236.0;
                 b = 255.0;
             }
 
-            // Center dashed divider + forward chevrons pointing toward enemy Monolith (low v).
+            // Crisp repeating forward-pointing highway chevrons (seamlessly tileable every 128px).
             let cx = (u - 0.5).abs();
-            let chev_y = ((y + 32) % 128) as f32 / 128.0;
-            let chev_band = (chev_y - (0.35 + cx * 2.1)).abs();
-            if cx < 0.14 && chev_band < 0.032 {
-                r = (r * 0.35 + 115.0).min(255.0);
-                g = (g * 0.35 + 215.0).min(255.0);
-                b = (b * 0.35 + 255.0).min(255.0);
-            }
-
-            // Subtle red-amber hazard caution stripe band near bottom player defense line (v > 0.88).
-            if v > 0.89 && v < 0.93 {
-                let diag = ((x + y) / 16) % 2 == 0;
-                if diag {
-                    r = 255.0;
-                    g = 110.0;
-                    b = 75.0;
-                } else {
-                    r = 45.0;
-                    g = 38.0;
-                    b = 48.0;
-                }
+            let chev_y = ((y + 24) % 128) as f32 / 128.0;
+            let chev_band = (chev_y - (0.28 + cx * 2.1)).abs();
+            if cx < 0.16 && chev_band < 0.040 {
+                r = (r * 0.30 + 135.0).min(255.0);
+                g = (g * 0.30 + 225.0).min(255.0);
+                b = (b * 0.30 + 255.0).min(255.0);
             }
 
             let idx = ((y * w + x) * 4) as usize;
@@ -95,8 +80,8 @@ pub fn make_arena_deck_texture() -> Image {
         RenderAssetUsages::RENDER_WORLD,
     );
     image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
-        address_mode_u: ImageAddressMode::ClampToEdge,
-        address_mode_v: ImageAddressMode::ClampToEdge,
+        address_mode_u: ImageAddressMode::Repeat,
+        address_mode_v: ImageAddressMode::Repeat,
         ..default()
     });
     image
@@ -466,4 +451,120 @@ fn glyph_5x7(ch: char) -> [u8; 7] {
         ],
         _ => [0; 7],
     }
+}
+
+fn make_rgba_icon(size: u32, mut paint: impl FnMut(f32, f32) -> [u8; 4]) -> Image {
+    let mut data = vec![0_u8; (size * size * 4) as usize];
+    for y in 0..size {
+        for x in 0..size {
+            let u = (x as f32 + 0.5) / size as f32;
+            let v = (y as f32 + 0.5) / size as f32;
+            let px = paint(u, v);
+            let idx = ((y * size + x) * 4) as usize;
+            data[idx..idx + 4].copy_from_slice(&px);
+        }
+    }
+    Image::new(
+        Extent3d {
+            width: size,
+            height: size,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        data,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::RENDER_WORLD,
+    )
+}
+
+/// Crisp 3-bar hamburger menu icon for the HUD Menu button.
+pub fn make_ui_icon_menu() -> Image {
+    make_rgba_icon(48, |u, v| {
+        let in_x = u > 0.14 && u < 0.86;
+        let bar = (v - 0.24).abs() < 0.068 || (v - 0.50).abs() < 0.068 || (v - 0.76).abs() < 0.068;
+        if in_x && bar {
+            [245, 250, 255, 255]
+        } else {
+            [0, 0, 0, 0]
+        }
+    })
+}
+
+/// Glowing cyan cyber-shield icon for the Defender Garrison HUD badge.
+pub fn make_ui_icon_shield() -> Image {
+    make_rgba_icon(48, |u, v| {
+        let dx = (u - 0.5).abs();
+        let top_ok = v >= 0.12;
+        let max_dx = if v < 0.52 {
+            0.36
+        } else {
+            (0.36 * (1.0 - (v - 0.52) / 0.40)).max(0.0)
+        };
+        if top_ok && v <= 0.90 && dx <= max_dx {
+            let border = v < 0.19 || (max_dx - dx) < 0.07;
+            if border {
+                [175, 245, 255, 255]
+            } else {
+                [42, 185, 245, 255]
+            }
+        } else {
+            [0, 0, 0, 0]
+        }
+    })
+}
+
+/// Crimson fortress battlement icon for the Enemy Monolith HP bar.
+pub fn make_ui_icon_fortress() -> Image {
+    make_rgba_icon(48, |u, v| {
+        let body = u > 0.18 && u < 0.82 && v > 0.34 && v < 0.88;
+        let merlon = (0.14..=0.36).contains(&v)
+            && ((u > 0.18 && u < 0.34) || (u > 0.42 && u < 0.58) || (u > 0.66 && u < 0.82));
+        let gate = u > 0.41 && u < 0.59 && v > 0.58 && v < 0.88;
+        if gate {
+            [45, 18, 28, 255]
+        } else if body || merlon {
+            [255, 86, 98, 255]
+        } else {
+            [0, 0, 0, 0]
+        }
+    })
+}
+
+/// Golden Commit coin icon for the Commits counter pill.
+pub fn make_ui_icon_commit() -> Image {
+    make_rgba_icon(48, |u, v| {
+        let dx = u - 0.5;
+        let dy = v - 0.5;
+        let d = (dx * dx + dy * dy).sqrt();
+        if d <= 0.38 {
+            if d > 0.28 {
+                [255, 232, 118, 255]
+            } else if dx.abs() + dy.abs() < 0.14 {
+                [255, 248, 200, 255]
+            } else {
+                [245, 178, 32, 255]
+            }
+        } else {
+            [0, 0, 0, 0]
+        }
+    })
+}
+
+/// Bright lightning-bolt icon for the Team-Up Ultimate button.
+pub fn make_ui_icon_bolt() -> Image {
+    make_rgba_icon(48, |u, v| {
+        let upper = (0.10..=0.54).contains(&v) && {
+            let cx = 0.62 - (v - 0.10) * 0.55;
+            (u - cx).abs() < 0.13
+        };
+        let lower = (0.46..=0.90).contains(&v) && {
+            let cx = 0.58 - (v - 0.46) * 0.60;
+            (u - cx).abs() < 0.12
+        };
+        if upper || lower {
+            [255, 238, 95, 255]
+        } else {
+            [0, 0, 0, 0]
+        }
+    })
 }

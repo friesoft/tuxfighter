@@ -5,6 +5,8 @@
 
     <application
         android:label="TuxFighter"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:allowBackup="true"
         android:resizeableActivity="true"
         android:supportsRtl="true"
