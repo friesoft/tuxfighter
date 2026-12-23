@@ -121,11 +121,108 @@ impl LauncherKind {
     }
 }
 
+/// Choose your Linux Editor Path for distinct tactical playstyle bonuses!
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum EditorPath {
+    /// `:wq` Precision — +22% Weapon Damage & +1 extra Railgun pierce!
+    Vim,
+    /// `^X` Beginner-Friendly & Resilient — +2 Starting Tuxes & +30% Livepatch shield duration!
+    #[default]
+    Nano,
+    /// `M-x` Extensible OS — +35% Power-Up duration & +25% Team-Up Ultimate charge!
+    Emacs,
+}
+
+impl EditorPath {
+    pub const ALL: [EditorPath; 3] = [EditorPath::Nano, EditorPath::Vim, EditorPath::Emacs];
+
+    pub fn display_name(self) -> &'static str {
+        match self {
+            EditorPath::Vim => "Vim (:wq)",
+            EditorPath::Nano => "Nano (^X)",
+            EditorPath::Emacs => "Emacs (M-x)",
+        }
+    }
+
+    pub fn bonus_desc(self, is_de: bool) -> &'static str {
+        match (self, is_de) {
+            (EditorPath::Vim, true) => "+22% Waffenschaden & +1 Pierce (Präzision)",
+            (EditorPath::Vim, false) => "+22% Weapon Damage & +1 Pierce (Precision)",
+            (EditorPath::Nano, true) => "+2 Start-Tux & +30% Livepatch-Schild (Robust)",
+            (EditorPath::Nano, false) => "+2 Starting Tuxes & +30% Livepatch Shield",
+            (EditorPath::Emacs, true) => "+35% Power-Up Dauer & +25% Team-Up Charge",
+            (EditorPath::Emacs, false) => "+35% Power-Up Duration & +25% Team-Up Charge",
+        }
+    }
+}
+
+/// 6-Slice Linux Distro Chooser Wheel granting distinct run bonuses!
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum DistroKind {
+    #[default]
+    Ubuntu,
+    Arch,
+    Debian,
+    Fedora,
+    NixOs,
+    Gentoo,
+}
+
+impl DistroKind {
+    pub const ALL: [DistroKind; 6] = [
+        DistroKind::Ubuntu,
+        DistroKind::Arch,
+        DistroKind::Debian,
+        DistroKind::Fedora,
+        DistroKind::NixOs,
+        DistroKind::Gentoo,
+    ];
+
+    pub fn display_name(self) -> &'static str {
+        match self {
+            DistroKind::Ubuntu => "Ubuntu",
+            DistroKind::Arch => "Arch Linux",
+            DistroKind::Debian => "Debian",
+            DistroKind::Fedora => "Fedora",
+            DistroKind::NixOs => "NixOS",
+            DistroKind::Gentoo => "Gentoo",
+        }
+    }
+
+    pub fn accent_rgba(self) -> [u8; 4] {
+        match self {
+            DistroKind::Ubuntu => [233, 84, 32, 255],
+            DistroKind::Arch => [23, 147, 209, 255],
+            DistroKind::Debian => [215, 10, 83, 255],
+            DistroKind::Fedora => [60, 110, 224, 255],
+            DistroKind::NixOs => [126, 186, 228, 255],
+            DistroKind::Gentoo => [138, 92, 214, 255],
+        }
+    }
+
+    pub fn bonus_desc(self, is_de: bool) -> &'static str {
+        match (self, is_de) {
+            (DistroKind::Ubuntu, true) => "+20% Commits & schnellere Squad-Verstärkung",
+            (DistroKind::Ubuntu, false) => "+20% Commits & faster Squad reinforcement",
+            (DistroKind::Arch, true) => "+20% Feuerrate (Rolling Release Speed!)",
+            (DistroKind::Arch, false) => "+20% Fire Rate (Rolling Release speed!)",
+            (DistroKind::Debian, true) => "-35% Power-Down Dauer & +1 Start-Tux (Rock Solid)",
+            (DistroKind::Debian, false) => "-35% Power-Down duration & +1 Starting Tux",
+            (DistroKind::Fedora, true) => "+30% häufigere Weapon-Crates (Cutting Edge)",
+            (DistroKind::Fedora, false) => "30% faster Weapon Crate drops (Cutting Edge)",
+            (DistroKind::NixOs, true) => "+1 Extra-Tux an jedem blauen Gate (Reproducible)",
+            (DistroKind::NixOs, false) => "+1 extra Tux on every blue gate (Reproducible)",
+            (DistroKind::Gentoo, true) => "+15% Schaden & +18% Projektil-Speed (-O3)",
+            (DistroKind::Gentoo, false) => "+15% Damage & +18% Bolt Speed (-O3 Compiled)",
+        }
+    }
+}
+
 fn default_level_one() -> u8 {
     1
 }
 
-/// Persistent Repository Upgrades applied inside simulation systems.
+/// Persistent Repository Upgrades + chosen Editor Path & Distro Wheel bonus.
 #[derive(Resource, Debug, Clone, Serialize, Deserialize)]
 pub struct RepositoryUpgrades {
     pub fire_rate_level: u8,
@@ -133,6 +230,10 @@ pub struct RepositoryUpgrades {
     pub powerup_duration_level: u8,
     #[serde(default = "default_level_one")]
     pub garrison_level: u8,
+    #[serde(default)]
+    pub editor_path: EditorPath,
+    #[serde(default)]
+    pub active_distro: DistroKind,
     pub selected_launcher: LauncherKind,
     pub unlocked_launchers: Vec<LauncherKind>,
 }
@@ -144,6 +245,8 @@ impl Default for RepositoryUpgrades {
             unit_hp_level: 1,
             powerup_duration_level: 1,
             garrison_level: 1,
+            editor_path: EditorPath::Nano,
+            active_distro: DistroKind::Ubuntu,
             selected_launcher: LauncherKind::AptCannon,
             unlocked_launchers: vec![LauncherKind::AptCannon],
         }
@@ -152,21 +255,118 @@ impl Default for RepositoryUpgrades {
 
 impl RepositoryUpgrades {
     pub fn fire_rate_mult(&self) -> f32 {
+        let distro = if self.active_distro == DistroKind::Arch {
+            1.20
+        } else {
+            1.0
+        };
         (1.0 + (self.fire_rate_level.saturating_sub(1) as f32) * 0.12)
             * self.selected_launcher.fire_rate_mult()
+            * distro
     }
 
     pub fn unit_hp_mult(&self) -> f32 {
+        let editor = if self.editor_path == EditorPath::Vim {
+            1.22
+        } else {
+            1.0
+        };
+        let distro = if self.active_distro == DistroKind::Gentoo {
+            1.15
+        } else {
+            1.0
+        };
         (1.0 + (self.unit_hp_level.saturating_sub(1) as f32) * 0.14)
             * self.selected_launcher.hp_mult()
+            * editor
+            * distro
     }
 
     pub fn powerup_duration_mult(&self) -> f32 {
-        1.0 + (self.powerup_duration_level.saturating_sub(1) as f32) * 0.18
+        let editor = if self.editor_path == EditorPath::Emacs {
+            1.35
+        } else {
+            1.0
+        };
+        (1.0 + (self.powerup_duration_level.saturating_sub(1) as f32) * 0.18) * editor
+    }
+
+    pub fn charge_rate_mult(&self) -> f32 {
+        if self.editor_path == EditorPath::Emacs {
+            1.25
+        } else {
+            1.0
+        }
+    }
+
+    pub fn bolt_speed_mult(&self) -> f32 {
+        if self.active_distro == DistroKind::Gentoo {
+            1.18
+        } else {
+            1.0
+        }
+    }
+
+    pub fn debuff_duration_mult(&self) -> f32 {
+        if self.active_distro == DistroKind::Debian {
+            0.65
+        } else {
+            1.0
+        }
+    }
+
+    pub fn weapon_drop_interval_mult(&self) -> f32 {
+        if self.active_distro == DistroKind::Fedora {
+            0.70
+        } else {
+            1.0
+        }
+    }
+
+    pub fn commits_bonus_mult(&self) -> f32 {
+        if self.active_distro == DistroKind::Ubuntu {
+            1.20
+        } else {
+            1.0
+        }
+    }
+
+    pub fn bonus_gate_tux(&self) -> usize {
+        if self.active_distro == DistroKind::NixOs {
+            1
+        } else {
+            0
+        }
+    }
+
+    pub fn extra_pierce(&self) -> u8 {
+        if self.editor_path == EditorPath::Vim {
+            1
+        } else {
+            0
+        }
+    }
+
+    pub fn shield_duration_mult(&self) -> f32 {
+        if self.editor_path == EditorPath::Nano {
+            1.30
+        } else {
+            1.0
+        }
     }
 
     pub fn starting_defenders(&self) -> usize {
-        (4 + self.garrison_level.saturating_sub(1) as usize).min(8)
+        let editor_bonus = if self.editor_path == EditorPath::Nano {
+            2
+        } else {
+            0
+        };
+        let distro_bonus = if self.active_distro == DistroKind::Debian {
+            1
+        } else {
+            0
+        };
+        (4 + self.garrison_level.saturating_sub(1) as usize + editor_bonus + distro_bonus).min(11)
     }
 
     pub fn upgrade_cost(current_level: u8) -> u32 {

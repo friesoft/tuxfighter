@@ -37,7 +37,12 @@ pub fn interpolate_battle_transforms(
         ),
     >,
     mut projectiles_q: Query<
-        (&Projectile, &SimPosition, &mut Transform),
+        (
+            &Projectile,
+            &SimPosition,
+            &tuxfighter_sim::components::SimVelocity,
+            &mut Transform,
+        ),
         (
             Without<SwarmUnit>,
             Without<DefenderSentinel>,
@@ -129,20 +134,25 @@ pub fn interpolate_battle_transforms(
         }
     }
 
-    // 1. Interpolate glowing plasma munition bolts cleanly!
-    for (bolt, sim_pos, mut tf) in &mut projectiles_q {
+    // 1. Interpolate glowing weapon shots & align them smoothly along their flight vector!
+    for (bolt, sim_pos, vel, mut tf) in &mut projectiles_q {
         let p = sim_pos.interpolated(alpha);
         tf.translation = Vec3::new(p.x, 0.88, p.y);
-        let giant_s = if bolt.giant { 1.42 } else { 1.0 };
+        let yaw = (-vel.0.x).atan2(-vel.0.y);
+        tf.rotation = Quat::from_rotation_y(yaw);
+        let giant_s = if bolt.giant { 1.38 } else { 1.0 };
         tf.scale = match bolt.weapon {
             tuxfighter_sim::components::WeaponKind::GccRailgun => {
-                Vec3::new(1.05, 1.05, 1.85) * giant_s
+                Vec3::new(1.0, 1.0, 1.45) * giant_s
             }
             tuxfighter_sim::components::WeaponKind::RmRfPlasma => {
                 let pulse = 1.0 + (elapsed * 18.0 + p.x).sin() * 0.14;
-                Vec3::splat(1.45 * pulse * giant_s)
+                Vec3::splat(1.38 * pulse * giant_s)
             }
-            tuxfighter_sim::components::WeaponKind::PingPistol => Vec3::splat(0.75 * giant_s),
+            tuxfighter_sim::components::WeaponKind::PingPistol => {
+                let pulse = 1.0 + (elapsed * 22.0 + p.y).sin() * 0.16;
+                Vec3::splat(pulse * giant_s)
+            }
             _ => Vec3::splat(giant_s),
         };
     }

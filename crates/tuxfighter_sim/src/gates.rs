@@ -136,6 +136,7 @@ pub fn update_gates(
 pub fn process_gate_crossings(
     mut commands: Commands,
     config: Res<SimConfig>,
+    upgrades: Res<crate::components::RepositoryUpgrades>,
     mut endless: ResMut<EndlessRunState>,
     mut garrison: ResMut<DefenseGarrison>,
     mut rng: ResMut<SimRng>,
@@ -145,7 +146,7 @@ pub fn process_gate_crossings(
     mut stats: ResMut<MatchStats>,
     mut feedback: MessageWriter<SimFeedback>,
 ) {
-    let bonus_clones = endless.bonus_gate_clones();
+    let bonus_clones = endless.bonus_gate_clones() + upgrades.bonus_gate_tux();
     let mirror_gates = endless.has_mutator(StageMutator::MirrorGates);
 
     // 1. Unified Tux Squad touching a scrolling gate -> apply ONCE & VANISH the gate!
@@ -217,7 +218,9 @@ pub fn process_gate_crossings(
                     garrison.active_count = (garrison.active_count / (div_n as usize)).max(1);
                 }
                 GateKind::Livepatch => {
-                    garrison.hardened_timer = garrison.hardened_timer.max(10.0);
+                    garrison.hardened_timer = garrison
+                        .hardened_timer
+                        .max(10.0 * upgrades.shield_duration_mult());
                     garrison.active_count = (garrison.active_count + 1).min(garrison.max_slots);
                     stats.last_advisory = Some("LIVEPATCH ACTIVE! Squad Shielded!".to_string());
                     stats.advisory_timer = 2.2;

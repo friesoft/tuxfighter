@@ -194,10 +194,26 @@ pub fn spawn_level(
     *powerups = ActivePowerUps::default();
     *garrison = DefenseGarrison::default();
     garrison.active_count = 0;
+    if upgrades.active_distro == crate::components::DistroKind::Ubuntu {
+        garrison.reinforce_threshold = 12;
+    }
+    if level_index_1based == 1 {
+        // Friendly Stage 1 onboarding: early weapon crate at 6.5s & delayed first Power-Down!
+        garrison.weapon_drop_timer = 6.5 * upgrades.weapon_drop_interval_mult();
+        garrison.cursed_drop_timer = 21.0;
+        garrison.gate_wave_timer = 6.0;
+    } else {
+        garrison.weapon_drop_timer = 12.5 * upgrades.weapon_drop_interval_mult();
+    }
 
     // Configure multi-wave stage progression (~95-145s stages) culminating in an animated mobile 3D Boss!
+    // Stage 1 starts noticeably gentler so new players can ramp up cleanly before Waves 4-6 & Boss.
     let total_waves = (5 + level_index_1based as u16).clamp(6, 10);
-    let enemy_hp_scale = 1.0 + (level_index_1based.saturating_sub(1) as f32) * 0.24;
+    let enemy_hp_scale = match level_index_1based {
+        1 => 0.68,
+        2 => 0.92,
+        n => 1.12 + (n.saturating_sub(3) as f32) * 0.22,
+    };
     *director = WaveDirector {
         active: true,
         stage_index: level_index_1based,
@@ -205,11 +221,23 @@ pub fn spawn_level(
         total_waves,
         wave_duration: 14.0,
         wave_elapsed: 0.0,
-        spawn_timer: 0.9,
-        spawn_interval: (level.wave_interval * 0.92).clamp(2.2, 3.6),
-        wave_size: (level.wave_size + 1).clamp(4, 9),
-        juggernaut_timer: 9.5,
-        cve_timer: (level.cve_interval * 0.85).clamp(11.0, 18.0),
+        spawn_timer: if level_index_1based == 1 { 1.4 } else { 0.9 },
+        spawn_interval: if level_index_1based == 1 {
+            3.7
+        } else {
+            (level.wave_interval * 0.92).clamp(2.2, 3.6)
+        },
+        wave_size: if level_index_1based == 1 {
+            3
+        } else {
+            (level.wave_size + 1).clamp(4, 9)
+        },
+        juggernaut_timer: if level_index_1based == 1 { 18.5 } else { 9.5 },
+        cve_timer: if level_index_1based == 1 {
+            22.0
+        } else {
+            (level.cve_interval * 0.85).clamp(11.0, 18.0)
+        },
         cve_interval: (level.cve_interval * 0.90).clamp(12.0, 19.0),
         regresshion_timer: (level.regresshion_interval * 0.90).clamp(22.0, 32.0),
         regresshion_interval: (level.regresshion_interval * 0.90).clamp(24.0, 34.0),

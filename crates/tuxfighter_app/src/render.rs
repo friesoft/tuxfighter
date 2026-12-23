@@ -255,13 +255,13 @@ pub fn setup_render_assets_and_arena(
             .longitudes(16),
     );
     let bolt_mesh = meshes.add(
-        Capsule3d::new(0.11, 0.72)
+        Capsule3d::new(0.055, 0.92)
             .mesh()
             .latitudes(8)
-            .longitudes(14),
+            .longitudes(12),
     );
     let bolt_core_mesh = meshes.add(
-        Capsule3d::new(0.055, 0.56)
+        Capsule3d::new(0.026, 0.78)
             .mesh()
             .latitudes(6)
             .longitudes(10),
@@ -2042,8 +2042,11 @@ pub fn attach_sim_visuals(
     }
 }
 
-/// Attaches distinct glowing 3D projectiles for each mid-run weapon (`ping`, `sh`, `grep 3-Way`,
-/// `gcc -O3 Railgun`, `systemd Minigun`, and explosive `rm -rf` Plasma Cannon)!
+/// Attaches sleek, distinct 3D weapon shots for each mid-run weapon:
+/// - `ping`: glowing sonar pulse ring
+/// - `sh` / `grep` / `systemd`: tapered glowing plasma-spear dart with pointed nose & white-hot core
+/// - `gcc -O3 Railgun`: golden hypersonic rail beam with shockwave collar ring
+/// - `rm -rf Plasma`: blazing plasma core orb with fast-spinning energy ring
 pub fn attach_projectile_visuals(
     mut commands: Commands,
     assets: Res<BattleRenderAssets>,
@@ -2066,7 +2069,6 @@ pub fn attach_projectile_visuals(
                 }
             }
         };
-        let is_plasma_orb = bolt.weapon == WeaponKind::RmRfPlasma;
         commands
             .entity(entity)
             .insert((
@@ -2074,27 +2076,54 @@ pub fn attach_projectile_visuals(
                 Transform::from_xyz(pos.current.x, 0.88, pos.current.y),
                 Visibility::default(),
             ))
-            .with_children(|parent| {
-                if is_plasma_orb {
+            .with_children(|parent| match bolt.weapon {
+                WeaponKind::PingPistol => {
+                    // Crisp horizontal sonar ping ring + glowing center dot!
+                    parent.spawn((
+                        NotShadowCaster,
+                        Mesh3d(assets.halo_torus_mesh.clone()),
+                        MeshMaterial3d(outer_mat),
+                        Transform::from_scale(Vec3::new(0.52, 0.32, 0.52)),
+                    ));
+                    parent.spawn((
+                        NotShadowCaster,
+                        Mesh3d(assets.unit_pupil_mesh.clone()),
+                        MeshMaterial3d(assets.mat_bolt_core.clone()),
+                        Transform::from_scale(Vec3::splat(2.1)),
+                    ));
+                }
+                WeaponKind::RmRfPlasma => {
+                    // Blazing explosive plasma orb + fast-spinning outer energy ring!
                     parent.spawn((
                         NotShadowCaster,
                         Mesh3d(assets.plasma_orb_mesh.clone()),
-                        MeshMaterial3d(outer_mat),
+                        MeshMaterial3d(outer_mat.clone()),
                     ));
                     parent.spawn((
                         NotShadowCaster,
                         Mesh3d(assets.unit_beak_mesh.clone()),
                         MeshMaterial3d(assets.mat_bolt_core.clone()),
-                        Transform::from_scale(Vec3::splat(1.3)),
+                        Transform::from_scale(Vec3::splat(1.35)),
                     ));
-                } else {
+                    parent.spawn((
+                        NotShadowCaster,
+                        RotatingOrnament { speed: 14.0 },
+                        Mesh3d(assets.halo_torus_mesh.clone()),
+                        MeshMaterial3d(outer_mat),
+                        Transform::from_rotation(Quat::from_rotation_x(0.75))
+                            .with_scale(Vec3::splat(0.78)),
+                    ));
+                }
+                WeaponKind::GccRailgun => {
+                    // Sleek hypersonic golden rail beam + pointed cone tip + shock-ring collar!
                     parent.spawn((
                         NotShadowCaster,
                         Mesh3d(assets.bolt_mesh.clone()),
-                        MeshMaterial3d(outer_mat),
+                        MeshMaterial3d(outer_mat.clone()),
                         Transform::from_rotation(Quat::from_rotation_x(
                             std::f32::consts::FRAC_PI_2,
-                        )),
+                        ))
+                        .with_scale(Vec3::new(1.15, 1.55, 1.15)),
                     ));
                     parent.spawn((
                         NotShadowCaster,
@@ -2102,7 +2131,41 @@ pub fn attach_projectile_visuals(
                         MeshMaterial3d(assets.mat_bolt_core.clone()),
                         Transform::from_rotation(Quat::from_rotation_x(
                             std::f32::consts::FRAC_PI_2,
-                        )),
+                        ))
+                        .with_scale(Vec3::new(1.1, 1.65, 1.1)),
+                    ));
+                    parent.spawn((
+                        NotShadowCaster,
+                        Mesh3d(assets.halo_torus_mesh.clone()),
+                        MeshMaterial3d(outer_mat),
+                        Transform::from_xyz(0.0, 0.0, -0.35)
+                            .with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2))
+                            .with_scale(Vec3::splat(0.42)),
+                    ));
+                }
+                _ => {
+                    // Sleek tapered energy dart: sharp pointed arrowhead + slender glowing beam + white core!
+                    parent.spawn((
+                        NotShadowCaster,
+                        Mesh3d(assets.hat_cone_mesh.clone()),
+                        MeshMaterial3d(outer_mat.clone()),
+                        Transform::from_xyz(0.0, 0.0, -0.44)
+                            .with_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2))
+                            .with_scale(Vec3::new(0.42, 0.95, 0.42)),
+                    ));
+                    parent.spawn((
+                        NotShadowCaster,
+                        Mesh3d(assets.bolt_mesh.clone()),
+                        MeshMaterial3d(outer_mat),
+                        Transform::from_xyz(0.0, 0.0, 0.08)
+                            .with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
+                    ));
+                    parent.spawn((
+                        NotShadowCaster,
+                        Mesh3d(assets.bolt_core_mesh.clone()),
+                        MeshMaterial3d(assets.mat_bolt_core.clone()),
+                        Transform::from_xyz(0.0, 0.0, 0.04)
+                            .with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
                     ));
                 }
             });

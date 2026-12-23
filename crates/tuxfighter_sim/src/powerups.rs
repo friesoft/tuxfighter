@@ -270,6 +270,7 @@ pub fn resolve_weapon_and_cursed_crates(
     mut commands: Commands,
     time: Res<Time<Fixed>>,
     config: Res<SimConfig>,
+    upgrades: Res<RepositoryUpgrades>,
     mut rng: ResMut<SimRng>,
     mut garrison: ResMut<DefenseGarrison>,
     mut active: ResMut<ActivePowerUps>,
@@ -385,12 +386,13 @@ pub fn resolve_weapon_and_cursed_crates(
         {
             let hit_r = squad_r + cc.radius + 0.25;
             if spos.distance_squared(pos.current) <= hit_r * hit_r {
+                let debuff_mult = upgrades.debuff_duration_mult();
                 match cc.kind {
-                    PowerDownKind::MemoryLeak => active.memory_leak_secs = 7.0,
+                    PowerDownKind::MemoryLeak => active.memory_leak_secs = 7.0 * debuff_mult,
                     PowerDownKind::DowngradeWeapon => {
                         garrison.weapon = garrison.weapon.downgrade();
                     }
-                    PowerDownKind::KernelLag => active.kernel_lag_secs = 6.5,
+                    PowerDownKind::KernelLag => active.kernel_lag_secs = 6.5 * debuff_mult,
                     PowerDownKind::ForkShrink => {
                         garrison.active_count = garrison.active_count.saturating_sub(3).max(1);
                     }
@@ -417,7 +419,7 @@ pub fn resolve_weapon_and_cursed_crates(
     if squad_pos.is_some() {
         garrison.weapon_drop_timer -= dt;
         if garrison.weapon_drop_timer <= 0.0 {
-            garrison.weapon_drop_timer = 15.5;
+            garrison.weapon_drop_timer = 15.5 * upgrades.weapon_drop_interval_mult();
             if active_weapon_crates < 1 {
                 let kind = roll_midrun_weapon(&mut rng.0, garrison.weapon);
                 let x = rng

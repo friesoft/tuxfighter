@@ -170,6 +170,11 @@ pub enum UiKey {
     TitleSubtitle,
     StartMenuBtn,
     TapToContinue,
+    HowToPlayBtn,
+    BuildWheelBtn,
+    BootKernelBtn,
+    SpinWheelBtn,
+    CloseBtn,
 }
 
 pub fn tr(lang: ResolvedLang, key: UiKey) -> &'static str {
@@ -240,6 +245,16 @@ pub fn tr(lang: ResolvedLang, key: UiKey) -> &'static str {
         (ResolvedLang::De, UiKey::StartMenuBtn) => "STARTMENÜ",
         (ResolvedLang::En, UiKey::TapToContinue) => "Tap card to skip countdown",
         (ResolvedLang::De, UiKey::TapToContinue) => "Tippen zum Überspringen",
+        (ResolvedLang::En, UiKey::HowToPlayBtn) => "HOW TO PLAY",
+        (ResolvedLang::De, UiKey::HowToPlayBtn) => "ANLEITUNG",
+        (ResolvedLang::En, UiKey::BuildWheelBtn) => "PATH & DISTRO",
+        (ResolvedLang::De, UiKey::BuildWheelBtn) => "PFAD & DISTRO",
+        (ResolvedLang::En, UiKey::BootKernelBtn) => "BOOT KERNEL ->",
+        (ResolvedLang::De, UiKey::BootKernelBtn) => "KERNEL STARTEN ->",
+        (ResolvedLang::En, UiKey::SpinWheelBtn) => "SPIN DISTRO WHEEL!",
+        (ResolvedLang::De, UiKey::SpinWheelBtn) => "DISTRO-RAD DREHEN!",
+        (ResolvedLang::En, UiKey::CloseBtn) => "DONE",
+        (ResolvedLang::De, UiKey::CloseBtn) => "FERTIG",
     }
 }
 
@@ -351,5 +366,110 @@ pub fn tr_achievement_desc(lang: ResolvedLang, id: AchievementId) -> &'static st
         AchievementId::HappyBirthdayLinux => "Gewinne ein Match am Linux Kernel Day (25. Aug.).",
         AchievementId::HighRefreshEnthusiast => "Spiele mit >90 FPS oder Mailbox/Uncapped Mode.",
         AchievementId::FoldableFlex => "Wechsle live in den Foldable Tabletop/Book Modus.",
+    }
+}
+
+/// Concise post-stage Security Debrief explaining the real-world Linux/CVE concepts encountered!
+pub fn tr_stage_debrief(lang: ResolvedLang, stage_1based: usize) -> &'static str {
+    let is_de = lang == ResolvedLang::De;
+    match (stage_1based, is_de) {
+        (1, true) => {
+            "FIELD NOTE — Fork Bomb & Telemetry:\n\
+             Blaue '| fork x2' Gates nutzen fork(), um deine Tux-Prozesse blitzschnell zu vervielfachen (wie eine kontrollierte Fork Bomb ':(){ :|:& };:').\n\
+             Cyber-Wasp Telemetry Drones spionieren offene Systeme aus — gut abgewehrt!"
+        }
+        (1, false) => {
+            "FIELD NOTE — Fork Bomb & Telemetry:\n\
+             Blue '| fork x2' gates use Unix fork() to multiply your Tux processes rapidly (like a controlled Fork Bomb ':(){ :|:& };:').\n\
+             Cyber-Wasp Telemetry Drones harvest data from open systems — well defended!"
+        }
+        (2, true) => {
+            "FIELD NOTE — DRM Locks & iptables Firewalls:\n\
+             DRM Vault Mechs sperren Nutzer aus ihrer eigenen Hardware aus.\n\
+             Solide 'iptables' Firewall-Wände blocken Schüsse als Deckung — sie zu durchbrechen löst eine Breach-Schockwelle (+1 Tux) aus!"
+        }
+        (2, false) => {
+            "FIELD NOTE — DRM Locks & iptables Firewalls:\n\
+             DRM Vault Mechs lock users out of their own devices.\n\
+             Solid 'iptables' Firewall walls block shots as enemy cover — breaching one triggers an explosive shockwave (+1 Tux)!"
+        }
+        (3, true) => {
+            "FIELD NOTE — XZ Backdoor (CVE-2024-3094):\n\
+             2024 wurde eine versteckte Backdoor in 'xz-utils' kurz vor der Auslieferung entdeckt.\n\
+             Verdächtige grüne 'XZ?' Gates sind getarnte Fallen — beschieße sie zuerst zum Audit & Patchen!"
+        }
+        (3, false) => {
+            "FIELD NOTE — XZ Backdoor (CVE-2024-3094):\n\
+             In 2024, a covert supply-chain backdoor in 'xz-utils' was caught just before hitting major distros.\n\
+             Suspicious green 'XZ?' gates are traps — shoot them first to audit & cleanse them!"
+        }
+        (4, true) => {
+            "FIELD NOTE — Dirty Wrap (CVE-2026-145930):\n\
+             Unprivilegierte 'uid=1000' Prozesse versuchen eine Privilege Escalation zu 'uid=0' (root), sobald sie ungesicherte Gates berühren.\n\
+             Schalte sie aus, bevor sie zu gepanzerten Root-Hulks mutieren!"
+        }
+        (4, false) => {
+            "FIELD NOTE — Dirty Wrap (CVE-2026-145930):\n\
+             Unprivileged 'uid=1000' units attempt local Privilege Escalation to 'uid=0' (root) on touching unhardened gates.\n\
+             Eliminate them before they mutate into armored Root-Hulks!"
+        }
+        (5, true) => {
+            "FIELD NOTE — Root2Shell (CVE-2025-55182):\n\
+             Kritische RCE-Lücken (CVSS 10.0) übernehmen ungeschützte Prozesse aus der Ferne.\n\
+             Goldene 'LIVEPATCH' Schilde härten deinen Tux-Squad und blockieren Root2Shell-Hijacks komplett!"
+        }
+        (5, false) => {
+            "FIELD NOTE — Root2Shell (CVE-2025-55182):\n\
+             Critical Remote Code Execution flaws (CVSS 10.0) hijack unhardened processes.\n\
+             Golden 'LIVEPATCH' shields harden your Tux Squad and completely block Root2Shell takeovers!"
+        }
+        (6, true) => {
+            "FIELD NOTE — regreSSHion (CVE-2024-6387):\n\
+             Eine Race Condition im OpenSSH SIGALRM Signal-Handler löst plötzliche Gegner-Wellen aus.\n\
+             Halte Flächenwaffen wie 'grep 3-Way' oder 'rm -rf Plasma' für Surges bereit!"
+        }
+        (6, false) => {
+            "FIELD NOTE — regreSSHion (CVE-2024-6387):\n\
+             An OpenSSH SIGALRM signal-handler race condition triggers sudden enemy surge waves.\n\
+             Keep crowd-control weapons like 'grep 3-Way' or 'rm -rf Plasma' ready for surges!"
+        }
+        (7, true) => {
+            "FIELD NOTE — Use-After-Free & Rust Memory Safety:\n\
+             Speicherfehler (UAF) lassen nach dem Besiegen von Bloatware gefährliche Glitch-Echos zurück.\n\
+             Mit Ferris (Rust) im Team verhindern Memory-Safe Treffer diese UAF-Echos!"
+        }
+        (7, false) => {
+            "FIELD NOTE — Use-After-Free & Rust Memory Safety:\n\
+             Dangling-pointer UAF bugs leave fragile glitch echoes behind when Bloatware falls.\n\
+             Bringing Ferris (Rust) grants Memory-Safe hits that prevent UAF echoes!"
+        }
+        (8, true) => {
+            "FIELD NOTE — Heartbleed (CVE-2014-0160):\n\
+             Ein OpenSSL TLS Heartbeat Buffer-Overread ließ vertrauliche Daten seitlich aus dem Speicher lecken.\n\
+             Im Kampf flankieren Heartbleed-Leaks von den Bahnrändern!"
+        }
+        (8, false) => {
+            "FIELD NOTE — Heartbleed (CVE-2014-0160):\n\
+             An OpenSSL TLS heartbeat buffer over-read leaked private memory from the edges.\n\
+             In battle, Heartbleed Leaks flank from the left and right edges of the lane!"
+        }
+        (9, true) => {
+            "FIELD NOTE — Log4Shell (CVE-2021-44228):\n\
+             Unsichere '${jndi:...}' Log-Lookups erschütterten das gesamte Internet mit einer Schockwelle.\n\
+             Livepatch-Hardening schützt deinen Squad vor dem Rückstoß!"
+        }
+        (9, false) => {
+            "FIELD NOTE — Log4Shell (CVE-2021-44228):\n\
+             Unsafe '${jndi:...}' log lookups sent shockwaves across the internet.\n\
+             Livepatch hardening shields your squad from the knockback wave!"
+        }
+        (_, true) => {
+            "FIELD NOTE — Defense-in-Depth & Open Source:\n\
+             Kernel Ogres & Multi-CVE Bosse testen alle Schutzschichten: Livepatch, Memory Safety, schnelle Weapon-Crates und dein Editor/Distro-Build!"
+        }
+        (_, false) => {
+            "FIELD NOTE — Defense-in-Depth & Open Source:\n\
+             Kernel Ogres & Multi-CVE Bosses test every defense layer: Livepatch, Memory Safety, mid-run Weapon Crates, and your Editor/Distro build!"
+        }
     }
 }

@@ -61,6 +61,7 @@ pub struct CombatRes<'w> {
     time: Res<'w, Time<Fixed>>,
     config: Res<'w, SimConfig>,
     loadout: Res<'w, HeroLoadout>,
+    upgrades: Res<'w, crate::components::RepositoryUpgrades>,
     endless: Res<'w, EndlessRunState>,
     season: Res<'w, ActiveSeason>,
     grid: Res<'w, SpatialHashGrid>,
@@ -349,9 +350,23 @@ pub fn resolve_combat_and_victory(
     }
 
     for (obs_ent, pos, half_extents) in destroyed_walls {
-        stats.commits_earned += 20;
-        stats.last_advisory = Some("WALL BREACHED! +20 Commits".to_string());
-        stats.advisory_timer = 1.8;
+        stats.commits_earned += 35;
+        if garrison.active_count > 0 && garrison.active_count < garrison.max_slots {
+            garrison.active_count += 1;
+            feedback.write(SimFeedback::DefenderDeployed { pos });
+        }
+        // Tactical Firewall Breach shockwave blasts enemies hiding behind the solid wall!
+        for (_, mut unit, upos) in &mut units_q {
+            if unit.team == Team::Enemy
+                && unit.hp > 0.0
+                && upos.current.distance_squared(pos) <= 3.6 * 3.6
+            {
+                unit.hp -= 95.0;
+            }
+        }
+        stats.last_advisory =
+            Some("FIREWALL BREACHED! Shockwave +1 Tux & +35 Commits!".to_string());
+        stats.advisory_timer = 2.4;
         feedback.write(SimFeedback::ObstacleDestroyed { pos, half_extents });
         commands.entity(obs_ent).despawn();
     }
@@ -642,7 +657,9 @@ pub fn resolve_combat_and_victory(
 
     if wave_boss_victory || base_destroyed {
         let raw_bonus = 120 + (stats.level_index as u32) * 25;
-        let mult = season.modifiers().commits_mult * endless.commits_mult();
+        let mult = season.modifiers().commits_mult
+            * endless.commits_mult()
+            * res.upgrades.commits_bonus_mult();
         stats.commits_earned += (raw_bonus as f32 * mult).round() as u32;
         next_state.set(MatchState::Victory);
     } else if player_breached {

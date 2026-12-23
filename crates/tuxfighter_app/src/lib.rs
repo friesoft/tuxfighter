@@ -30,7 +30,10 @@ use crate::achievements::{AchievementToastQueue, evaluate_victory_achievements};
 use crate::i18n::ActiveLanguage;
 use crate::save::{SaveProfile, save_profile};
 use crate::settings::{DisplayLayoutInfo, current_calendar_ymd};
-use crate::ui::{RepoTab, RepositoryActiveTab, RepositoryMenuOpen, StageActionQueue};
+use crate::ui::{
+    DistroWheelModal, IntroModalOpen, RepoTab, RepositoryActiveTab, RepositoryMenuOpen,
+    StageActionQueue,
+};
 use crate::vfx::CameraShake;
 
 pub struct TuxFighterAppPlugin;
@@ -42,6 +45,7 @@ impl Plugin for TuxFighterAppPlugin {
         let active_season =
             ActiveSeason::from_ymd(year, month, day, profile.settings.season_preference);
         let active_lang = ActiveLanguage::from_preference(profile.settings.language);
+        let show_intro_on_boot = !profile.intro_seen;
 
         app.add_plugins((TuxFighterSimPlugin, FrameTimeDiagnosticsPlugin::default()))
             .insert_resource(active_season)
@@ -53,6 +57,8 @@ impl Plugin for TuxFighterAppPlugin {
                 partner: profile.partner_hero,
                 unlocked_heroes: profile.unlocked_heroes.clone(),
             })
+            .insert_resource(IntroModalOpen(show_intro_on_boot))
+            .insert_resource(DistroWheelModal::default())
             .insert_resource(profile)
             .init_resource::<DisplayLayoutInfo>()
             .init_resource::<StageActionQueue>()
@@ -113,10 +119,12 @@ impl Plugin for TuxFighterAppPlugin {
                     ui::update_hud_status,
                     ui::update_defender_badge,
                     ui::update_weapon_and_title_ui,
+                    ui::update_intro_and_distro_wheel,
                     ui::update_showcase_popup,
                     ui::update_ultimate_button,
                     ui::update_repository_drawer,
                     ui::update_overlay_and_toasts,
+                    ui::update_victory_debrief,
                     handle_stage_and_menu_actions,
                 ),
             );
@@ -218,6 +226,8 @@ fn handle_stage_and_menu_actions(
     keys: Res<ButtonInput<KeyCode>>,
     mut queue: ResMut<StageActionQueue>,
     mut repo_open: ResMut<RepositoryMenuOpen>,
+    intro_open: Res<IntroModalOpen>,
+    wheel: Res<DistroWheelModal>,
     mut active_tab: ResMut<RepositoryActiveTab>,
     mut profile: ResMut<SaveProfile>,
     state: Res<State<MatchState>>,
@@ -283,13 +293,35 @@ fn handle_stage_and_menu_actions(
     }
 
     // Start playing from the Title screen when tapping PLAY or pressing Enter/Space!
+    // Re-spawns the current stage so any Editor Path / Distro Wheel changes take effect immediately.
     if *state.get() == MatchState::Title
         && !repo_open.0
+        && !intro_open.0
+        && !wheel.open
         && (queue.start_match
             || keys.just_pressed(KeyCode::Enter)
             || keys.just_pressed(KeyCode::Space))
     {
         queue.start_match = false;
+        for entity in &cleanup_q {
+            commands.entity(entity).despawn();
+        }
+        let clamped = profile
+            .current_stage
+            .min(catalog.levels.len().saturating_sub(1));
+        endless.reset_campaign(clamped + 1);
+        let level = catalog.stage(clamped);
+        spawn_level(
+            &mut commands,
+            clamped + 1,
+            level,
+            config,
+            upgrades,
+            garrison,
+            director,
+            stats,
+            powerups,
+        );
         next_state.set(MatchState::Playing);
         return;
     }

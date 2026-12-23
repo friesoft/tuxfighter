@@ -133,7 +133,11 @@ pub fn update_launcher(
     launcher.fire_cooldown = 1.0 / effective_rate.max(0.6);
     launcher.recoil = 0.35;
     launcher.ultimate_charge = (launcher.ultimate_charge
-        + 2.2 * mods.charge_mult * endless.charge_mult() * season_mods.charge_mult)
+        + 2.2
+            * mods.charge_mult
+            * upgrades.charge_rate_mult()
+            * endless.charge_mult()
+            * season_mods.charge_mult)
         .min(launcher.ultimate_max);
 
     // Compute parallel bolt stream offsets from launcher + squad size + active power-ups.
@@ -174,7 +178,8 @@ pub fn update_launcher(
         crate::components::WeaponKind::GccRailgun => 42.0,
         crate::components::WeaponKind::RmRfPlasma => 26.0,
         _ => 32.0,
-    } * mods.speed_mult.clamp(0.9, 1.35);
+    } * mods.speed_mult.clamp(0.9, 1.35)
+        * upgrades.bolt_speed_mult();
     let bolt_radius = match weapon {
         crate::components::WeaponKind::RmRfPlasma => 0.48,
         crate::components::WeaponKind::GccRailgun => 0.34,
@@ -187,7 +192,7 @@ pub fn update_launcher(
         || (hot_livepatch && (stats.friendly_spawned + 1).is_multiple_of(3));
     let ferris_bolt = matches!(loadout.primary, crate::components::HeroId::Ferris);
     let spread_vxs = weapon.spread_vx();
-    let pierce_left = weapon.pierce_count();
+    let pierce_left = weapon.pierce_count() + upgrades.extra_pierce();
     let splash_radius = weapon.splash_radius();
 
     let mut fired_any = false;

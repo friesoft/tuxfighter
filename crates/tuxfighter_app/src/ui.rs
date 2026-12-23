@@ -4,8 +4,9 @@ use bevy::prelude::*;
 use bevy::text::{FontSize, FontSource};
 use tuxfighter_sim::achievements::{ACHIEVEMENT_CATALOG, AchievementProgress};
 use tuxfighter_sim::components::{
-    DefenseGarrison, HeroId, MatchState, MatchStats, PlayerInputState, PlayerLauncher,
-    RepositoryUpgrades, ShowcaseKind, ShowcasePause, SimFeedback, WaveDirector, WeaponKind,
+    DefenseGarrison, DistroKind, EditorPath, HeroId, MatchState, MatchStats, PlayerInputState,
+    PlayerLauncher, RepositoryUpgrades, ShowcaseKind, ShowcasePause, SimFeedback, WaveDirector,
+    WeaponKind,
 };
 use tuxfighter_sim::endless::EndlessRunState;
 use tuxfighter_sim::heroes::{HeroLoadout, TeamUpKind};
@@ -17,13 +18,13 @@ use crate::achievements::{
 };
 use crate::i18n::{
     ActiveLanguage, ResolvedLang, UiKey, tr, tr_achievement_desc, tr_fps_mode,
-    tr_kernel_module_desc, tr_season_pref, tr_season_short,
+    tr_kernel_module_desc, tr_season_pref, tr_season_short, tr_stage_debrief,
 };
 use crate::save::{SaveProfile, save_profile};
 use crate::settings::{AppSettings, DisplayLayoutInfo, GraphicsQuality};
 use crate::textures::{
-    make_countdown_ring_texture, make_ui_icon_bolt, make_ui_icon_commit, make_ui_icon_fortress,
-    make_ui_icon_menu, make_ui_icon_shield, update_countdown_ring_image,
+    make_countdown_ring_texture, make_distro_wheel_texture, make_ui_icon_bolt, make_ui_icon_commit,
+    make_ui_icon_fortress, make_ui_icon_menu, make_ui_icon_shield, update_countdown_ring_image,
 };
 
 /// Embedded SIL-OFL LiberationSans-Bold font with full Latin/German umlaut & punctuation coverage
@@ -39,6 +40,7 @@ pub struct UiAssets {
     pub icon_commit: Handle<Image>,
     pub icon_bolt: Handle<Image>,
     pub countdown_ring: Handle<Image>,
+    pub distro_wheel: Handle<Image>,
 }
 
 #[derive(Component, Clone, Copy)]
@@ -58,6 +60,70 @@ pub struct StageActionQueue {
 
 #[derive(Resource, Default)]
 pub struct RepositoryMenuOpen(pub bool);
+
+#[derive(Resource, Default)]
+pub struct IntroModalOpen(pub bool);
+
+#[derive(Resource)]
+pub struct DistroWheelModal {
+    pub open: bool,
+    pub spinning: bool,
+    pub angle: f32,
+    pub start_angle: f32,
+    pub target_angle: f32,
+    pub spin_elapsed: f32,
+    pub spin_duration: f32,
+    pub pending_distro: Option<DistroKind>,
+    pub spin_counter: u64,
+}
+
+impl Default for DistroWheelModal {
+    fn default() -> Self {
+        Self {
+            open: false,
+            spinning: false,
+            angle: 0.0,
+            start_angle: 0.0,
+            target_angle: 0.0,
+            spin_elapsed: 0.0,
+            spin_duration: 2.2,
+            pending_distro: None,
+            spin_counter: 0,
+        }
+    }
+}
+
+impl DistroWheelModal {
+    /// Launches a smooth multi-turn spin landing on a pseudo-random Distro slice (different from
+    /// the current distro so every spin feels exciting).
+    pub fn start_spin(&mut self, current: DistroKind, time_seed: f64) {
+        if self.spinning {
+            return;
+        }
+        self.spin_counter = self.spin_counter.wrapping_add(1);
+        let hash = ((time_seed * 1000.0) as u64)
+            .wrapping_mul(0x9E37_79B9)
+            .wrapping_add(self.spin_counter.wrapping_mul(131))
+            .wrapping_add(37);
+        let mut idx = (hash as usize) % DistroKind::ALL.len();
+        if DistroKind::ALL[idx] == current {
+            idx = (idx + 1 + ((hash >> 4) as usize % 5)) % DistroKind::ALL.len();
+        }
+        let target_distro = DistroKind::ALL[idx];
+        let slice_arc = std::f32::consts::TAU / 6.0;
+        // Slice `idx` center sits at `(idx + 0.5) * 60°` clockwise from 12 o'clock.
+        // Rotating clockwise by `-slice_center` brings it directly under the top pointer!
+        let desired_mod = (-(idx as f32 + 0.5) * slice_arc).rem_euclid(std::f32::consts::TAU);
+        let cur_mod = self.angle.rem_euclid(std::f32::consts::TAU);
+        let delta = (desired_mod - cur_mod).rem_euclid(std::f32::consts::TAU);
+        self.start_angle = self.angle;
+        self.target_angle = self.angle + std::f32::consts::TAU * 4.0 + delta;
+        self.spin_elapsed = 0.0;
+        self.spin_duration = 2.2;
+        self.spinning = true;
+        self.pending_distro = Some(target_distro);
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum RepoTab {
@@ -127,6 +193,30 @@ pub struct TitleOverlay;
 pub struct TitleStageText;
 
 #[derive(Component)]
+pub struct TitleBuildText;
+
+#[derive(Component)]
+pub struct IntroOverlay;
+
+#[derive(Component)]
+pub struct IntroBodyText;
+
+#[derive(Component)]
+pub struct DistroWheelOverlay;
+
+#[derive(Component)]
+pub struct DistroWheelGraphic;
+
+#[derive(Component)]
+pub struct DistroWheelResultText;
+
+#[derive(Component, Clone, Copy)]
+pub struct EditorPathBtn(pub EditorPath);
+
+#[derive(Component)]
+pub struct EditorPathBonusText;
+
+#[derive(Component)]
 pub struct ShowcaseOverlay;
 
 #[derive(Component)]
@@ -152,6 +242,12 @@ pub struct MatchOverlay;
 
 #[derive(Component)]
 pub struct MatchOverlayTitle;
+
+#[derive(Component)]
+pub struct VictoryDebriefBox;
+
+#[derive(Component)]
+pub struct VictoryDebriefText;
 
 #[derive(Component)]
 pub struct NextStageButton;
@@ -210,6 +306,7 @@ pub fn spawn_hud(
         icon_commit: images.add(make_ui_icon_commit()),
         icon_bolt: images.add(make_ui_icon_bolt()),
         countdown_ring: images.add(make_countdown_ring_texture()),
+        distro_wheel: images.add(make_distro_wheel_texture()),
     };
 
     // Minimal, uncluttered top HUD bar with crisp procedural icons:
@@ -606,6 +703,15 @@ pub fn spawn_hud(
                 },
                 TextColor(Color::srgb(1.0, 0.86, 0.36)),
             ));
+            title.spawn((
+                TitleBuildText,
+                Text::new("Nano (^X)  ·  Ubuntu"),
+                TextFont {
+                    font_size: FontSize::Px(13.0),
+                    ..default()
+                },
+                TextColor(Color::srgb(0.68, 0.94, 0.84)),
+            ));
 
             title
                 .spawn(Node {
@@ -661,6 +767,67 @@ pub fn spawn_hud(
                             Text::new("MENU"),
                             TextFont {
                                 font_size: FontSize::Px(20.0),
+                                ..default()
+                            },
+                            TextColor(Color::WHITE),
+                        ));
+                    });
+                });
+
+            // Secondary row: Editor Path & Distro Wheel + How To Play briefing.
+            title
+                .spawn(Node {
+                    column_gap: Val::Px(12.0),
+                    row_gap: Val::Px(10.0),
+                    flex_wrap: FlexWrap::Wrap,
+                    justify_content: JustifyContent::Center,
+                    ..default()
+                })
+                .with_children(|row| {
+                    row.spawn((
+                        Node {
+                            padding: UiRect::axes(Val::Px(18.0), Val::Px(10.0)),
+                            border_radius: BorderRadius::all(Val::Px(12.0)),
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgb(0.14, 0.48, 0.68)),
+                    ))
+                    .observe(
+                        |_click: On<PointerClick>, mut wheel: ResMut<DistroWheelModal>| {
+                            wheel.open = true;
+                        },
+                    )
+                    .with_children(|btn| {
+                        btn.spawn((
+                            LocalizedLabel(UiKey::BuildWheelBtn),
+                            Text::new("PATH & DISTRO"),
+                            TextFont {
+                                font_size: FontSize::Px(14.0),
+                                ..default()
+                            },
+                            TextColor(Color::WHITE),
+                        ));
+                    });
+
+                    row.spawn((
+                        Node {
+                            padding: UiRect::axes(Val::Px(18.0), Val::Px(10.0)),
+                            border_radius: BorderRadius::all(Val::Px(12.0)),
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgb(0.20, 0.28, 0.42)),
+                    ))
+                    .observe(
+                        |_click: On<PointerClick>, mut intro: ResMut<IntroModalOpen>| {
+                            intro.0 = true;
+                        },
+                    )
+                    .with_children(|btn| {
+                        btn.spawn((
+                            LocalizedLabel(UiKey::HowToPlayBtn),
+                            Text::new("HOW TO PLAY"),
+                            TextFont {
+                                font_size: FontSize::Px(14.0),
                                 ..default()
                             },
                             TextColor(Color::WHITE),
@@ -838,6 +1005,34 @@ pub fn spawn_hud(
                 TextColor(Color::srgb(0.42, 1.0, 0.65)),
             ));
 
+            // Post-stage Security Debrief / Linux Field Notes card (shown on Victory!).
+            overlay
+                .spawn((
+                    VictoryDebriefBox,
+                    Node {
+                        width: Val::Percent(90.0),
+                        max_width: Val::Px(540.0),
+                        padding: UiRect::all(Val::Px(14.0)),
+                        border_radius: BorderRadius::all(Val::Px(14.0)),
+                        border: UiRect::all(Val::Px(1.5)),
+                        display: Display::None,
+                        ..default()
+                    },
+                    BackgroundColor(Color::srgba(0.06, 0.12, 0.22, 0.94)),
+                    BorderColor::all(Color::srgba(0.32, 0.86, 1.0, 0.65)),
+                ))
+                .with_children(|box_node| {
+                    box_node.spawn((
+                        VictoryDebriefText,
+                        Text::new(""),
+                        TextFont {
+                            font_size: FontSize::Px(13.0),
+                            ..default()
+                        },
+                        TextColor(Color::srgb(0.88, 0.94, 1.0)),
+                    ));
+                });
+
             overlay
                 .spawn((
                     DraftModuleRow,
@@ -1001,7 +1196,287 @@ pub fn spawn_hud(
         });
 
     spawn_repository_drawer(&mut commands);
+    spawn_intro_modal(&mut commands);
+    spawn_distro_wheel_modal(&mut commands, &ui_assets);
     commands.insert_resource(ui_assets);
+}
+
+fn spawn_intro_modal(commands: &mut Commands) {
+    commands
+        .spawn((
+            IntroOverlay,
+            Node {
+                position_type: PositionType::Absolute,
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                padding: UiRect::all(Val::Px(20.0)),
+                display: Display::None,
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.02, 0.04, 0.10, 0.88)),
+        ))
+        .with_children(|backdrop| {
+            backdrop
+                .spawn((
+                    Node {
+                        width: Val::Percent(92.0),
+                        max_width: Val::Px(540.0),
+                        padding: UiRect::all(Val::Px(22.0)),
+                        flex_direction: FlexDirection::Column,
+                        align_items: AlignItems::Center,
+                        row_gap: Val::Px(14.0),
+                        border_radius: BorderRadius::all(Val::Px(18.0)),
+                        border: UiRect::all(Val::Px(2.0)),
+                        ..default()
+                    },
+                    BackgroundColor(Color::srgba(0.06, 0.11, 0.20, 0.98)),
+                    BorderColor::all(Color::srgb(0.32, 0.88, 1.0)),
+                ))
+                .with_children(|card| {
+                    card.spawn((
+                        Text::new("MISSION BRIEFING // TUXFIGHTER"),
+                        TextFont {
+                            font_size: FontSize::Px(20.0),
+                            ..default()
+                        },
+                        TextColor(Color::srgb(0.42, 0.96, 1.0)),
+                    ));
+                    card.spawn((
+                        IntroBodyText,
+                        Text::new(""),
+                        TextFont {
+                            font_size: FontSize::Px(14.0),
+                            ..default()
+                        },
+                        TextColor(Color::srgb(0.90, 0.94, 1.0)),
+                    ));
+                    card.spawn((
+                        Node {
+                            margin: UiRect::top(Val::Px(6.0)),
+                            padding: UiRect::axes(Val::Px(28.0), Val::Px(13.0)),
+                            border_radius: BorderRadius::all(Val::Px(13.0)),
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgb(0.14, 0.80, 0.46)),
+                    ))
+                    .observe(
+                        |_click: On<PointerClick>,
+                         mut intro: ResMut<IntroModalOpen>,
+                         mut profile: ResMut<SaveProfile>| {
+                            intro.0 = false;
+                            if !profile.intro_seen {
+                                profile.intro_seen = true;
+                                save_profile(&profile);
+                            }
+                        },
+                    )
+                    .with_children(|btn| {
+                        btn.spawn((
+                            LocalizedLabel(UiKey::BootKernelBtn),
+                            Text::new("BOOT KERNEL ->"),
+                            TextFont {
+                                font_size: FontSize::Px(17.0),
+                                ..default()
+                            },
+                            TextColor(Color::WHITE),
+                        ));
+                    });
+                });
+        });
+}
+
+fn spawn_distro_wheel_modal(commands: &mut Commands, ui_assets: &UiAssets) {
+    commands
+        .spawn((
+            DistroWheelOverlay,
+            Node {
+                position_type: PositionType::Absolute,
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                padding: UiRect::all(Val::Px(18.0)),
+                display: Display::None,
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.02, 0.04, 0.10, 0.88)),
+        ))
+        .with_children(|backdrop| {
+            backdrop
+                .spawn((
+                    Node {
+                        width: Val::Percent(92.0),
+                        max_width: Val::Px(540.0),
+                        padding: UiRect::all(Val::Px(20.0)),
+                        flex_direction: FlexDirection::Column,
+                        align_items: AlignItems::Center,
+                        row_gap: Val::Px(12.0),
+                        border_radius: BorderRadius::all(Val::Px(18.0)),
+                        border: UiRect::all(Val::Px(2.0)),
+                        ..default()
+                    },
+                    BackgroundColor(Color::srgba(0.06, 0.11, 0.20, 0.98)),
+                    BorderColor::all(Color::srgb(0.32, 0.86, 1.0)),
+                ))
+                .with_children(|card| {
+                    card.spawn((
+                        Text::new("EDITOR PATH & DISTRO WHEEL"),
+                        TextFont {
+                            font_size: FontSize::Px(19.0),
+                            ..default()
+                        },
+                        TextColor(Color::srgb(0.42, 0.96, 1.0)),
+                    ));
+
+                    // Editor Path selector row: Nano (^X) | Vim (:wq) | Emacs (M-x)
+                    card.spawn(Node {
+                        flex_wrap: FlexWrap::Wrap,
+                        justify_content: JustifyContent::Center,
+                        column_gap: Val::Px(8.0),
+                        row_gap: Val::Px(8.0),
+                        ..default()
+                    })
+                    .with_children(|row| {
+                        for path in EditorPath::ALL {
+                            row.spawn((
+                                EditorPathBtn(path),
+                                Node {
+                                    padding: UiRect::axes(Val::Px(14.0), Val::Px(9.0)),
+                                    border_radius: BorderRadius::all(Val::Px(10.0)),
+                                    ..default()
+                                },
+                                BackgroundColor(Color::srgb(0.14, 0.20, 0.34)),
+                            ))
+                            .observe(
+                                move |_click: On<PointerClick>,
+                                      mut upgrades: ResMut<RepositoryUpgrades>,
+                                      mut profile: ResMut<SaveProfile>| {
+                                    upgrades.editor_path = path;
+                                    profile.upgrades.editor_path = path;
+                                    save_profile(&profile);
+                                },
+                            )
+                            .with_children(|btn| {
+                                btn.spawn((
+                                    Text::new(path.display_name()),
+                                    TextFont {
+                                        font_size: FontSize::Px(14.0),
+                                        ..default()
+                                    },
+                                    TextColor(Color::WHITE),
+                                ));
+                            });
+                        }
+                    });
+
+                    card.spawn((
+                        EditorPathBonusText,
+                        Text::new(""),
+                        TextFont {
+                            font_size: FontSize::Px(13.0),
+                            ..default()
+                        },
+                        TextColor(Color::srgb(0.76, 0.92, 1.0)),
+                    ));
+
+                    // Pointer arrow above the spinning 6-slice Distro Wheel!
+                    card.spawn((
+                        Text::new("v"),
+                        TextFont {
+                            font_size: FontSize::Px(18.0),
+                            ..default()
+                        },
+                        TextColor(Color::srgb(1.0, 0.88, 0.30)),
+                    ));
+
+                    card.spawn((
+                        DistroWheelGraphic,
+                        UiTransform::default(),
+                        ImageNode::new(ui_assets.distro_wheel.clone()),
+                        Node {
+                            width: Val::Px(116.0),
+                            height: Val::Px(116.0),
+                            ..default()
+                        },
+                    ));
+
+                    card.spawn((
+                        DistroWheelResultText,
+                        Text::new(""),
+                        TextFont {
+                            font_size: FontSize::Px(14.0),
+                            ..default()
+                        },
+                        TextColor(Color::srgb(1.0, 0.88, 0.42)),
+                    ));
+
+                    // Action buttons: SPIN DISTRO WHEEL! + DONE
+                    card.spawn(Node {
+                        margin: UiRect::top(Val::Px(4.0)),
+                        column_gap: Val::Px(12.0),
+                        row_gap: Val::Px(8.0),
+                        flex_wrap: FlexWrap::Wrap,
+                        justify_content: JustifyContent::Center,
+                        ..default()
+                    })
+                    .with_children(|row| {
+                        row.spawn((
+                            Node {
+                                padding: UiRect::axes(Val::Px(18.0), Val::Px(11.0)),
+                                border_radius: BorderRadius::all(Val::Px(12.0)),
+                                ..default()
+                            },
+                            BackgroundColor(Color::srgb(0.86, 0.50, 0.14)),
+                        ))
+                        .observe(
+                            |_click: On<PointerClick>,
+                             time: Res<Time>,
+                             upgrades: Res<RepositoryUpgrades>,
+                             mut wheel: ResMut<DistroWheelModal>| {
+                                wheel.start_spin(upgrades.active_distro, time.elapsed_secs_f64());
+                            },
+                        )
+                        .with_children(|btn| {
+                            btn.spawn((
+                                LocalizedLabel(UiKey::SpinWheelBtn),
+                                Text::new("SPIN DISTRO WHEEL!"),
+                                TextFont {
+                                    font_size: FontSize::Px(14.0),
+                                    ..default()
+                                },
+                                TextColor(Color::WHITE),
+                            ));
+                        });
+
+                        row.spawn((
+                            Node {
+                                padding: UiRect::axes(Val::Px(22.0), Val::Px(11.0)),
+                                border_radius: BorderRadius::all(Val::Px(12.0)),
+                                ..default()
+                            },
+                            BackgroundColor(Color::srgb(0.14, 0.76, 0.44)),
+                        ))
+                        .observe(
+                            |_click: On<PointerClick>, mut wheel: ResMut<DistroWheelModal>| {
+                                wheel.open = false;
+                            },
+                        )
+                        .with_children(|btn| {
+                            btn.spawn((
+                                LocalizedLabel(UiKey::CloseBtn),
+                                Text::new("DONE"),
+                                TextFont {
+                                    font_size: FontSize::Px(14.0),
+                                    ..default()
+                                },
+                                TextColor(Color::WHITE),
+                            ));
+                        });
+                    });
+                });
+        });
 }
 
 fn spawn_repository_drawer(commands: &mut Commands) {
@@ -1725,6 +2200,8 @@ pub fn update_defender_badge(
 pub fn update_weapon_and_title_ui(
     state: Res<State<MatchState>>,
     repo_open: Res<RepositoryMenuOpen>,
+    intro_open: Res<IntroModalOpen>,
+    wheel: Res<DistroWheelModal>,
     stats: Res<MatchStats>,
     garrison: Res<DefenseGarrison>,
     powerups: Res<ActivePowerUps>,
@@ -1775,7 +2252,7 @@ pub fn update_weapon_and_title_ui(
     };
 
     if let Ok(mut title_node) = title_overlay_q.single_mut() {
-        title_node.display = if is_title && !repo_open.0 {
+        title_node.display = if is_title && !repo_open.0 && !intro_open.0 && !wheel.open {
             Display::Flex
         } else {
             Display::None
@@ -2500,5 +2977,188 @@ pub fn update_showcase_popup(
             }
         }
         None => {}
+    }
+}
+
+/// Populates the Post-Stage Security Debrief / Linux Field Notes box on the Victory overlay.
+pub fn update_victory_debrief(
+    state: Res<State<MatchState>>,
+    stats: Res<MatchStats>,
+    active_lang: Res<ActiveLanguage>,
+    mut box_q: Query<&mut Node, With<VictoryDebriefBox>>,
+    mut text_q: Query<&mut Text, With<VictoryDebriefText>>,
+) {
+    let show = *state.get() == MatchState::Victory;
+    if let Ok(mut node) = box_q.single_mut() {
+        node.display = if show { Display::Flex } else { Display::None };
+    }
+    if show && let Ok(mut text) = text_q.single_mut() {
+        **text = tr_stage_debrief(active_lang.lang, stats.level_index.max(1)).to_string();
+    }
+}
+
+#[derive(bevy::ecs::system::SystemParam)]
+pub struct BuildWheelRes<'w> {
+    time: Res<'w, Time>,
+    active_lang: Res<'w, ActiveLanguage>,
+    intro_open: Res<'w, IntroModalOpen>,
+    wheel: ResMut<'w, DistroWheelModal>,
+    upgrades: ResMut<'w, RepositoryUpgrades>,
+    profile: ResMut<'w, SaveProfile>,
+}
+
+/// Manages the First-Run Mission Briefing modal, the Editor Path selector (`Nano`/`Vim`/`Emacs`),
+/// and the smoothly spinning 6-slice Distro Chooser Wheel!
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn update_intro_and_distro_wheel(
+    mut res: BuildWheelRes,
+    mut intro_overlay_q: Query<&mut Node, (With<IntroOverlay>, Without<DistroWheelOverlay>)>,
+    mut intro_body_q: Query<
+        &mut Text,
+        (
+            With<IntroBodyText>,
+            Without<TitleBuildText>,
+            Without<EditorPathBonusText>,
+            Without<DistroWheelResultText>,
+        ),
+    >,
+    mut wheel_overlay_q: Query<&mut Node, (With<DistroWheelOverlay>, Without<IntroOverlay>)>,
+    mut wheel_graphic_q: Query<&mut UiTransform, With<DistroWheelGraphic>>,
+    mut path_btns_q: Query<(&EditorPathBtn, &mut BackgroundColor)>,
+    mut title_build_q: Query<
+        &mut Text,
+        (
+            With<TitleBuildText>,
+            Without<IntroBodyText>,
+            Without<EditorPathBonusText>,
+            Without<DistroWheelResultText>,
+        ),
+    >,
+    mut path_bonus_q: Query<
+        &mut Text,
+        (
+            With<EditorPathBonusText>,
+            Without<IntroBodyText>,
+            Without<TitleBuildText>,
+            Without<DistroWheelResultText>,
+        ),
+    >,
+    mut wheel_result_q: Query<
+        &mut Text,
+        (
+            With<DistroWheelResultText>,
+            Without<IntroBodyText>,
+            Without<TitleBuildText>,
+            Without<EditorPathBonusText>,
+        ),
+    >,
+) {
+    let is_de = res.active_lang.is_de();
+
+    // Sync compact active build summary on the Title screen.
+    if let Ok(mut t) = title_build_q.single_mut() {
+        **t = format!(
+            "{}  ·  {}",
+            res.upgrades.editor_path.display_name(),
+            res.upgrades.active_distro.display_name(),
+        );
+    }
+
+    // 1. First-Run / How-To-Play Mission Briefing modal.
+    if let Ok(mut node) = intro_overlay_q.single_mut() {
+        node.display = if res.intro_open.0 {
+            Display::Flex
+        } else {
+            Display::None
+        };
+    }
+    if res.intro_open.0
+        && let Ok(mut body) = intro_body_q.single_mut()
+    {
+        **body = if is_de {
+            "WARUM WIR KÄMPFEN:\n\
+             Proprietäre Bloatware, DRM-Locks und echte Sicherheitslücken (CVEs wie Fork Bomb, XZ Backdoor, Root2Shell & Heartbleed) greifen den Open-Source Kernel an! Führe dein Tux-Squad an und verteidige den Quellcode.\n\n\
+             STEUERUNG & TAKTIK:\n\
+             • Ziehen (Touch/Maus) oder A / D / Pfeiltasten zum Steuern — dein Squad feuert automatisch.\n\
+             • Blaue Gates (+N, x2) vergrößern dein Tux-Squad; rote Gates & rote Cursed-Crates meiden!\n\
+             • Blaue GET:-Waffenkisten abschießen/berühren für stärkere Waffen (grep, gcc -O3, systemd, rm -rf).\n\
+             • Solide iptables-Wände mit HP-Balken sprengen: löst Firewall Breach AoE + +1 Tux aus!\n\
+             • Nutze PATH & DISTRO für deinen Editor-Pfad (Nano/Vim/Emacs) und das Distro-Rad!"
+        } else {
+            "WHY WE FIGHT:\n\
+             Proprietary Bloatware, DRM Locks, and real-world security vulnerabilities (CVEs like Fork Bomb, XZ Backdoor, Root2Shell & Heartbleed) are storming the Open-Source Kernel! Lead your Tux squad to patch and defend the codebase.\n\n\
+             CONTROLS & TACTICS:\n\
+             • Drag (Touch/Mouse) or press A / D / Arrows to steer — your Tux squad auto-fires.\n\
+             • Pass through blue Gates (+N, x2) to grow your squad; avoid red Gates & red Cursed Crates!\n\
+             • Shoot or touch glowing blue GET: Weapon Crates to upgrade (grep, gcc -O3, systemd, rm -rf).\n\
+             • Destroy solid iptables walls (with HP bars) to trigger a Firewall Breach blast + +1 Tux!\n\
+             • Open PATH & DISTRO to pick your Editor Path (Nano/Vim/Emacs) and spin the Distro Wheel!"
+        }
+        .to_string();
+    }
+
+    // 2. Editor Path & Spinning 6-Slice Distro Wheel modal.
+    if let Ok(mut node) = wheel_overlay_q.single_mut() {
+        node.display = if res.wheel.open {
+            Display::Flex
+        } else {
+            Display::None
+        };
+    }
+
+    // Smooth cubic ease-out wheel spin physics (always ticks if spinning).
+    if res.wheel.spinning {
+        res.wheel.spin_elapsed += res.time.delta_secs();
+        let t = (res.wheel.spin_elapsed / res.wheel.spin_duration.max(0.1)).clamp(0.0, 1.0);
+        let eased = 1.0 - (1.0 - t).powi(3);
+        res.wheel.angle =
+            res.wheel.start_angle + (res.wheel.target_angle - res.wheel.start_angle) * eased;
+        if t >= 1.0 {
+            res.wheel.spinning = false;
+            res.wheel.angle = res.wheel.target_angle;
+            if let Some(landed) = res.wheel.pending_distro.take() {
+                res.upgrades.active_distro = landed;
+                res.profile.upgrades.active_distro = landed;
+                save_profile(&res.profile);
+            }
+        }
+    }
+
+    if !res.wheel.open {
+        return;
+    }
+
+    if let Ok(mut tf) = wheel_graphic_q.single_mut() {
+        tf.rotation = Rot2::radians(res.wheel.angle);
+    }
+
+    let active_path = res.upgrades.editor_path;
+    for (btn, mut bg) in &mut path_btns_q {
+        bg.0 = if btn.0 == active_path {
+            Color::srgb(0.16, 0.62, 0.92)
+        } else {
+            Color::srgb(0.14, 0.20, 0.34)
+        };
+    }
+
+    if let Ok(mut t) = path_bonus_q.single_mut() {
+        **t = format!(
+            "{}: {}",
+            active_path.display_name(),
+            active_path.bonus_desc(is_de)
+        );
+    }
+
+    if let Ok(mut t) = wheel_result_q.single_mut() {
+        if res.wheel.spinning {
+            **t = if is_de {
+                "Distro-Rad dreht...".to_string()
+            } else {
+                "Spinning Distro Wheel...".to_string()
+            };
+        } else {
+            let d = res.upgrades.active_distro;
+            **t = format!("{}: {}", d.display_name(), d.bonus_desc(is_de));
+        }
     }
 }

@@ -1071,4 +1071,137 @@ mod tests {
         assert!(dream.newly_unlocked);
         assert!(progress.is_unlocked(AchievementId::DreamTeam));
     }
+
+    #[test]
+    fn stage1_onboarding_editor_distro_and_firewall_breach_work() {
+        use crate::components::{DistroKind, EditorPath, LaneObstacle, Projectile, WeaponKind};
+
+        // 1. Editor Path & Distro multipliers.
+        let mut up = RepositoryUpgrades::default();
+        assert_eq!(up.editor_path, EditorPath::Nano);
+        assert_eq!(up.active_distro, DistroKind::Ubuntu);
+        assert_eq!(up.starting_defenders(), 6); // 4 base + 2 Nano bonus
+
+        up.editor_path = EditorPath::Vim;
+        up.active_distro = DistroKind::Arch;
+        assert!(up.unit_hp_mult() > 1.20);
+        assert_eq!(up.extra_pierce(), 1);
+        assert!(up.fire_rate_mult() >= 1.19);
+
+        up.editor_path = EditorPath::Emacs;
+        up.active_distro = DistroKind::NixOs;
+        assert!(up.powerup_duration_mult() >= 1.34);
+        assert!(up.charge_rate_mult() >= 1.24);
+        assert_eq!(up.bonus_gate_tux(), 1);
+
+        up.active_distro = DistroKind::Debian;
+        assert!(up.debuff_duration_mult() <= 0.66);
+
+        // 2. Stage 1 gentle onboarding + Firewall Breach AoE!
+        let mut app = test_app();
+        {
+            let catalog = app.world().resource::<CampaignCatalog>().clone();
+            let config = app.world().resource::<SimConfig>().clone();
+            let upgrades = RepositoryUpgrades::default();
+            let mut garrison = DefenseGarrison::default();
+            let mut director = WaveDirector::default();
+            let mut stats = MatchStats::default();
+            let mut powerups = ActivePowerUps::default();
+            let mut world_cmds = app.world_mut().commands();
+            spawn_level(
+                &mut world_cmds,
+                1,
+                catalog.stage(0),
+                &config,
+                &upgrades,
+                &mut garrison,
+                &mut director,
+                &mut stats,
+                &mut powerups,
+            );
+            assert!(
+                director.enemy_hp_scale < 0.75,
+                "Stage 1 enemy HP scale should be gentle for onboarding"
+            );
+            assert_eq!(director.wave_size, 3);
+        }
+
+        // 3. Firewall Breach AoE on clean test_app(): destroying a solid wall blasts nearby enemies,
+        //    awards +35 Commits, and reinforces +1 Tux!
+        let mut app = test_app();
+        app.world_mut().spawn(PlayerLauncher::default());
+        app.world_mut()
+            .resource_mut::<DefenseGarrison>()
+            .active_count = 4;
+
+        let before_tux = app.world().resource::<DefenseGarrison>().active_count;
+        let before_commits = app.world().resource::<MatchStats>().commits_earned;
+        let wall = app
+            .world_mut()
+            .spawn((
+                LaneObstacle {
+                    half_extents: Vec2::new(1.5, 0.5),
+                    origin_x: 0.0,
+                    sway_amplitude: 0.0,
+                    sway_speed: 0.0,
+                    phase: 0.0,
+                    hp: 5.0,
+                    max_hp: 100.0,
+                    hit_timer: 0.0,
+                },
+                SimPosition::new(Vec2::new(0.0, 2.0)),
+            ))
+            .id();
+        let enemy = app
+            .world_mut()
+            .spawn((
+                SwarmUnit::spawn_stats(Team::Enemy, UnitKind::BloatwareCube, false, 0.0),
+                SimPosition::new(Vec2::new(0.5, 0.5)),
+                SimVelocity(Vec2::ZERO),
+            ))
+            .id();
+        let enemy_hp_before = app.world().get::<SwarmUnit>(enemy).unwrap().hp;
+        app.world_mut().spawn((
+            Projectile {
+                weapon: WeaponKind::ShPeaShooter,
+                damage: 25.0,
+                radius: 0.35,
+                speed: 32.0,
+                hardened: false,
+                memory_safe: false,
+                giant: false,
+                ferris_bolt: false,
+                pierce_left: 0,
+                splash_radius: 0.0,
+                hit_entities: Vec::new(),
+                lifetime: 1.0,
+            },
+            SimPosition::new(Vec2::new(0.0, 2.5)),
+            SimVelocity(Vec2::new(0.0, -32.0)),
+        ));
+
+        step_fixed(&mut app);
+
+        assert!(
+            app.world().get_entity(wall).is_err(),
+            "Destroyed solid wall should despawn"
+        );
+        // Enemy within Firewall Breach radius (3.6) should either be killed or heavily damaged!
+        if let Ok(ent) = app.world().get_entity(enemy)
+            && let Some(u) = ent.get::<SwarmUnit>()
+        {
+            assert!(
+                u.hp < enemy_hp_before,
+                "Firewall Breach AoE should damage enemies behind the destroyed wall"
+            );
+        }
+        assert!(
+            app.world().resource::<DefenseGarrison>().active_count > before_tux,
+            "Firewall Breach should reinforce +1 Tux"
+        );
+        assert!(
+            app.world().resource::<MatchStats>().commits_earned >= before_commits + 35,
+            "Firewall Breach should award +35 Commits"
+        );
+    }
 }

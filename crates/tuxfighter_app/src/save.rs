@@ -24,6 +24,8 @@ pub struct SaveProfile {
     pub upgrades: RepositoryUpgrades,
     #[serde(default)]
     pub achievements: AchievementProgress,
+    #[serde(default)]
+    pub intro_seen: bool,
     pub settings: AppSettings,
 }
 
@@ -42,6 +44,7 @@ impl Default for SaveProfile {
             partner_hero: Some(HeroId::Ferris),
             upgrades: RepositoryUpgrades::default(),
             achievements: AchievementProgress::default(),
+            intro_seen: false,
             settings: AppSettings::default(),
         }
     }

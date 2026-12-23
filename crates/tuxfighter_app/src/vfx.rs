@@ -417,7 +417,19 @@ pub fn spawn_feedback_vfx(
             SimFeedback::BaseDamaged { .. } => {
                 shake.add_trauma(0.11);
             }
-            SimFeedback::UnitFired { .. } => {}
+            SimFeedback::UnitFired { pos } => {
+                if budget >= 1 {
+                    spawn_burst(
+                        &mut commands,
+                        &assets.spark_mesh,
+                        assets.mat_cyan.clone(),
+                        *pos,
+                        1,
+                        2.6,
+                        &mut budget,
+                    );
+                }
+            }
         }
     }
 

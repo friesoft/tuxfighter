@@ -613,3 +613,51 @@ pub fn update_countdown_ring_image(image: &mut Image, frac: f32, accent: [u8; 4]
         }
     }
 }
+
+/// Procedural 128x128 6-slice Linux Distro Chooser Wheel texture with crisp dividers, metallic
+/// outer bezel, and center hub. Slice `i` spans clockwise from 12 o'clock (`[i*60°, (i+1)*60°)`).
+pub fn make_distro_wheel_texture() -> Image {
+    let slice_colors = tuxfighter_sim::components::DistroKind::ALL.map(|d| d.accent_rgba());
+    make_rgba_icon(128, |u, v| {
+        let dx = u - 0.5;
+        let dy = v - 0.5;
+        let r = (dx * dx + dy * dy).sqrt();
+        if r > 0.485 {
+            return [0, 0, 0, 0];
+        }
+        // Metallic glowing outer rim with 6 peg studs at slice boundaries.
+        if r > 0.445 {
+            let ang = dx.atan2(-dy).rem_euclid(std::f32::consts::TAU);
+            let slice_f = ang / (std::f32::consts::TAU / 6.0);
+            let near_peg = (slice_f - slice_f.round()).abs() < 0.08;
+            if near_peg {
+                return [255, 240, 140, 255];
+            }
+            return [210, 224, 245, 255];
+        }
+        // Center metallic hub.
+        if r < 0.11 {
+            if r < 0.055 {
+                return [72, 236, 255, 255];
+            }
+            return [26, 36, 56, 255];
+        }
+        // 6 colored Distro slices with crisp radial spoke dividers and subtle inner shading.
+        let ang = dx.atan2(-dy).rem_euclid(std::f32::consts::TAU);
+        let slice_f = ang / (std::f32::consts::TAU / 6.0);
+        let idx = (slice_f.floor() as usize) % 6;
+        let frac_in_slice = slice_f.fract();
+        let on_spoke = frac_in_slice < 0.045 || frac_in_slice > 0.955;
+        if on_spoke {
+            return [18, 24, 38, 255];
+        }
+        let base = slice_colors[idx];
+        let shade = 0.78 + (r / 0.445) * 0.28;
+        [
+            ((base[0] as f32 * shade).min(255.0)) as u8,
+            ((base[1] as f32 * shade).min(255.0)) as u8,
+            ((base[2] as f32 * shade).min(255.0)) as u8,
+            255,
+        ]
+    })
+}
