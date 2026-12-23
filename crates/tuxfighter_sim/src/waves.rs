@@ -3,13 +3,15 @@ use rand::Rng;
 
 use crate::components::{
     BossModifier, EnemyBase, MatchStats, SimConfig, SimFeedback, SimPosition, SimVelocity,
-    SwarmUnit, Team, UnitKind,
+    SwarmUnit, Team, UnitKind, WaveDirector,
 };
 use crate::gates::SimRng;
 use crate::powerups::ActivePowerUps;
 
-/// Spawns regular enemy waves, CVE elites (Root2Shell / Dirty Wrap), regreSSHion surge waves,
-/// and Boss Modifiers (Heartbleed side memory-buffer leaks & Log4Shell `${jndi}` shockwaves).
+/// Drives multi-wave stage escalation, heavy mid-wave Juggernauts (`KernelOgre` / `BloatwareCube`),
+/// CVE elites (`Root2Shell` / `Dirty Wrap`), `regreSSHion` surges, and spawns an animated mobile
+/// 3D Boss (`SpiderMech` / `DrmTitan` / `Root2ShellOverlord`) on the final wave!
+/// Also preserves legacy `EnemyBase` spawning for standalone headless unit tests.
 #[allow(clippy::too_many_arguments)]
 pub fn spawn_enemy_waves(
     mut commands: Commands,
@@ -17,6 +19,7 @@ pub fn spawn_enemy_waves(
     config: Res<SimConfig>,
     powerups: Res<ActivePowerUps>,
     mut rng: ResMut<SimRng>,
+    mut director: ResMut<WaveDirector>,
     mut base_q: Query<(&mut EnemyBase, &SimPosition)>,
     mut units_q: Query<(&mut SwarmUnit, &mut SimPosition), Without<EnemyBase>>,
     mut stats: ResMut<MatchStats>,
@@ -27,14 +30,250 @@ pub fn spawn_enemy_waves(
     }
 
     let dt = time.delta_secs();
-    let Ok((mut base, base_pos)) = base_q.single_mut() else {
-        return;
-    };
-
     let mut enemy_count = units_q
         .iter()
         .filter(|(u, _)| u.team == Team::Enemy)
         .count();
+
+    if director.active {
+        let horizon_pos = Vec2::new(0.0, config.enemy_base_z);
+        let wave_hp_mult =
+            director.enemy_hp_scale * (1.0 + director.current_wave.saturating_sub(1) as f32 * 0.14);
+
+        if !director.boss_spawned {
+            director.wave_elapsed += dt;
+            if director.wave_elapsed >= director.wave_duration {
+                if director.current_wave < director.total_waves {
+                    director.current_wave += 1;
+                    director.wave_elapsed = 0.0;
+
+                    let wave_num = director.current_wave;
+                    let total = director.total_waves;
+                    let headline = format!("WAVE {wave_num}/{total} — Heavy Hostiles Pushing!");
+                    stats.last_advisory = Some(headline);
+                    stats.advisory_timer = 2.6;
+
+                    // Send a guaranteed big heavy enemy pushing down the lane between waves!
+                    if enemy_count < config.max_units_per_team {
+                        enemy_count += 1;
+                        let big_kind = if wave_num >= 2 {
+                            UnitKind::KernelOgre
+                        } else {
+                            UnitKind::BloatwareCube
+                        };
+                        spawn_scaled_enemy(
+                            &mut commands,
+                            horizon_pos,
+                            big_kind,
+                            wave_hp_mult * 1.15,
+                            &config,
+                            &mut rng.0,
+                        );
+                    }
+                } else {
+                    // Final wave completed -> Spawn the animated mobile 3D Stage Boss!
+                    director.boss_spawned = true;
+                    director.boss_defeated = false;
+                    let boss_kind = director.boss_kind;
+                    let boss_hp =
+                        (1650.0 + (director.stage_index as f32) * 480.0) * director.enemy_hp_scale;
+                    director.boss_hp = boss_hp;
+                    director.boss_max_hp = boss_hp;
+
+                    let mut boss_unit =
+                        SwarmUnit::spawn_stats(Team::Enemy, UnitKind::Boss(boss_kind), false, 0.0);
+                    boss_unit.hp = boss_hp;
+                    boss_unit.max_hp = boss_hp;
+                    let spd = boss_unit.speed;
+                    commands.spawn((
+                        boss_unit,
+                        SimPosition::new(Vec2::new(0.0, config.enemy_base_z + 1.2)),
+                        SimVelocity(Vec2::new(0.0, spd)),
+                    ));
+                    enemy_count += 1;
+
+                    let headline = format!("FINAL BOSS: {}!", boss_kind.display_name());
+                    stats.last_advisory = Some(headline);
+                    stats.advisory_timer = 3.6;
+                    feedback.write(SimFeedback::BossSpawned { kind: boss_kind });
+                }
+            }
+
+            // Regular wave spawns with escalating density & enemy tier mix.
+            director.spawn_timer -= dt;
+            if director.spawn_timer <= 0.0 {
+                let speed_up = 1.0 - (director.current_wave.saturating_sub(1) as f32) * 0.05;
+                director.spawn_timer = (director.spawn_interval * speed_up.max(0.62)).max(1.85);
+                let count =
+                    (director.wave_size + director.current_wave.saturating_sub(1) / 2).min(11);
+                for _ in 0..count {
+                    if enemy_count >= config.max_units_per_team {
+                        break;
+                    }
+                    enemy_count += 1;
+                    let roll: f32 = rng.0.random();
+                    let kind = if director.current_wave >= 4 && roll > 0.86 {
+                        UnitKind::KernelOgre
+                    } else if roll < 0.42 {
+                        UnitKind::TelemetryDrone
+                    } else if roll < 0.74 {
+                        UnitKind::DrmLock
+                    } else {
+                        UnitKind::BloatwareCube
+                    };
+                    spawn_scaled_enemy(
+                        &mut commands,
+                        horizon_pos,
+                        kind,
+                        wave_hp_mult,
+                        &config,
+                        &mut rng.0,
+                    );
+                }
+            }
+
+            // Dedicated mid-wave big Juggernaut push so heavy armored units regularly charge through!
+            director.juggernaut_timer -= dt;
+            if director.juggernaut_timer <= 0.0 {
+                director.juggernaut_timer =
+                    (12.5 - director.current_wave.saturating_sub(1) as f32 * 0.6).clamp(7.5, 13.0);
+                if enemy_count < config.max_units_per_team {
+                    enemy_count += 1;
+                    let heavy_kind = if director.current_wave == 1 && rng.0.random_bool(0.35) {
+                        UnitKind::BloatwareCube
+                    } else {
+                        UnitKind::KernelOgre
+                    };
+                    spawn_scaled_enemy(
+                        &mut commands,
+                        horizon_pos,
+                        heavy_kind,
+                        wave_hp_mult * 1.1,
+                        &config,
+                        &mut rng.0,
+                    );
+                }
+            }
+        } else if !director.boss_defeated {
+            // Boss is active: spawn light escort waves to keep pressure high!
+            director.spawn_timer -= dt;
+            if director.spawn_timer <= 0.0 {
+                director.spawn_timer = 5.8;
+                let escort_count = (director.wave_size / 2).clamp(2, 5);
+                for _ in 0..escort_count {
+                    if enemy_count >= config.max_units_per_team {
+                        break;
+                    }
+                    enemy_count += 1;
+                    let kind = if rng.0.random_bool(0.55) {
+                        UnitKind::TelemetryDrone
+                    } else {
+                        UnitKind::DrmLock
+                    };
+                    spawn_scaled_enemy(
+                        &mut commands,
+                        horizon_pos,
+                        kind,
+                        wave_hp_mult,
+                        &config,
+                        &mut rng.0,
+                    );
+                }
+            }
+
+            // Trigger stage CVE boss modifier (Heartbleed / Log4Shell) during Boss battle.
+            if director.boss_modifier != BossModifier::None {
+                director.boss_timer -= dt;
+                if director.boss_timer <= 0.0 {
+                    director.boss_timer = 10.5;
+                    trigger_boss_modifier(
+                        director.boss_modifier,
+                        &mut commands,
+                        &config,
+                        &mut rng.0,
+                        &mut enemy_count,
+                        &mut units_q,
+                        &mut stats,
+                        &mut feedback,
+                    );
+                }
+            }
+        }
+
+        // Periodic CVE elite spawn (Root2Shell or Dirty Wrap) while waves or boss are active.
+        if !director.boss_defeated {
+            director.cve_timer -= dt;
+            if director.cve_timer <= 0.0 {
+                director.cve_timer = director.cve_interval;
+                if enemy_count < config.max_units_per_team {
+                    enemy_count += 1;
+                    let spawn_root2shell = rng.0.random_bool(0.52);
+                    let (kind, cve_id, headline) = if spawn_root2shell {
+                        (
+                            UnitKind::Root2ShellElite,
+                            "CVE-2025-55182",
+                            "[CVSS 10.0] Root2Shell Elite Incoming!".to_string(),
+                        )
+                    } else {
+                        (
+                            UnitKind::DirtyWrapUnpriv,
+                            "CVE-2026-145930",
+                            "[ADVISORY] Dirty Wrap uid=1000 Spotted!".to_string(),
+                        )
+                    };
+                    spawn_scaled_enemy(
+                        &mut commands,
+                        horizon_pos,
+                        kind,
+                        wave_hp_mult,
+                        &config,
+                        &mut rng.0,
+                    );
+                    stats.last_advisory = Some(headline.clone());
+                    stats.advisory_timer = 3.0;
+                    feedback.write(SimFeedback::CveAdvisory {
+                        cve_id: cve_id.to_string(),
+                        headline,
+                    });
+                }
+            }
+
+            // regreSSHion (CVE-2024-6387) SIGALRM surge wave.
+            director.regresshion_timer -= dt;
+            if director.regresshion_timer <= 0.0 {
+                director.regresshion_timer = director.regresshion_interval;
+                let surge_count = (director.wave_size + 3).min(11);
+                for _ in 0..surge_count {
+                    if enemy_count >= config.max_units_per_team {
+                        break;
+                    }
+                    enemy_count += 1;
+                    spawn_scaled_enemy(
+                        &mut commands,
+                        horizon_pos,
+                        UnitKind::TelemetryDrone,
+                        wave_hp_mult,
+                        &config,
+                        &mut rng.0,
+                    );
+                }
+                let headline = "[SIGALRM] regreSSHion Surge Wave!".to_string();
+                stats.last_advisory = Some(headline.clone());
+                stats.advisory_timer = 2.6;
+                feedback.write(SimFeedback::CveAdvisory {
+                    cve_id: "CVE-2024-6387".to_string(),
+                    headline,
+                });
+            }
+        }
+
+        return;
+    }
+
+    // Legacy EnemyBase fallback (used by standalone headless unit tests).
+    let Ok((mut base, base_pos)) = base_q.single_mut() else {
+        return;
+    };
 
     base.spawn_timer -= dt;
     if base.spawn_timer <= 0.0 {
@@ -52,11 +291,17 @@ pub fn spawn_enemy_waves(
             } else {
                 UnitKind::BloatwareCube
             };
-            spawn_enemy_unit(&mut commands, base_pos.current, kind, &config, &mut rng.0);
+            spawn_scaled_enemy(
+                &mut commands,
+                base_pos.current,
+                kind,
+                1.0,
+                &config,
+                &mut rng.0,
+            );
         }
     }
 
-    // Periodic CVE elite spawn (Root2Shell or Dirty Wrap).
     base.cve_timer -= dt;
     if base.cve_timer <= 0.0 {
         base.cve_timer = base.cve_interval;
@@ -75,7 +320,14 @@ pub fn spawn_enemy_waves(
                     "[ADVISORY] Dirty Wrap uid=1000 Spotted!".to_string(),
                 )
             };
-            spawn_enemy_unit(&mut commands, base_pos.current, kind, &config, &mut rng.0);
+            spawn_scaled_enemy(
+                &mut commands,
+                base_pos.current,
+                kind,
+                1.0,
+                &config,
+                &mut rng.0,
+            );
             stats.last_advisory = Some(headline.clone());
             stats.advisory_timer = 3.2;
             feedback.write(SimFeedback::CveAdvisory {
@@ -85,7 +337,6 @@ pub fn spawn_enemy_waves(
         }
     }
 
-    // regreSSHion (CVE-2024-6387) SIGALRM surge wave.
     base.regresshion_timer -= dt;
     if base.regresshion_timer <= 0.0 {
         base.regresshion_timer = base.regresshion_interval;
@@ -95,10 +346,11 @@ pub fn spawn_enemy_waves(
                 break;
             }
             enemy_count += 1;
-            spawn_enemy_unit(
+            spawn_scaled_enemy(
                 &mut commands,
                 base_pos.current,
                 UnitKind::TelemetryDrone,
+                1.0,
                 &config,
                 &mut rng.0,
             );
@@ -112,94 +364,121 @@ pub fn spawn_enemy_waves(
         });
     }
 
-    // Boss modifiers (Heartbleed / Log4Shell / MultiCveCitadel).
     if base.boss_modifier != BossModifier::None {
         base.boss_timer -= dt;
         if base.boss_timer <= 0.0 {
             base.boss_timer = 10.5;
-            let trigger_heartbleed = matches!(
+            trigger_boss_modifier(
                 base.boss_modifier,
-                BossModifier::HeartbleedLeak | BossModifier::MultiCveCitadel
+                &mut commands,
+                &config,
+                &mut rng.0,
+                &mut enemy_count,
+                &mut units_q,
+                &mut stats,
+                &mut feedback,
             );
-            let trigger_log4shell = matches!(
-                base.boss_modifier,
-                BossModifier::Log4ShellShockwave | BossModifier::MultiCveCitadel
-            );
-
-            if trigger_heartbleed {
-                for side in [-1.0_f32, 1.0] {
-                    for i in 0..2 {
-                        if enemy_count >= config.max_units_per_team {
-                            break;
-                        }
-                        enemy_count += 1;
-                        let leak_pos =
-                            Vec2::new(side * (config.lane_half_width - 0.6), -4.0 + i as f32 * 1.4);
-                        let u = SwarmUnit::spawn_stats(
-                            Team::Enemy,
-                            UnitKind::TelemetryDrone,
-                            false,
-                            rng.0.random_range(0.0..std::f32::consts::TAU),
-                        );
-                        let speed = u.speed;
-                        commands.spawn((
-                            u,
-                            SimPosition::new(leak_pos),
-                            SimVelocity(Vec2::new(-side * 1.2, speed)),
-                        ));
-                    }
-                }
-                let headline = "[CVE-2014-0160] Heartbleed Memory Buffer Leak!".to_string();
-                stats.last_advisory = Some(headline.clone());
-                stats.advisory_timer = 2.8;
-                feedback.write(SimFeedback::CveAdvisory {
-                    cve_id: "CVE-2014-0160".to_string(),
-                    headline,
-                });
-            }
-
-            if trigger_log4shell {
-                for (mut unit, mut pos) in &mut units_q {
-                    if unit.team == Team::Friendly
-                        && !unit.hardened
-                        && !matches!(unit.kind, UnitKind::Champion(_))
-                    {
-                        unit.hp -= 8.0;
-                        pos.current.y = (pos.current.y + 2.4).min(config.player_z - 1.2);
-                    }
-                }
-                let headline = "[CVE-2021-44228] Log4Shell ${jndi} Shockwave!".to_string();
-                stats.last_advisory = Some(headline.clone());
-                stats.advisory_timer = 2.8;
-                feedback.write(SimFeedback::CveAdvisory {
-                    cve_id: "CVE-2021-44228".to_string(),
-                    headline,
-                });
-            }
         }
     }
 }
 
-fn spawn_enemy_unit(
+#[allow(clippy::too_many_arguments)]
+fn trigger_boss_modifier(
+    modifier: BossModifier,
     commands: &mut Commands,
-    base_pos: Vec2,
+    config: &SimConfig,
+    rng: &mut rand_chacha::ChaCha8Rng,
+    enemy_count: &mut usize,
+    units_q: &mut Query<(&mut SwarmUnit, &mut SimPosition), Without<EnemyBase>>,
+    stats: &mut MatchStats,
+    feedback: &mut MessageWriter<SimFeedback>,
+) {
+    let trigger_heartbleed = matches!(
+        modifier,
+        BossModifier::HeartbleedLeak | BossModifier::MultiCveCitadel
+    );
+    let trigger_log4shell = matches!(
+        modifier,
+        BossModifier::Log4ShellShockwave | BossModifier::MultiCveCitadel
+    );
+
+    if trigger_heartbleed {
+        for side in [-1.0_f32, 1.0] {
+            for i in 0..2 {
+                if *enemy_count >= config.max_units_per_team {
+                    break;
+                }
+                *enemy_count += 1;
+                let leak_pos =
+                    Vec2::new(side * (config.lane_half_width - 0.6), -4.0 + i as f32 * 1.4);
+                let u = SwarmUnit::spawn_stats(
+                    Team::Enemy,
+                    UnitKind::TelemetryDrone,
+                    false,
+                    rng.random_range(0.0..std::f32::consts::TAU),
+                );
+                let speed = u.speed;
+                commands.spawn((
+                    u,
+                    SimPosition::new(leak_pos),
+                    SimVelocity(Vec2::new(-side * 1.2, speed)),
+                ));
+            }
+        }
+        let headline = "[CVE-2014-0160] Heartbleed Memory Buffer Leak!".to_string();
+        stats.last_advisory = Some(headline.clone());
+        stats.advisory_timer = 2.8;
+        feedback.write(SimFeedback::CveAdvisory {
+            cve_id: "CVE-2014-0160".to_string(),
+            headline,
+        });
+    }
+
+    if trigger_log4shell {
+        for (mut unit, mut pos) in units_q.iter_mut() {
+            if unit.team == Team::Friendly
+                && !unit.hardened
+                && !matches!(unit.kind, UnitKind::Champion(_))
+            {
+                unit.hp -= 8.0;
+                pos.current.y = (pos.current.y + 2.4).min(config.player_z - 1.2);
+            }
+        }
+        let headline = "[CVE-2021-44228] Log4Shell ${jndi} Shockwave!".to_string();
+        stats.last_advisory = Some(headline.clone());
+        stats.advisory_timer = 2.8;
+        feedback.write(SimFeedback::CveAdvisory {
+            cve_id: "CVE-2021-44228".to_string(),
+            headline,
+        });
+    }
+}
+
+fn spawn_scaled_enemy(
+    commands: &mut Commands,
+    horizon_pos: Vec2,
     kind: UnitKind,
+    hp_scale: f32,
     config: &SimConfig,
     rng: &mut rand_chacha::ChaCha8Rng,
 ) {
-    let unit = SwarmUnit::spawn_stats(
+    let mut unit = SwarmUnit::spawn_stats(
         Team::Enemy,
         kind,
         false,
         rng.random_range(0.0..std::f32::consts::TAU),
     );
-    let offset_x = rng.random_range(-2.6..2.6);
+    unit.hp *= hp_scale;
+    unit.max_hp *= hp_scale;
+
+    let spread = (config.lane_half_width - unit.radius - 0.8).max(2.2);
+    let offset_x = rng.random_range(-spread..spread);
     let pos = Vec2::new(
-        (base_pos.x + offset_x).clamp(
-            -config.lane_half_width + unit.radius,
-            config.lane_half_width - unit.radius,
+        (horizon_pos.x + offset_x).clamp(
+            -config.lane_half_width + unit.radius + 0.15,
+            config.lane_half_width - unit.radius - 0.15,
         ),
-        base_pos.y + 1.5 + rng.random_range(0.0..0.7),
+        horizon_pos.y + 0.6 + rng.random_range(0.0..1.1),
     );
     let speed = unit.speed;
     commands.spawn((

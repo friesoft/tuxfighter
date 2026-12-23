@@ -166,6 +166,8 @@ pub enum UiKey {
     TrophiesBtn,
     ResumeBattle,
     OpenPlayGames,
+    PlayTitleBtn,
+    TitleSubtitle,
 }
 
 pub fn tr(lang: ResolvedLang, key: UiKey) -> &'static str {
@@ -228,6 +230,10 @@ pub fn tr(lang: ResolvedLang, key: UiKey) -> &'static str {
         (ResolvedLang::De, UiKey::ResumeBattle) => "WEITER",
         (ResolvedLang::En, UiKey::OpenPlayGames) => "GOOGLE PLAY ACHIEVEMENTS",
         (ResolvedLang::De, UiKey::OpenPlayGames) => "GOOGLE PLAY ACHIEVEMENTS",
+        (ResolvedLang::En, UiKey::PlayTitleBtn) => "PLAY",
+        (ResolvedLang::De, UiKey::PlayTitleBtn) => "SPIELEN",
+        (ResolvedLang::En, UiKey::TitleSubtitle) => "OPEN-SOURCE 3D SQUAD SHOOTER",
+        (ResolvedLang::De, UiKey::TitleSubtitle) => "OPEN-SOURCE 3D SQUAD SHOOTER",
     }
 }
 

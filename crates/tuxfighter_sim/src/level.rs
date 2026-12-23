@@ -2,9 +2,9 @@ use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::components::{
-    BossModifier, CaptureRelay, CronGear, DefenderSentinel, DefenseGarrison, EnemyBase, Gate,
-    GateKind, HeroId, LaneObstacle, MatchStats, PlayerLauncher, PowerUpCrate, PowerUpKind,
-    RepositoryUpgrades, SimConfig, SimPosition, SpeedPad, Team,
+    BossKind, BossModifier, CaptureRelay, CronGear, DefenderSentinel, DefenseGarrison, Gate,
+    GateKind, HeroId, LaneObstacle, MatchStats, PlayerLauncher, PowerUpKind, RepositoryUpgrades,
+    SimConfig, SimPosition, SpeedPad, Team, WaveDirector,
 };
 use crate::heroes::TeamUpKind;
 use crate::powerups::ActivePowerUps;
@@ -181,18 +181,47 @@ pub fn spawn_level(
     config: &SimConfig,
     upgrades: &RepositoryUpgrades,
     garrison: &mut DefenseGarrison,
+    director: &mut WaveDirector,
     stats: &mut MatchStats,
     powerups: &mut ActivePowerUps,
 ) {
     *stats = MatchStats {
         level_index: level_index_1based,
         stage_name: level.name.clone(),
-        boss_stage: level.boss_modifier != BossModifier::None,
+        boss_stage: true,
         ..Default::default()
     };
     *powerups = ActivePowerUps::default();
     *garrison = DefenseGarrison::default();
     garrison.active_count = 0;
+
+    // Configure multi-wave stage progression (~95-145s stages) culminating in an animated mobile 3D Boss!
+    let total_waves = (5 + level_index_1based as u16).clamp(6, 10);
+    let enemy_hp_scale = 1.0 + (level_index_1based.saturating_sub(1) as f32) * 0.24;
+    *director = WaveDirector {
+        active: true,
+        stage_index: level_index_1based,
+        current_wave: 1,
+        total_waves,
+        wave_duration: 14.0,
+        wave_elapsed: 0.0,
+        spawn_timer: 0.9,
+        spawn_interval: (level.wave_interval * 0.92).clamp(2.2, 3.6),
+        wave_size: (level.wave_size + 1).clamp(4, 9),
+        juggernaut_timer: 9.5,
+        cve_timer: (level.cve_interval * 0.85).clamp(11.0, 18.0),
+        cve_interval: (level.cve_interval * 0.90).clamp(12.0, 19.0),
+        regresshion_timer: (level.regresshion_interval * 0.90).clamp(22.0, 32.0),
+        regresshion_interval: (level.regresshion_interval * 0.90).clamp(24.0, 34.0),
+        enemy_hp_scale,
+        boss_kind: BossKind::for_stage(level_index_1based),
+        boss_modifier: level.boss_modifier,
+        boss_timer: 9.5,
+        boss_spawned: false,
+        boss_defeated: false,
+        boss_hp: 0.0,
+        boss_max_hp: 1.0,
+    };
 
     commands.spawn(PlayerLauncher::default());
 
@@ -206,70 +235,39 @@ pub fn spawn_level(
         garrison.active_count += 1;
     }
 
-    // Scale Monolith Fortress HP cleanly for thrilling ~30-45s vertical-scroller boss pacing.
-    let scaled_base_hp = level.base_hp * 2.8;
-    commands.spawn((
-        EnemyBase {
-            name: level.base_name.clone(),
-            hp: scaled_base_hp,
-            max_hp: scaled_base_hp,
-            radius: 2.35,
-            spawn_timer: 1.0,
-            spawn_interval: level.wave_interval,
-            wave_size: level.wave_size,
-            cve_timer: level.cve_interval,
-            cve_interval: level.cve_interval,
-            regresshion_timer: level.regresshion_interval,
-            regresshion_interval: level.regresshion_interval,
-            boss_modifier: level.boss_modifier,
-            boss_timer: 9.0,
-        },
-        SimPosition::new(Vec2::new(0.0, config.enemy_base_z)),
-    ));
-
-    // Group level gates that share a similar Z band into paired choices so taking one side
-    // cleanly vanishes the paired choice row when applied!
-    let mut row_groups: Vec<(f32, u16)> = Vec::new();
-    for g in &level.gates {
-        let mut group_id = 0_u16;
-        for &(rz, gid) in &row_groups {
-            if (rz - g.pos[1]).abs() <= 1.8 {
-                group_id = gid;
-                break;
-            }
-        }
-        if group_id == 0 {
-            group_id = (row_groups.len() as u16) + 1;
-            row_groups.push((g.pos[1], group_id));
-        }
-
-        // Shift initial gates slightly up-lane so they scroll cleanly toward the Tux Squad.
-        let start_z = (g.pos[1] - 4.5).max(config.enemy_base_z + 2.5);
+    // Horizon stays open and scrolling — NO static monolith pillar at the top!
+    // Spawn only ONE clean initial scrolling gate pair so the lane stays uncluttered.
+    for (idx, g) in level.gates.iter().take(2).enumerate() {
+        let start_x = if idx == 0 { -3.35 } else { 3.35 };
         commands.spawn((
             Gate {
                 id: g.id,
                 kind: g.kind,
-                half_width: g.half_width,
-                depth: 0.75,
-                origin_x: g.pos[0],
-                sway_amplitude: g.sway_amplitude,
-                sway_speed: g.sway_speed,
-                phase: g.phase,
-                scroll_speed: 2.8,
+                half_width: 2.55,
+                depth: 0.78,
+                origin_x: start_x,
+                sway_amplitude: 0.0,
+                sway_speed: 0.0,
+                phase: 0.0,
+                scroll_speed: 2.65,
                 hit_accumulator: 0.0,
-                row_group: group_id,
+                row_group: 1,
                 repainted_timer: 0.0,
                 pulse_timer: 0.0,
                 trigger_count: 0,
             },
-            SimPosition::new(Vec2::new(g.pos[0], start_z)),
+            SimPosition::new(Vec2::new(start_x, config.enemy_base_z + 4.5)),
         ));
     }
 
-    for obs in &level.obstacles {
+    // Keep static barriers minimal (at most 1 obstacle) so bigger enemies & dodging shine!
+    if let Some(obs) = level.obstacles.first() {
         commands.spawn((
             LaneObstacle {
-                half_extents: Vec2::new(obs.half_extents[0], obs.half_extents[1]),
+                half_extents: Vec2::new(
+                    obs.half_extents[0].min(1.25),
+                    obs.half_extents[1].min(0.45),
+                ),
                 origin_x: obs.pos[0],
                 sway_amplitude: obs.sway_amplitude,
                 sway_speed: obs.sway_speed,
@@ -277,24 +275,10 @@ pub fn spawn_level(
             },
             SimPosition::new(Vec2::new(obs.pos[0], obs.pos[1])),
         ));
-    }
-
-    for c in &level.crates {
-        commands.spawn((
-            PowerUpCrate {
-                kind: c.kind,
-                hp: c.hp,
-                max_hp: c.hp,
-                radius: 0.72,
-            },
-            SimPosition::new(Vec2::new(c.pos[0], c.pos[1])),
-        ));
-    }
-
-    for gear in &level.cron_gears {
+    } else if let Some(gear) = level.cron_gears.first() {
         commands.spawn((
             CronGear {
-                radius: gear.radius,
+                radius: gear.radius.min(1.0),
                 spin_speed: gear.spin_speed,
                 angle: 0.0,
             },
@@ -302,7 +286,9 @@ pub fn spawn_level(
         ));
     }
 
-    for pad in &level.speed_pads {
+    // No free starting power-up crates — power-ups are rare mid-run drops!
+
+    for pad in level.speed_pads.iter().take(1) {
         commands.spawn((
             SpeedPad {
                 half_extents: Vec2::new(pad.half_extents[0], pad.half_extents[1]),
@@ -312,14 +298,14 @@ pub fn spawn_level(
         ));
     }
 
-    for relay in &level.relays {
+    for relay in level.relays.iter().take(1) {
         commands.spawn((
             CaptureRelay {
                 owner: Team::Enemy,
-                hp: relay.max_hp,
-                max_hp: relay.max_hp,
+                hp: relay.max_hp * 1.4,
+                max_hp: relay.max_hp * 1.4,
                 radius: 1.05,
-                spawn_timer: 3.5,
+                spawn_timer: 5.5,
             },
             SimPosition::new(Vec2::new(relay.pos[0], relay.pos[1])),
         ));

@@ -16,7 +16,7 @@ use bevy::prelude::*;
 
 use crate::components::{
     DefenseGarrison, MatchState, MatchStats, PlayerInputState, RepositoryUpgrades, SimConfig,
-    SimFeedback,
+    SimFeedback, WaveDirector,
 };
 use crate::endless::EndlessRunState;
 use crate::gates::SimRng;
@@ -45,6 +45,7 @@ impl Plugin for TuxFighterSimPlugin {
             .init_resource::<RepositoryUpgrades>()
             .init_resource::<ActivePowerUps>()
             .init_resource::<DefenseGarrison>()
+            .init_resource::<WaveDirector>()
             .init_resource::<SpatialHashGrid>()
             .init_resource::<SimRng>()
             .init_resource::<MatchStats>()
@@ -61,6 +62,7 @@ impl Plugin for TuxFighterSimPlugin {
                     crowd::step_crowd_physics,
                     gates::process_gate_crossings,
                     powerups::resolve_powerup_crates,
+                    powerups::resolve_weapon_and_cursed_crates,
                     cve::run_cve_behaviors,
                     combat::resolve_combat_and_victory,
                 )
@@ -74,9 +76,9 @@ impl Plugin for TuxFighterSimPlugin {
 mod tests {
     use super::*;
     use crate::components::{
-        BossModifier, CaptureRelay, CronGear, EnemyBase, Gate, GateKind, HeroId, LauncherKind,
-        PlayerLauncher, PowerUpCrate, PowerUpKind, SimPosition, SimVelocity, SpeedPad, SwarmUnit,
-        Team, UnitKind,
+        BossModifier, CaptureRelay, CronGear, CursedCrate, EnemyBase, Gate, GateKind, HeroId,
+        LauncherKind, PlayerLauncher, PowerDownKind, PowerUpCrate, PowerUpKind, Projectile,
+        SimPosition, SimVelocity, SpeedPad, SwarmUnit, Team, UnitKind, WeaponCrate, WeaponKind,
     };
     use crate::heroes::TeamUpKind;
     use crate::level::{LevelDef, spawn_level};
@@ -88,6 +90,10 @@ mod tests {
             bevy::state::app::StatesPlugin,
             TuxFighterSimPlugin,
         ));
+        app.world_mut()
+            .resource_mut::<NextState<MatchState>>()
+            .set(MatchState::Playing);
+        app.update();
         app
     }
 
@@ -449,12 +455,29 @@ mod tests {
     }
 
     #[test]
-    fn stage_spawns_and_destroying_base_triggers_victory() {
+    fn default_state_is_title_screen_and_does_not_auto_play() {
+        let mut app = App::new();
+        app.add_plugins((
+            MinimalPlugins,
+            bevy::state::app::StatesPlugin,
+            TuxFighterSimPlugin,
+        ));
+        app.update();
+        assert_eq!(
+            *app.world().resource::<State<MatchState>>().get(),
+            MatchState::Title,
+            "Game must open on Title screen instead of starting immediately"
+        );
+    }
+
+    #[test]
+    fn stage_spawns_multi_wave_director_and_defeating_mobile_boss_triggers_victory() {
         let mut app = test_app();
         let level = LevelDef::stage_one();
         let config = app.world().resource::<SimConfig>().clone();
         let upgrades = RepositoryUpgrades::default();
         let mut garrison = DefenseGarrison::default();
+        let mut director = WaveDirector::default();
         let mut stats = MatchStats::default();
         let mut powerups = ActivePowerUps::default();
         spawn_level(
@@ -464,26 +487,42 @@ mod tests {
             &config,
             &upgrades,
             &mut garrison,
+            &mut director,
             &mut stats,
             &mut powerups,
         );
         app.world_mut().insert_resource(garrison);
+        app.world_mut().insert_resource(director);
+        app.world_mut().insert_resource(stats);
+        app.world_mut().insert_resource(powerups);
         app.world_mut().flush();
 
-        let mut bq = app.world_mut().query::<&mut EnemyBase>();
-        for mut base in bq.iter_mut(app.world_mut()) {
-            base.hp = 10.0;
+        // Confirm static EnemyBase pillar is gone and multi-wave director has >= 6 waves!
+        let mut base_q = app.world_mut().query::<&EnemyBase>();
+        assert_eq!(base_q.iter(app.world()).count(), 0);
+        assert!(app.world().resource::<WaveDirector>().total_waves >= 6);
+
+        // Fast-forward to the final wave boundary to spawn the mobile 3D Boss!
+        {
+            let mut dir = app.world_mut().resource_mut::<WaveDirector>();
+            dir.current_wave = dir.total_waves;
+            dir.wave_elapsed = dir.wave_duration;
         }
-        app.world_mut().spawn((
-            SwarmUnit::spawn_stats(
-                Team::Friendly,
-                UnitKind::Champion(HeroId::CuteTux),
-                true,
-                0.0,
-            ),
-            SimPosition::new(Vec2::new(0.0, config.enemy_base_z)),
-            SimVelocity(Vec2::ZERO),
-        ));
+        step_fixed(&mut app);
+        assert!(app.world().resource::<WaveDirector>().boss_spawned);
+
+        // Defeat the Boss (and any escorts) -> triggers MatchState::Victory!
+        let mut uq = app.world_mut().query::<&mut SwarmUnit>();
+        let mut boss_found = false;
+        for mut unit in uq.iter_mut(app.world_mut()) {
+            if unit.team == Team::Enemy {
+                if matches!(unit.kind, UnitKind::Boss(_)) {
+                    boss_found = true;
+                }
+                unit.hp = 0.0;
+            }
+        }
+        assert!(boss_found, "Final wave must spawn a mobile 3D Boss unit");
 
         step_fixed(&mut app);
         app.update();
@@ -491,6 +530,164 @@ mod tests {
         assert_eq!(
             *app.world().resource::<State<MatchState>>().get(),
             MatchState::Victory
+        );
+    }
+
+    #[test]
+    fn midrun_weapon_crate_and_cursed_powerdown_crate_behave_correctly() {
+        let mut app = test_app();
+        let config = app.world().resource::<SimConfig>().clone();
+        app.world_mut().spawn(PlayerLauncher::default());
+        app.world_mut()
+            .resource_mut::<DefenseGarrison>()
+            .active_count = 6;
+
+        // Touching a WeaponCrate equips the weapon and vanishes the crate.
+        let wc = app
+            .world_mut()
+            .spawn((
+                WeaponCrate {
+                    kind: WeaponKind::GccRailgun,
+                    hp: 26.0,
+                    max_hp: 26.0,
+                    radius: 0.85,
+                },
+                SimPosition::new(Vec2::new(0.0, config.player_z - 0.85)),
+            ))
+            .id();
+        step_fixed(&mut app);
+        assert_eq!(
+            app.world().resource::<DefenseGarrison>().weapon,
+            WeaponKind::GccRailgun
+        );
+        assert!(app.world().get_entity(wc).is_err());
+
+        // Touching a CursedCrate (DowngradeWeapon) downgrades GccRailgun -> GrepTriSpread!
+        let cc = app
+            .world_mut()
+            .spawn((
+                CursedCrate {
+                    kind: PowerDownKind::DowngradeWeapon,
+                    hp: 48.0,
+                    max_hp: 48.0,
+                    radius: 0.85,
+                },
+                SimPosition::new(Vec2::new(0.0, config.player_z - 0.85)),
+            ))
+            .id();
+        step_fixed(&mut app);
+        assert_eq!(
+            app.world().resource::<DefenseGarrison>().weapon,
+            WeaponKind::GrepTriSpread
+        );
+        assert!(app.world().get_entity(cc).is_err());
+
+        // Touching a MemoryLeak cursed crate slows fire rate via ActivePowerUps!
+        app.world_mut().spawn((
+            CursedCrate {
+                kind: PowerDownKind::MemoryLeak,
+                hp: 48.0,
+                max_hp: 48.0,
+                radius: 0.85,
+            },
+            SimPosition::new(Vec2::new(0.0, config.player_z - 0.85)),
+        ));
+        step_fixed(&mut app);
+        assert!(app.world().resource::<ActivePowerUps>().memory_leak_secs > 5.0);
+        assert!(
+            app.world()
+                .resource::<ActivePowerUps>()
+                .fire_rate_multiplier()
+                < 0.7
+        );
+    }
+
+    #[test]
+    fn piercing_railgun_and_explosive_plasma_splash_damage() {
+        let mut app = test_app();
+
+        // 1. Piercing gcc -O3 rail slug punches through front enemy AND hits rear enemy!
+        let front = app
+            .world_mut()
+            .spawn((
+                SwarmUnit::spawn_stats(Team::Enemy, UnitKind::KernelOgre, false, 0.0),
+                SimPosition::new(Vec2::new(-3.0, 2.0)),
+                SimVelocity(Vec2::ZERO),
+            ))
+            .id();
+        let rear = app
+            .world_mut()
+            .spawn((
+                SwarmUnit::spawn_stats(Team::Enemy, UnitKind::KernelOgre, false, 0.0),
+                SimPosition::new(Vec2::new(-3.0, 0.5)),
+                SimVelocity(Vec2::ZERO),
+            ))
+            .id();
+        let start_hp = app.world().get::<SwarmUnit>(front).unwrap().hp;
+        app.world_mut().spawn((
+            Projectile {
+                weapon: WeaponKind::GccRailgun,
+                damage: 40.0,
+                radius: 0.35,
+                speed: 42.0,
+                hardened: false,
+                memory_safe: false,
+                giant: false,
+                ferris_bolt: false,
+                pierce_left: 2,
+                splash_radius: 0.0,
+                hit_entities: Vec::new(),
+                lifetime: 1.0,
+            },
+            SimPosition::new(Vec2::new(-3.0, 2.5)),
+            SimVelocity(Vec2::new(0.0, -42.0)),
+        ));
+        for _ in 0..4 {
+            step_fixed(&mut app);
+        }
+        assert!(app.world().get::<SwarmUnit>(front).unwrap().hp < start_hp);
+        assert!(app.world().get::<SwarmUnit>(rear).unwrap().hp < start_hp);
+
+        // 2. Explosive rm -rf plasma orb splashes nearby bystander enemy!
+        let direct = app
+            .world_mut()
+            .spawn((
+                SwarmUnit::spawn_stats(Team::Enemy, UnitKind::KernelOgre, false, 0.0),
+                SimPosition::new(Vec2::new(3.0, 2.0)),
+                SimVelocity(Vec2::ZERO),
+            ))
+            .id();
+        let bystander = app
+            .world_mut()
+            .spawn((
+                SwarmUnit::spawn_stats(Team::Enemy, UnitKind::KernelOgre, false, 0.0),
+                SimPosition::new(Vec2::new(4.6, 2.0)),
+                SimVelocity(Vec2::ZERO),
+            ))
+            .id();
+        app.world_mut().spawn((
+            Projectile {
+                weapon: WeaponKind::RmRfPlasma,
+                damage: 60.0,
+                radius: 0.48,
+                speed: 26.0,
+                hardened: false,
+                memory_safe: false,
+                giant: false,
+                ferris_bolt: false,
+                pierce_left: 0,
+                splash_radius: 2.55,
+                hit_entities: Vec::new(),
+                lifetime: 1.0,
+            },
+            SimPosition::new(Vec2::new(3.0, 2.4)),
+            SimVelocity(Vec2::new(0.0, -26.0)),
+        ));
+        step_fixed(&mut app);
+        assert!(app.world().get::<SwarmUnit>(direct).unwrap().hp < start_hp);
+        assert!(
+            app.world().get::<SwarmUnit>(bystander).unwrap().hp < start_hp,
+            "rm -rf Plasma Cannon must deal AoE splash damage to nearby enemies"
         );
     }
 
@@ -538,8 +735,6 @@ mod tests {
 
     #[test]
     fn scrolling_gate_multiplies_squad_and_vanishes_and_bolts_hit_enemies() {
-        use crate::components::Projectile;
-
         let mut app = test_app();
         let config = app.world().resource::<SimConfig>().clone();
         app.world_mut().spawn(PlayerLauncher::default());
@@ -603,6 +798,7 @@ mod tests {
         let start_hp = app.world().get::<SwarmUnit>(enemy).unwrap().hp;
         app.world_mut().spawn((
             Projectile {
+                weapon: WeaponKind::ShPeaShooter,
                 damage: 25.0,
                 radius: 0.3,
                 speed: 32.0,
@@ -610,6 +806,9 @@ mod tests {
                 memory_safe: false,
                 giant: false,
                 ferris_bolt: false,
+                pierce_left: 0,
+                splash_radius: 0.0,
+                hit_entities: Vec::new(),
                 lifetime: 1.0,
             },
             SimPosition::new(Vec2::new(-4.0, 2.3)),

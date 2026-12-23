@@ -4,11 +4,12 @@ use bevy::prelude::*;
 use bevy::text::{FontSize, FontSource};
 use tuxfighter_sim::achievements::{ACHIEVEMENT_CATALOG, AchievementProgress};
 use tuxfighter_sim::components::{
-    DefenseGarrison, EnemyBase, HeroId, LauncherKind, MatchState, MatchStats, PlayerInputState,
-    PlayerLauncher, RepositoryUpgrades,
+    DefenseGarrison, HeroId, LauncherKind, MatchState, MatchStats, PlayerInputState,
+    PlayerLauncher, RepositoryUpgrades, WaveDirector, WeaponKind,
 };
 use tuxfighter_sim::endless::EndlessRunState;
 use tuxfighter_sim::heroes::{HeroLoadout, TeamUpKind};
+use tuxfighter_sim::powerups::ActivePowerUps;
 use tuxfighter_sim::seasons::ActiveSeason;
 
 use crate::achievements::{
@@ -44,6 +45,7 @@ pub struct LocalizedLabel(pub UiKey);
 
 #[derive(Resource, Default)]
 pub struct StageActionQueue {
+    pub start_match: bool,
     pub load_stage: Option<usize>,
     pub start_endless: bool,
     pub start_daily: bool,
@@ -105,10 +107,22 @@ pub struct AchievementToastBox;
 pub struct AchievementToastText;
 
 #[derive(Component)]
+pub struct WeaponBadgePill;
+
+#[derive(Component)]
+pub struct WeaponBadgeText;
+
+#[derive(Component)]
 pub struct UltimateButton;
 
 #[derive(Component)]
 pub struct UltimateButtonText;
+
+#[derive(Component)]
+pub struct TitleOverlay;
+
+#[derive(Component)]
+pub struct TitleStageText;
 
 #[derive(Component)]
 pub struct MatchOverlay;
@@ -454,6 +468,34 @@ pub fn spawn_hud(
             });
         });
 
+    // Bottom-left active mid-run Weapon Badge pill (flashes red during Power-Down debuffs!).
+    commands
+        .spawn((
+            WeaponBadgePill,
+            Node {
+                position_type: PositionType::Absolute,
+                bottom: Val::Px(22.0),
+                left: Val::Px(18.0),
+                padding: UiRect::axes(Val::Px(12.0), Val::Px(9.0)),
+                border_radius: BorderRadius::all(Val::Px(14.0)),
+                align_items: AlignItems::Center,
+                display: Display::None,
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.06, 0.16, 0.28, 0.86)),
+        ))
+        .with_children(|pill| {
+            pill.spawn((
+                WeaponBadgeText,
+                Text::new("sh Blaster"),
+                TextFont {
+                    font_size: FontSize::Px(13.0),
+                    ..default()
+                },
+                TextColor(Color::srgb(0.62, 0.94, 1.0)),
+            ));
+        });
+
     // Bottom-right Team-Up Ultimate button (hinge-safe corner placement).
     commands
         .spawn((
@@ -466,6 +508,7 @@ pub fn spawn_hud(
                 border_radius: BorderRadius::all(Val::Px(16.0)),
                 align_items: AlignItems::Center,
                 column_gap: Val::Px(7.0),
+                display: Display::None,
                 ..default()
             },
             BackgroundColor(Color::srgba(0.10, 0.18, 0.30, 0.86)),
@@ -493,6 +536,113 @@ pub fn spawn_hud(
                 },
                 TextColor(Color::WHITE),
             ));
+        });
+
+    // Live-background Title Screen overlay so the game never launches straight into combat!
+    commands
+        .spawn((
+            TitleOverlay,
+            Node {
+                position_type: PositionType::Absolute,
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::Px(14.0),
+                padding: UiRect::all(Val::Px(24.0)),
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.02, 0.05, 0.10, 0.56)),
+        ))
+        .with_children(|title| {
+            title.spawn((
+                Text::new("TUXFIGHTER"),
+                TextFont {
+                    font_size: FontSize::Px(46.0),
+                    ..default()
+                },
+                TextColor(Color::srgb(0.42, 0.94, 1.0)),
+            ));
+            title.spawn((
+                LocalizedLabel(UiKey::TitleSubtitle),
+                Text::new("OPEN-SOURCE 3D SQUAD SHOOTER"),
+                TextFont {
+                    font_size: FontSize::Px(14.0),
+                    ..default()
+                },
+                TextColor(Color::srgb(0.84, 0.90, 0.98)),
+            ));
+            title.spawn((
+                TitleStageText,
+                Text::new("Stage 01"),
+                TextFont {
+                    font_size: FontSize::Px(16.0),
+                    ..default()
+                },
+                TextColor(Color::srgb(1.0, 0.86, 0.36)),
+            ));
+
+            title
+                .spawn(Node {
+                    margin: UiRect::top(Val::Px(10.0)),
+                    column_gap: Val::Px(14.0),
+                    row_gap: Val::Px(12.0),
+                    flex_wrap: FlexWrap::Wrap,
+                    justify_content: JustifyContent::Center,
+                    ..default()
+                })
+                .with_children(|row| {
+                    row.spawn((
+                        Node {
+                            padding: UiRect::axes(Val::Px(34.0), Val::Px(15.0)),
+                            border_radius: BorderRadius::all(Val::Px(14.0)),
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgb(0.14, 0.80, 0.46)),
+                    ))
+                    .observe(
+                        |_click: On<PointerClick>, mut queue: ResMut<StageActionQueue>| {
+                            queue.start_match = true;
+                        },
+                    )
+                    .with_children(|btn| {
+                        btn.spawn((
+                            LocalizedLabel(UiKey::PlayTitleBtn),
+                            Text::new("PLAY"),
+                            TextFont {
+                                font_size: FontSize::Px(20.0),
+                                ..default()
+                            },
+                            TextColor(Color::WHITE),
+                        ));
+                    });
+
+                    row.spawn((
+                        Node {
+                            padding: UiRect::axes(Val::Px(24.0), Val::Px(15.0)),
+                            border_radius: BorderRadius::all(Val::Px(14.0)),
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgb(0.28, 0.24, 0.56)),
+                    ))
+                    .observe(
+                        |_click: On<PointerClick>, mut queue: ResMut<StageActionQueue>| {
+                            queue.toggle_repository = true;
+                        },
+                    )
+                    .with_children(|btn| {
+                        btn.spawn((
+                            LocalizedLabel(UiKey::MenuBtn),
+                            Text::new("MENU"),
+                            TextFont {
+                                font_size: FontSize::Px(20.0),
+                                ..default()
+                            },
+                            TextColor(Color::WHITE),
+                        ));
+                    });
+                });
         });
 
     // Victory / Kernel Panic / Pause overlay (with Endless Kernel Module draft cards).
@@ -1230,7 +1380,7 @@ pub fn update_hud_status(
     settings: Res<AppSettings>,
     layout: Res<DisplayLayoutInfo>,
     stats: Res<MatchStats>,
-    base_q: Query<&EnemyBase>,
+    director: Res<WaveDirector>,
     mut top_bar_q: Query<
         &mut Node,
         (
@@ -1241,7 +1391,7 @@ pub fn update_hud_status(
         ),
     >,
     mut hp_fill_q: Query<
-        &mut Node,
+        (&mut Node, &mut BackgroundColor),
         (
             With<HudHpFill>,
             Without<HudTopBar>,
@@ -1311,14 +1461,23 @@ pub fn update_hud_status(
     }
 
     if let Ok(mut text) = stage_badge_q.single_mut() {
-        **text = format!("S{:02}", stats.level_index.max(1));
+        if director.boss_spawned {
+            **text = "BOSS".to_string();
+        } else {
+            **text = format!("W{}/{}", director.current_wave, director.total_waves);
+        }
     }
 
-    if let Ok(base) = base_q.single()
-        && let Ok(mut fill) = hp_fill_q.single_mut()
-    {
-        let pct = ((base.hp / base.max_hp.max(1.0)) * 100.0).clamp(0.0, 100.0);
-        fill.width = Val::Percent(pct);
+    if let Ok((mut fill, mut bg)) = hp_fill_q.single_mut() {
+        if director.boss_spawned {
+            let pct =
+                ((director.boss_hp / director.boss_max_hp.max(1.0)) * 100.0).clamp(0.0, 100.0);
+            fill.width = Val::Percent(pct);
+            bg.0 = Color::srgb(0.98, 0.24, 0.34);
+        } else {
+            fill.width = Val::Percent((director.wave_progress() * 100.0).clamp(4.0, 100.0));
+            bg.0 = Color::srgb(0.22, 0.86, 1.0);
+        }
     }
 
     if let Ok(mut text) = commits_q.single_mut() {
@@ -1374,6 +1533,110 @@ pub fn update_defender_badge(
         } else {
             Color::srgba(0.05, 0.14, 0.22, 0.84)
         };
+    }
+}
+
+/// Manages Title Screen overlay visibility, hides battle HUD while on Title, and syncs the
+/// bottom-left active Weapon Badge pill (flashing red when a Power-Down debuff is active!).
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn update_weapon_and_title_ui(
+    state: Res<State<MatchState>>,
+    repo_open: Res<RepositoryMenuOpen>,
+    stats: Res<MatchStats>,
+    garrison: Res<DefenseGarrison>,
+    powerups: Res<ActivePowerUps>,
+    mut title_overlay_q: Query<
+        &mut Node,
+        (
+            With<TitleOverlay>,
+            Without<HudTopBar>,
+            Without<UltimateButton>,
+            Without<WeaponBadgePill>,
+        ),
+    >,
+    mut title_stage_q: Query<&mut Text, (With<TitleStageText>, Without<WeaponBadgeText>)>,
+    mut top_bar_q: Query<
+        &mut Node,
+        (
+            With<HudTopBar>,
+            Without<TitleOverlay>,
+            Without<UltimateButton>,
+            Without<WeaponBadgePill>,
+        ),
+    >,
+    mut ult_node_q: Query<
+        &mut Node,
+        (
+            With<UltimateButton>,
+            Without<TitleOverlay>,
+            Without<HudTopBar>,
+            Without<WeaponBadgePill>,
+        ),
+    >,
+    mut weapon_pill_q: Query<
+        (&mut Node, &mut BackgroundColor),
+        (
+            With<WeaponBadgePill>,
+            Without<TitleOverlay>,
+            Without<HudTopBar>,
+            Without<UltimateButton>,
+        ),
+    >,
+    mut weapon_text_q: Query<&mut Text, (With<WeaponBadgeText>, Without<TitleStageText>)>,
+) {
+    let is_title = *state.get() == MatchState::Title;
+    let battle_display = if is_title {
+        Display::None
+    } else {
+        Display::Flex
+    };
+
+    if let Ok(mut title_node) = title_overlay_q.single_mut() {
+        title_node.display = if is_title && !repo_open.0 {
+            Display::Flex
+        } else {
+            Display::None
+        };
+    }
+    if is_title && let Ok(mut t) = title_stage_q.single_mut() {
+        **t = format!(
+            "Stage {:02} — {}",
+            stats.level_index.max(1),
+            stats.stage_name
+        );
+    }
+
+    if let Ok(mut top) = top_bar_q.single_mut() {
+        top.display = battle_display;
+    }
+    if let Ok(mut ult) = ult_node_q.single_mut() {
+        ult.display = battle_display;
+    }
+
+    if let Ok((mut pill_node, mut pill_bg)) = weapon_pill_q.single_mut() {
+        pill_node.display = battle_display;
+        pill_bg.0 = if powerups.has_debuff() {
+            Color::srgba(0.68, 0.12, 0.22, 0.92)
+        } else {
+            match garrison.weapon {
+                WeaponKind::PingPistol => Color::srgba(0.16, 0.20, 0.30, 0.86),
+                WeaponKind::ShPeaShooter => Color::srgba(0.06, 0.16, 0.28, 0.86),
+                WeaponKind::GrepTriSpread => Color::srgba(0.08, 0.32, 0.20, 0.88),
+                WeaponKind::GccRailgun => Color::srgba(0.42, 0.30, 0.06, 0.90),
+                WeaponKind::SystemdMinigun => Color::srgba(0.32, 0.12, 0.46, 0.90),
+                WeaponKind::RmRfPlasma => Color::srgba(0.52, 0.10, 0.28, 0.92),
+            }
+        };
+    }
+
+    if let Ok(mut text) = weapon_text_q.single_mut() {
+        if powerups.memory_leak_secs > 0.0 {
+            **text = format!("{} [LEAK!]", garrison.weapon.hud_label());
+        } else if powerups.kernel_lag_secs > 0.0 {
+            **text = format!("{} [LAG!]", garrison.weapon.hud_label());
+        } else {
+            **text = garrison.weapon.hud_label().to_string();
+        }
     }
 }
 
@@ -1706,7 +1969,8 @@ pub fn update_overlay_and_toasts(
     }
 
     if let Ok(mut overlay_node) = overlay_q.single_mut() {
-        let show_overlay = !repo_open.0 && *state.get() != MatchState::Playing;
+        let show_overlay =
+            !repo_open.0 && !matches!(*state.get(), MatchState::Playing | MatchState::Title);
         overlay_node.display = if show_overlay {
             Display::Flex
         } else {
@@ -1768,9 +2032,15 @@ pub fn update_overlay_and_toasts(
                         };
                     } else {
                         **title = if is_de {
-                            format!("MONOLITH BESIEGT! (+{} Commits)", stats.commits_earned)
+                            format!(
+                                "WELLEN GESCHAFFT — BOSS BESIEGT! (+{} Commits)",
+                                stats.commits_earned
+                            )
                         } else {
-                            format!("MONOLITH OVERTHROWN! (+{} Commits)", stats.commits_earned)
+                            format!(
+                                "WAVES CLEARED — BOSS DEFEATED! (+{} Commits)",
+                                stats.commits_earned
+                            )
                         };
                     }
                 }
@@ -1788,7 +2058,7 @@ pub fn update_overlay_and_toasts(
                 MatchState::Paused => {
                     **title = tr(lang, UiKey::PauseTitle).to_string();
                 }
-                MatchState::Playing => {}
+                MatchState::Title | MatchState::Playing => {}
             }
         }
     }

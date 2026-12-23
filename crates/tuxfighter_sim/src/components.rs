@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 #[derive(States, Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum MatchState {
     #[default]
+    Title,
     Playing,
     Paused,
     Victory,
@@ -248,6 +249,33 @@ impl HeroId {
     }
 }
 
+/// Distinct animated 3D mobile final-wave Boss archetypes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum BossKind {
+    #[default]
+    SpiderMech,
+    DrmTitan,
+    Root2ShellOverlord,
+}
+
+impl BossKind {
+    pub fn display_name(self) -> &'static str {
+        match self {
+            BossKind::SpiderMech => "Crimson Spider-Mech",
+            BossKind::DrmTitan => "DRM Padlock Titan",
+            BossKind::Root2ShellOverlord => "Root2Shell Overlord",
+        }
+    }
+
+    pub fn for_stage(stage_1based: usize) -> Self {
+        match stage_1based % 3 {
+            1 => BossKind::SpiderMech,
+            2 => BossKind::DrmTitan,
+            _ => BossKind::Root2ShellOverlord,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum UnitKind {
     MiniTux,
@@ -258,6 +286,10 @@ pub enum UnitKind {
     TelemetryDrone,
     DrmLock,
     BloatwareCube,
+    /// Towering mid-wave armored juggernaut that pushes relentlessly down the lane.
+    KernelOgre,
+    /// Animated mobile 3D Boss spawned on the final wave of every stage.
+    Boss(BossKind),
     /// CVE-2026-145930: unprivileged `uid=1000` unit that escalates on gate/unhardened contact.
     DirtyWrapUnpriv,
     /// CVE-2026-145930: escalated `uid=0` armored brute.
@@ -299,13 +331,15 @@ impl SwarmUnit {
             UnitKind::MiniFerris => (28.0, 22.0, 5.8, 0.38),
             UnitKind::CompiledTank => (70.0, 20.0, 4.0, 0.50),
             UnitKind::Champion(_) => (260.0, 75.0, 4.4, 0.88),
-            UnitKind::TelemetryDrone => (20.0, 12.0, 4.9, 0.35),
-            UnitKind::DrmLock => (34.0, 16.0, 4.2, 0.40),
-            UnitKind::BloatwareCube => (80.0, 24.0, 3.2, 0.54),
-            UnitKind::DirtyWrapUnpriv => (18.0, 10.0, 5.1, 0.30),
-            UnitKind::DirtyWrapRoot => (150.0, 42.0, 3.6, 0.68),
-            UnitKind::Root2ShellElite => (170.0, 32.0, 3.4, 0.72),
-            UnitKind::UafEcho => (12.0, 14.0, 6.0, 0.28),
+            UnitKind::TelemetryDrone => (34.0, 14.0, 5.0, 0.35),
+            UnitKind::DrmLock => (58.0, 18.0, 4.3, 0.42),
+            UnitKind::BloatwareCube => (145.0, 26.0, 3.25, 0.58),
+            UnitKind::KernelOgre => (285.0, 40.0, 2.45, 0.92),
+            UnitKind::Boss(_) => (1650.0, 70.0, 1.05, 1.85),
+            UnitKind::DirtyWrapUnpriv => (32.0, 12.0, 5.1, 0.32),
+            UnitKind::DirtyWrapRoot => (230.0, 46.0, 3.6, 0.70),
+            UnitKind::Root2ShellElite => (260.0, 36.0, 3.4, 0.74),
+            UnitKind::UafEcho => (20.0, 14.0, 6.0, 0.28),
         };
         Self {
             team,
@@ -408,9 +442,157 @@ pub struct Gate {
     pub trigger_count: u16,
 }
 
+/// Mid-run weapons obtainable from scrolling Weapon Crates — from weak starter/ping drops
+/// to devastating heavy Linux weaponry!
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum WeaponKind {
+    /// Weak rapid ping blaster — light per-bolt damage.
+    PingPistol,
+    /// Balanced default starter blaster.
+    #[default]
+    ShPeaShooter,
+    /// Mid-tier 3-way fan shotgun (`grep -E`).
+    GrepTriSpread,
+    /// Mid-high piercing railgun (`gcc -O3`) punching through 3 enemies in a line!
+    GccRailgun,
+    /// Strong high-cadence twin rotary cannon (`systemd`).
+    SystemdMinigun,
+    /// Rare devastating explosive plasma cannon (`rm -rf`) with AoE splash damage!
+    RmRfPlasma,
+}
+
+impl WeaponKind {
+    pub fn tier(self) -> u8 {
+        match self {
+            WeaponKind::PingPistol => 0,
+            WeaponKind::ShPeaShooter => 1,
+            WeaponKind::GrepTriSpread => 2,
+            WeaponKind::GccRailgun => 3,
+            WeaponKind::SystemdMinigun => 4,
+            WeaponKind::RmRfPlasma => 5,
+        }
+    }
+
+    pub fn downgrade(self) -> Self {
+        match self {
+            WeaponKind::PingPistol => WeaponKind::PingPistol,
+            WeaponKind::ShPeaShooter => WeaponKind::PingPistol,
+            WeaponKind::GrepTriSpread => WeaponKind::ShPeaShooter,
+            WeaponKind::GccRailgun => WeaponKind::GrepTriSpread,
+            WeaponKind::SystemdMinigun => WeaponKind::GccRailgun,
+            WeaponKind::RmRfPlasma => WeaponKind::SystemdMinigun,
+        }
+    }
+
+    pub fn damage_mult(self) -> f32 {
+        match self {
+            WeaponKind::PingPistol => 0.62,
+            WeaponKind::ShPeaShooter => 0.92,
+            WeaponKind::GrepTriSpread => 0.85,
+            WeaponKind::GccRailgun => 1.65,
+            WeaponKind::SystemdMinigun => 1.08,
+            WeaponKind::RmRfPlasma => 2.55,
+        }
+    }
+
+    pub fn fire_rate_mult(self) -> f32 {
+        match self {
+            WeaponKind::PingPistol => 1.12,
+            WeaponKind::ShPeaShooter => 1.0,
+            WeaponKind::GrepTriSpread => 0.84,
+            WeaponKind::GccRailgun => 0.68,
+            WeaponKind::SystemdMinigun => 1.62,
+            WeaponKind::RmRfPlasma => 0.52,
+        }
+    }
+
+    /// Relative X velocity angles (units/sec sideways drift) for spread shots.
+    pub fn spread_vx(self) -> &'static [f32] {
+        match self {
+            WeaponKind::GrepTriSpread => &[-6.8, 0.0, 6.8],
+            WeaponKind::SystemdMinigun => &[-1.6, 1.6],
+            _ => &[0.0],
+        }
+    }
+
+    /// Number of extra enemies each bolt can pierce through after the first hit.
+    pub fn pierce_count(self) -> u8 {
+        match self {
+            WeaponKind::GccRailgun => 2,
+            _ => 0,
+        }
+    }
+
+    /// Splash AoE damage radius on impact (> 0 for `rm -rf` Plasma Cannon).
+    pub fn splash_radius(self) -> f32 {
+        match self {
+            WeaponKind::RmRfPlasma => 2.55,
+            _ => 0.0,
+        }
+    }
+
+    /// Short uppercase label rendered onto 3D overhead crate signboards.
+    pub fn sign_label(self) -> &'static str {
+        match self {
+            WeaponKind::PingPistol => "PING PISTOL",
+            WeaponKind::ShPeaShooter => "SH BLASTER",
+            WeaponKind::GrepTriSpread => "GREP 3-WAY",
+            WeaponKind::GccRailgun => "GCC -O3 RAIL",
+            WeaponKind::SystemdMinigun => "SYSTEMD GUN",
+            WeaponKind::RmRfPlasma => "RM-RF CANNON",
+        }
+    }
+
+    /// Compact label displayed in the bottom HUD weapon pill.
+    pub fn hud_label(self) -> &'static str {
+        match self {
+            WeaponKind::PingPistol => "ping Pistol (Weak)",
+            WeaponKind::ShPeaShooter => "sh Blaster",
+            WeaponKind::GrepTriSpread => "grep 3-Way",
+            WeaponKind::GccRailgun => "gcc -O3 Railgun",
+            WeaponKind::SystemdMinigun => "systemd Minigun",
+            WeaponKind::RmRfPlasma => "rm -rf Plasma",
+        }
+    }
+}
+
+/// Cursed Power-Down hazards scrolling down the lane — dodge them or shoot them down before contact!
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum PowerDownKind {
+    /// -40% fire rate for 7 seconds.
+    MemoryLeak,
+    /// Downgrades active weapon by 1 tier (e.g. `gcc -O3` -> `grep 3-Way`, `sh` -> `ping`).
+    DowngradeWeapon,
+    /// -38% horizontal squad movement speed for 6.5 seconds.
+    KernelLag,
+    /// Instantly kills 3 Tuxes in the squad (`kill -15`).
+    ForkShrink,
+}
+
+impl PowerDownKind {
+    pub fn sign_label(self) -> &'static str {
+        match self {
+            PowerDownKind::MemoryLeak => "MEM LEAK!",
+            PowerDownKind::DowngradeWeapon => "DOWNGRADE!",
+            PowerDownKind::KernelLag => "SWAP LAG!",
+            PowerDownKind::ForkShrink => "KILL -15!",
+        }
+    }
+
+    pub fn advisory_label(self) -> &'static str {
+        match self {
+            PowerDownKind::MemoryLeak => "POWER-DOWN: Memory Leak (-40% Fire Rate!)",
+            PowerDownKind::DowngradeWeapon => "POWER-DOWN: Weapon Downgraded!",
+            PowerDownKind::KernelLag => "POWER-DOWN: Swap Thrash (-38% Move Speed!)",
+            PowerDownKind::ForkShrink => "POWER-DOWN: SIGTERM (-3 Tuxes!)",
+        }
+    }
+}
+
 /// Glowing energy/packet munition bolt fired upward (-Z) by the player's Tux Squad.
 #[derive(Component, Debug, Clone)]
 pub struct Projectile {
+    pub weapon: WeaponKind,
     pub damage: f32,
     pub radius: f32,
     pub speed: f32,
@@ -418,6 +600,9 @@ pub struct Projectile {
     pub memory_safe: bool,
     pub giant: bool,
     pub ferris_bolt: bool,
+    pub pierce_left: u8,
+    pub splash_radius: f32,
+    pub hit_entities: Vec<Entity>,
     pub lifetime: f32,
 }
 
@@ -450,6 +635,91 @@ pub struct PowerUpCrate {
     pub hp: f32,
     pub max_hp: f32,
     pub radius: f32,
+}
+
+/// Scrolling Weapon Crate — collect by touching or shooting to equip a new mid-run weapon!
+#[derive(Component, Debug, Clone)]
+pub struct WeaponCrate {
+    pub kind: WeaponKind,
+    pub hp: f32,
+    pub max_hp: f32,
+    pub radius: f32,
+}
+
+/// Scrolling Cursed Power-Down Crate — shoot it down cleanly for bonus Commits, or touching it
+/// inflicts a nasty Linux debuff!
+#[derive(Component, Debug, Clone)]
+pub struct CursedCrate {
+    pub kind: PowerDownKind,
+    pub hp: f32,
+    pub max_hp: f32,
+    pub radius: f32,
+}
+
+/// Multi-wave stage pacing & animated mobile Final Boss director (replaces the old static pillar).
+#[derive(Resource, Debug, Clone)]
+pub struct WaveDirector {
+    pub active: bool,
+    pub stage_index: usize,
+    pub current_wave: u16,
+    pub total_waves: u16,
+    pub wave_duration: f32,
+    pub wave_elapsed: f32,
+    pub spawn_timer: f32,
+    pub spawn_interval: f32,
+    pub wave_size: u16,
+    pub juggernaut_timer: f32,
+    pub cve_timer: f32,
+    pub cve_interval: f32,
+    pub regresshion_timer: f32,
+    pub regresshion_interval: f32,
+    pub enemy_hp_scale: f32,
+    pub boss_kind: BossKind,
+    pub boss_modifier: BossModifier,
+    pub boss_timer: f32,
+    pub boss_spawned: bool,
+    pub boss_defeated: bool,
+    pub boss_hp: f32,
+    pub boss_max_hp: f32,
+}
+
+impl Default for WaveDirector {
+    fn default() -> Self {
+        Self {
+            active: false,
+            stage_index: 1,
+            current_wave: 1,
+            total_waves: 6,
+            wave_duration: 14.5,
+            wave_elapsed: 0.0,
+            spawn_timer: 0.9,
+            spawn_interval: 3.4,
+            wave_size: 4,
+            juggernaut_timer: 10.5,
+            cve_timer: 15.0,
+            cve_interval: 17.0,
+            regresshion_timer: 26.0,
+            regresshion_interval: 28.0,
+            enemy_hp_scale: 1.0,
+            boss_kind: BossKind::SpiderMech,
+            boss_modifier: BossModifier::None,
+            boss_timer: 9.0,
+            boss_spawned: false,
+            boss_defeated: false,
+            boss_hp: 0.0,
+            boss_max_hp: 1.0,
+        }
+    }
+}
+
+impl WaveDirector {
+    /// Returns overall stage progress `[0.0, 1.0]` during regular waves before the Boss spawns.
+    pub fn wave_progress(&self) -> f32 {
+        let total = self.total_waves.max(1) as f32;
+        let done_waves = self.current_wave.saturating_sub(1) as f32;
+        let cur_frac = (self.wave_elapsed / self.wave_duration.max(1.0)).clamp(0.0, 1.0);
+        ((done_waves + cur_frac) / total).clamp(0.0, 1.0)
+    }
 }
 
 /// Static or sliding `iptables` firewall obstacle inside the lane.
@@ -599,13 +869,19 @@ pub struct DefenseGarrison {
     pub active_count: usize,
     pub max_slots: usize,
     pub max_visible_squad: usize,
+    /// Currently equipped mid-run weapon fired by the Tux Squad.
+    pub weapon: WeaponKind,
     /// > 0.0 when the entire Tux Squad is Livepatch-shielded (halves clash losses & blocks Root2Shell).
     pub hardened_timer: f32,
     pub reinforce_progress: u32,
     pub reinforce_threshold: u32,
-    /// Periodic scrolling supply drop timer for fresh mid-match power-up crates.
+    /// Periodic scrolling supply drop timer for rarer mid-match power-up crates.
     pub supply_drop_timer: f32,
-    /// Periodic scrolling gate wave timer so fresh x2 / +N / -N / Livepatch choices keep arriving.
+    /// Periodic scrolling Weapon Crate timer for mid-run weapon drops (weak & strong).
+    pub weapon_drop_timer: f32,
+    /// Periodic scrolling Cursed Power-Down Crate timer.
+    pub cursed_drop_timer: f32,
+    /// Periodic scrolling gate wave timer (clean spacing, no barrier clutter).
     pub gate_wave_timer: f32,
     pub gate_wave_seq: u32,
 }
@@ -616,11 +892,14 @@ impl Default for DefenseGarrison {
             active_count: 4,
             max_slots: 99,
             max_visible_squad: 24,
+            weapon: WeaponKind::ShPeaShooter,
             hardened_timer: 0.0,
             reinforce_progress: 0,
-            reinforce_threshold: 10,
-            supply_drop_timer: 11.0,
-            gate_wave_timer: 4.5,
+            reinforce_threshold: 16,
+            supply_drop_timer: 22.0,
+            weapon_drop_timer: 13.0,
+            cursed_drop_timer: 11.5,
+            gate_wave_timer: 9.0,
             gate_wave_seq: 10,
         }
     }
@@ -684,6 +963,17 @@ pub enum SimFeedback {
     PowerUpActivated {
         kind: PowerUpKind,
         pos: Vec2,
+    },
+    WeaponEquipped {
+        kind: WeaponKind,
+        pos: Vec2,
+    },
+    PowerDownHit {
+        kind: PowerDownKind,
+        pos: Vec2,
+    },
+    BossSpawned {
+        kind: BossKind,
     },
     RelayCaptured {
         pos: Vec2,

@@ -134,18 +134,29 @@ pub fn interpolate_battle_transforms(
     for (bolt, sim_pos, mut tf) in &mut projectiles_q {
         let p = sim_pos.interpolated(alpha);
         tf.translation = Vec3::new(p.x, 0.88, p.y);
-        let s = if bolt.giant { 1.48 } else { 1.0 };
-        tf.scale = Vec3::splat(s);
+        let giant_s = if bolt.giant { 1.42 } else { 1.0 };
+        tf.scale = match bolt.weapon {
+            tuxfighter_sim::components::WeaponKind::GccRailgun => {
+                Vec3::new(1.05, 1.05, 1.85) * giant_s
+            }
+            tuxfighter_sim::components::WeaponKind::RmRfPlasma => {
+                let pulse = 1.0 + (elapsed * 18.0 + p.x).sin() * 0.14;
+                Vec3::splat(1.45 * pulse * giant_s)
+            }
+            tuxfighter_sim::components::WeaponKind::PingPistol => Vec3::splat(0.75 * giant_s),
+            _ => Vec3::splat(giant_s),
+        };
     }
 
-    // 2. Interpolate Enemy units & Hero Champions.
+    // 2. Interpolate Enemy units, Heavy KernelOgres, Mobile 3D Bosses & Hero Champions.
     let giant_mult = if powerups.is_giant_swarm() { 1.25 } else { 1.0 };
     for (unit, sim_pos, mut tf, pop_opt) in &mut units_q {
         let p = sim_pos.interpolated(alpha);
-        let hop_speed = unit.speed * 2.3;
+        let is_boss = matches!(unit.kind, UnitKind::Boss(_));
+        let hop_speed = if is_boss { 4.2 } else { unit.speed * 2.3 };
         let stride = elapsed * hop_speed + unit.anim_phase;
-        let hop = stride.sin().abs() * 0.16;
-        let waddle_roll = stride.cos() * 0.14;
+        let hop = stride.sin().abs() * if is_boss { 0.12 } else { 0.16 };
+        let waddle_roll = stride.cos() * if is_boss { 0.06 } else { 0.14 };
 
         let strength_scale = 1.0 + ((unit.strength.saturating_sub(1)) as f32 * 0.08).min(0.65);
         let team_boost = if unit.team == Team::Friendly {
@@ -154,9 +165,11 @@ pub fn interpolate_battle_transforms(
             1.0
         };
         let base_scale = match unit.kind {
+            UnitKind::Boss(_) => 2.55,
             UnitKind::Champion(_) => 2.25,
+            UnitKind::KernelOgre => 1.92,
             UnitKind::Root2ShellElite | UnitKind::DirtyWrapRoot => 1.65,
-            UnitKind::CompiledTank | UnitKind::BloatwareCube => 1.32,
+            UnitKind::CompiledTank | UnitKind::BloatwareCube => 1.38,
             UnitKind::DirtyWrapUnpriv | UnitKind::UafEcho => 0.82,
             _ => 1.06,
         };
@@ -296,5 +309,42 @@ pub fn animate_character_limbs(
         .sin();
         tf.translation.z = foot.base_z + kick * 0.06;
         tf.rotation = Quat::from_rotation_y(-foot.side * 0.26) * Quat::from_rotation_x(kick * 0.28);
+    }
+}
+
+/// Smoothly interpolates and bobs scrolling Weapon Crates & Cursed Power-Down Crates!
+#[allow(clippy::type_complexity)]
+pub fn interpolate_pickup_crates(
+    fixed_time: Res<Time<Fixed>>,
+    real_time: Res<Time>,
+    mut weapon_q: Query<
+        (&SimPosition, &mut Transform),
+        (
+            With<tuxfighter_sim::components::WeaponCrate>,
+            Without<tuxfighter_sim::components::CursedCrate>,
+        ),
+    >,
+    mut cursed_q: Query<
+        (&SimPosition, &mut Transform),
+        (
+            With<tuxfighter_sim::components::CursedCrate>,
+            Without<tuxfighter_sim::components::WeaponCrate>,
+        ),
+    >,
+) {
+    let alpha = fixed_time.overstep_fraction();
+    let elapsed = real_time.elapsed_secs();
+
+    for (sim_pos, mut tf) in &mut weapon_q {
+        let p = sim_pos.interpolated(alpha);
+        let bob = (elapsed * 3.8 + p.x).sin() * 0.16;
+        tf.translation = Vec3::new(p.x, 0.90 + bob, p.y);
+    }
+    for (sim_pos, mut tf) in &mut cursed_q {
+        let p = sim_pos.interpolated(alpha);
+        let bob = (elapsed * 5.2 + p.x).sin() * 0.14;
+        let pulse = 1.0 + (elapsed * 7.5 + p.x).sin() * 0.06;
+        tf.translation = Vec3::new(p.x, 0.90 + bob, p.y);
+        tf.scale = Vec3::splat(pulse);
     }
 }

@@ -43,13 +43,15 @@ pub fn update_launcher(
 
     let squad_radius = garrison.squad_collision_radius();
     let max_x = (config.lane_half_width - squad_radius.min(2.2) - 0.35).max(1.5);
+    let move_mult = powerups.move_speed_multiplier();
     if let Some(target_x) = input.pointer_target_x {
         let clamped = target_x.clamp(-max_x, max_x);
-        let max_step = launcher.move_speed * 2.5 * dt;
+        let max_step = launcher.move_speed * move_mult * 2.5 * dt;
         let delta = (clamped - launcher.x).clamp(-max_step, max_step);
         launcher.x = (launcher.x + delta).clamp(-max_x, max_x);
     } else if input.move_axis.abs() > 0.01 {
-        launcher.x = (launcher.x + input.move_axis * launcher.move_speed * dt).clamp(-max_x, max_x);
+        launcher.x = (launcher.x + input.move_axis * launcher.move_speed * move_mult * dt)
+            .clamp(-max_x, max_x);
     }
 
     // Keep the visible 3D Tux Squad entities synced to `garrison.active_count` (up to 24 visible)
@@ -112,32 +114,34 @@ pub fn update_launcher(
 
     stats.peak_friendly_swarm = stats.peak_friendly_swarm.max(garrison.active_count as u32);
 
-    // Auto-fire crisp glowing plasma munition bolts continuously while playing (>= 1 Tux alive)!
+    // Auto-fire weapon bolts continuously while playing (>= 1 Tux alive)!
     launcher.fire_cooldown = (launcher.fire_cooldown - dt).max(0.0);
     if garrison.active_count == 0 || launcher.fire_cooldown > 0.0 {
         return;
     }
 
+    let weapon = garrison.weapon;
     let mods = loadout.modifiers();
     let season_mods = season.modifiers();
     let effective_rate = launcher.base_fire_rate
-        * 0.82
+        * 0.78
+        * weapon.fire_rate_mult()
         * upgrades.fire_rate_mult()
         * mods.fire_rate_mult
         * powerups.fire_rate_multiplier()
         * endless.fire_rate_mult();
-    launcher.fire_cooldown = 1.0 / effective_rate.max(0.8);
+    launcher.fire_cooldown = 1.0 / effective_rate.max(0.6);
     launcher.recoil = 0.35;
     launcher.ultimate_charge = (launcher.ultimate_charge
-        + 2.4 * mods.charge_mult * endless.charge_mult() * season_mods.charge_mult)
+        + 2.2 * mods.charge_mult * endless.charge_mult() * season_mods.charge_mult)
         .min(launcher.ultimate_max);
 
     // Compute parallel bolt stream offsets from launcher + squad size + active power-ups.
     let base_offsets = upgrades.selected_launcher.volley_offsets();
     let extra_fork = endless.extra_volley_projectiles();
-    let squad_bonus_streams = if garrison.active_count >= 16 {
+    let squad_bonus_streams = if garrison.active_count >= 18 {
         2
-    } else if garrison.active_count >= 7 {
+    } else if garrison.active_count >= 9 {
         1
     } else {
         0
@@ -157,22 +161,34 @@ pub fn update_launcher(
         spawn_offsets.push(sign * (0.62 + (i as f32) * 0.28));
     }
 
-    // Bolt damage scales cleanly with total Tux Squad size so growing your squad melts enemies
-    // and the Monolith faster without spawning hundreds of laggy entities.
-    let squad_dmg_mult = 0.72 + (garrison.active_count as f32).powf(0.76) * 0.28;
+    // Bolt damage scales with equipped mid-run WeaponKind + squad size!
+    let squad_dmg_mult = 0.68 + (garrison.active_count as f32).powf(0.72) * 0.24;
     let giant = powerups.is_giant_swarm();
-    let bolt_damage = 14.0
+    let bolt_damage = 11.5
+        * weapon.damage_mult()
         * squad_dmg_mult
         * upgrades.unit_hp_mult()
         * endless.dps_mult()
-        * if giant { 1.48 } else { 1.0 };
-    let bolt_speed = 32.0 * mods.speed_mult.clamp(0.9, 1.35);
-    let bolt_radius = if giant { 0.44 } else { 0.28 };
+        * if giant { 1.42 } else { 1.0 };
+    let bolt_speed = match weapon {
+        crate::components::WeaponKind::GccRailgun => 42.0,
+        crate::components::WeaponKind::RmRfPlasma => 26.0,
+        _ => 32.0,
+    } * mods.speed_mult.clamp(0.9, 1.35);
+    let bolt_radius = match weapon {
+        crate::components::WeaponKind::RmRfPlasma => 0.48,
+        crate::components::WeaponKind::GccRailgun => 0.34,
+        crate::components::WeaponKind::PingPistol => 0.22,
+        _ => 0.28,
+    } * if giant { 1.35 } else { 1.0 };
     let hot_livepatch = endless.module_count(KernelModule::LivepatchKernel) > 0;
     let hardened = mods.spawn_hardened
         || garrison.hardened_timer > 0.0
         || (hot_livepatch && (stats.friendly_spawned + 1).is_multiple_of(3));
     let ferris_bolt = matches!(loadout.primary, crate::components::HeroId::Ferris);
+    let spread_vxs = weapon.spread_vx();
+    let pierce_left = weapon.pierce_count();
+    let splash_radius = weapon.splash_radius();
 
     let mut fired_any = false;
     for ox in spawn_offsets {
@@ -181,22 +197,28 @@ pub fn update_launcher(
             config.lane_half_width - 0.4,
         );
         let spawn_pos = Vec2::new(spawn_x, config.player_z - 1.55);
-        commands.spawn((
-            Projectile {
-                damage: bolt_damage,
-                radius: bolt_radius,
-                speed: bolt_speed,
-                hardened,
-                memory_safe: mods.memory_safe || ferris_bolt,
-                giant,
-                ferris_bolt,
-                lifetime: 1.5,
-            },
-            SimPosition::new(spawn_pos),
-            SimVelocity(Vec2::new(0.0, -bolt_speed)),
-        ));
-        stats.friendly_spawned += 1;
-        fired_any = true;
+        for &vx in spread_vxs {
+            commands.spawn((
+                Projectile {
+                    weapon,
+                    damage: bolt_damage,
+                    radius: bolt_radius,
+                    speed: bolt_speed,
+                    hardened,
+                    memory_safe: mods.memory_safe || ferris_bolt,
+                    giant,
+                    ferris_bolt,
+                    pierce_left,
+                    splash_radius,
+                    hit_entities: Vec::new(),
+                    lifetime: 1.5,
+                },
+                SimPosition::new(spawn_pos),
+                SimVelocity(Vec2::new(vx, -bolt_speed)),
+            ));
+            stats.friendly_spawned += 1;
+            fired_any = true;
+        }
     }
 
     if fired_any {
@@ -354,18 +376,33 @@ pub fn step_crowd_physics(
             }
         }
 
+        let is_boss = matches!(unit.kind, crate::components::UnitKind::Boss(_));
+        let elapsed = time.elapsed_secs();
+
         let forward_y = if unit.team == Team::Friendly {
             -unit.speed * speed_mult
         } else if frozen_enemies {
             0.0
+        } else if is_boss {
+            // Mobile Boss cruises down to upper-mid lane then steadily pressures closer!
+            if pos.current.y < -3.5 {
+                unit.speed * 2.1
+            } else if pos.current.y < 3.5 {
+                unit.speed * 0.45
+            } else {
+                unit.speed * 0.85
+            }
         } else {
             unit.speed * enemy_overclock_mult
         };
 
-        // Friendly champions funnel into the Enemy Monolith; approaching enemies gently steer
-        // toward the player's Tux Squad so they actively attack!
+        // Friendly champions funnel up-lane; mobile Bosses strafe dramatically across the lane;
+        // approaching regular enemies gently steer toward the player's Tux Squad.
         let steer_x = if unit.team == Team::Friendly && pos.current.y < config.enemy_base_z + 5.5 {
             -pos.current.x * 1.1
+        } else if is_boss && !frozen_enemies {
+            let target_x = (elapsed * 0.95).sin() * (config.lane_half_width - 2.3);
+            (target_x - pos.current.x) * 2.1
         } else if unit.team == Team::Enemy
             && !frozen_enemies
             && pos.current.y > config.player_z - 9.5
@@ -375,34 +412,40 @@ pub fn step_crowd_physics(
             0.0
         };
 
-        let desired = Vec2::new(steer_x + sep.x, forward_y + sep.y * 0.45);
+        let sep_weight = if is_boss { 0.15 } else { 1.0 };
+        let desired = Vec2::new(
+            steer_x + sep.x * sep_weight,
+            forward_y + sep.y * 0.45 * sep_weight,
+        );
         vel.0 = vel.0.lerp(desired, 0.35);
         pos.current += vel.0 * dt;
 
-        // Analytical push-out from `iptables` obstacles.
-        for &(obs_center, obs_half) in &obstacles {
-            let rel = pos.current - obs_center;
-            let dx = obs_half.x + unit.radius - rel.x.abs();
-            let dy = obs_half.y + unit.radius - rel.y.abs();
-            if dx > 0.0 && dy > 0.0 {
-                if dx < dy {
-                    pos.current.x += if rel.x >= 0.0 { dx } else { -dx };
-                } else {
-                    pos.current.y += if rel.y >= 0.0 { dy } else { -dy };
+        // Analytical push-out from `iptables` obstacles (mobile Bosses stride right past small barriers).
+        if !is_boss {
+            for &(obs_center, obs_half) in &obstacles {
+                let rel = pos.current - obs_center;
+                let dx = obs_half.x + unit.radius - rel.x.abs();
+                let dy = obs_half.y + unit.radius - rel.y.abs();
+                if dx > 0.0 && dy > 0.0 {
+                    if dx < dy {
+                        pos.current.x += if rel.x >= 0.0 { dx } else { -dx };
+                    } else {
+                        pos.current.y += if rel.y >= 0.0 { dy } else { -dy };
+                    }
                 }
             }
-        }
 
-        // Radial & tangential deflection from rotating `cron` gears.
-        for &(gear_center, gear_r, spin) in &gears {
-            let rel = pos.current - gear_center;
-            let dist = rel.length();
-            let min_d = gear_r + unit.radius + 0.1;
-            if dist < min_d && dist > 1e-4 {
-                let n = rel / dist;
-                pos.current = gear_center + n * min_d;
-                let tangent = Vec2::new(-n.y, n.x) * spin.signum();
-                pos.current += tangent * 2.8 * dt;
+            // Radial & tangential deflection from rotating `cron` gears.
+            for &(gear_center, gear_r, spin) in &gears {
+                let rel = pos.current - gear_center;
+                let dist = rel.length();
+                let min_d = gear_r + unit.radius + 0.1;
+                if dist < min_d && dist > 1e-4 {
+                    let n = rel / dist;
+                    pos.current = gear_center + n * min_d;
+                    let tangent = Vec2::new(-n.y, n.x) * spin.signum();
+                    pos.current += tangent * 2.8 * dt;
+                }
             }
         }
 

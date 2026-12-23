@@ -16,9 +16,9 @@ use bevy::diagnostic::FrameTimeDiagnosticsPlugin;
 use bevy::prelude::*;
 use tuxfighter_sim::TuxFighterSimPlugin;
 use tuxfighter_sim::components::{
-    CaptureRelay, CronGear, DefenderSentinel, DefenseGarrison, EnemyBase, Gate, LaneObstacle,
-    MatchState, MatchStats, PlayerLauncher, PowerUpCrate, Projectile, RepositoryUpgrades,
-    SimConfig, SpeedPad, SwarmUnit,
+    CaptureRelay, CronGear, CursedCrate, DefenderSentinel, DefenseGarrison, EnemyBase, Gate,
+    LaneObstacle, MatchState, MatchStats, PlayerLauncher, PowerUpCrate, Projectile,
+    RepositoryUpgrades, SimConfig, SpeedPad, SwarmUnit, WaveDirector, WeaponCrate,
 };
 use tuxfighter_sim::endless::{EndlessRunState, generate_endless_stage};
 use tuxfighter_sim::heroes::HeroLoadout;
@@ -90,10 +90,13 @@ impl Plugin for TuxFighterAppPlugin {
                     input::gather_player_input,
                     render::attach_sim_visuals,
                     render::attach_projectile_visuals,
+                    render::attach_pickup_visuals,
                     render::animate_scrolling_world,
                     render::sync_dynamic_materials,
+                    render::sync_unit_hp_bars,
                     render::sync_arena_theme,
                     interpolation::interpolate_battle_transforms,
+                    interpolation::interpolate_pickup_crates,
                     interpolation::animate_character_limbs,
                     vfx::spawn_feedback_vfx,
                     vfx::tick_vfx_and_shake,
@@ -109,6 +112,7 @@ impl Plugin for TuxFighterAppPlugin {
                     ui::sync_localized_labels,
                     ui::update_hud_status,
                     ui::update_defender_badge,
+                    ui::update_weapon_and_title_ui,
                     ui::update_ultimate_button,
                     ui::update_repository_drawer,
                     ui::update_overlay_and_toasts,
@@ -126,6 +130,7 @@ fn start_current_stage(
     config: Res<SimConfig>,
     upgrades: Res<RepositoryUpgrades>,
     mut garrison: ResMut<DefenseGarrison>,
+    mut director: ResMut<WaveDirector>,
     mut endless: ResMut<EndlessRunState>,
     mut stats: ResMut<MatchStats>,
     mut powerups: ResMut<ActivePowerUps>,
@@ -142,6 +147,7 @@ fn start_current_stage(
         &config,
         &upgrades,
         &mut garrison,
+        &mut director,
         &mut stats,
         &mut powerups,
     );
@@ -198,6 +204,7 @@ struct StageSpawnRes<'w> {
     upgrades: Res<'w, RepositoryUpgrades>,
     config: Res<'w, SimConfig>,
     garrison: ResMut<'w, DefenseGarrison>,
+    director: ResMut<'w, WaveDirector>,
     endless: ResMut<'w, EndlessRunState>,
     stats: ResMut<'w, MatchStats>,
     powerups: ResMut<'w, ActivePowerUps>,
@@ -223,6 +230,8 @@ fn handle_stage_and_menu_actions(
             With<Gate>,
             With<LaneObstacle>,
             With<PowerUpCrate>,
+            With<WeaponCrate>,
+            With<CursedCrate>,
             With<CronGear>,
             With<SpeedPad>,
             With<CaptureRelay>,
@@ -236,9 +245,24 @@ fn handle_stage_and_menu_actions(
     let upgrades = &spawn_res.upgrades;
     let config = &spawn_res.config;
     let garrison = &mut spawn_res.garrison;
+    let director = &mut spawn_res.director;
     let endless = &mut spawn_res.endless;
     let stats = &mut spawn_res.stats;
     let powerups = &mut spawn_res.powerups;
+
+    // Start playing from the Title screen when tapping PLAY or pressing Enter/Space!
+    if *state.get() == MatchState::Title
+        && !repo_open.0
+        && (queue.start_match
+            || keys.just_pressed(KeyCode::Enter)
+            || keys.just_pressed(KeyCode::Space))
+    {
+        queue.start_match = false;
+        next_state.set(MatchState::Playing);
+        return;
+    }
+    queue.start_match = false;
+
     if keys.just_pressed(KeyCode::Tab) || queue.toggle_repository {
         queue.toggle_repository = false;
         repo_open.0 = !repo_open.0;
@@ -276,7 +300,8 @@ fn handle_stage_and_menu_actions(
     }
 
     if queue.restart_current
-        || (keys.just_pressed(KeyCode::KeyR) && *state.get() != MatchState::Playing)
+        || (keys.just_pressed(KeyCode::KeyR)
+            && !matches!(*state.get(), MatchState::Playing | MatchState::Title))
     {
         queue.restart_current = false;
         if endless.active {
@@ -316,6 +341,7 @@ fn handle_stage_and_menu_actions(
             config,
             upgrades,
             garrison,
+            director,
             stats,
             powerups,
         );
@@ -342,6 +368,7 @@ fn handle_stage_and_menu_actions(
             config,
             upgrades,
             garrison,
+            director,
             stats,
             powerups,
         );

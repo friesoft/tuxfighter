@@ -4,7 +4,7 @@ use rand::Rng;
 use crate::components::{
     CaptureRelay, DefenderSentinel, DefenseGarrison, EnemyBase, Gate, GateKind, MatchState,
     MatchStats, PlayerLauncher, Projectile, SimConfig, SimFeedback, SimPosition, SimVelocity,
-    SwarmUnit, Team, UnitKind,
+    SwarmUnit, Team, UnitKind, WaveDirector,
 };
 use crate::cve::escalate_dirty_wrap;
 use crate::endless::{EndlessRunState, StageMutator};
@@ -37,18 +37,19 @@ pub struct CombatRes<'w> {
     grid: Res<'w, SpatialHashGrid>,
     rng: ResMut<'w, SimRng>,
     garrison: ResMut<'w, DefenseGarrison>,
+    director: ResMut<'w, WaveDirector>,
     stats: ResMut<'w, MatchStats>,
     next_state: ResMut<'w, NextState<MatchState>>,
 }
 
-/// Resolves swept plasma bolt hits (against Enemies, Relays, Upgradeable Gates, and the Enemy
-/// Monolith), Champion clashes, Unified Tux Squad vs. Enemy takedowns, and Win/Lose.
+/// Resolves swept plasma bolt hits (including piercing `gcc -O3` rail slugs & explosive `rm -rf`
+/// splash shells), Champion clashes, Unified Tux Squad vs. Enemy/Boss takedowns, and Victory/Loss.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn resolve_combat_and_victory(
     mut commands: Commands,
     mut res: CombatRes,
     launcher_q: Query<&PlayerLauncher>,
-    projectiles_q: Query<(Entity, &Projectile, &SimPosition)>,
+    mut projectiles_q: Query<(Entity, &mut Projectile, &SimPosition)>,
     mut units_q: Query<(Entity, &mut SwarmUnit, &mut SimPosition), Without<Projectile>>,
     mut squad_q: Query<
         (&mut DefenderSentinel, &SimPosition),
@@ -99,6 +100,7 @@ pub fn resolve_combat_and_victory(
     let grid = &res.grid;
     let rng = &mut res.rng;
     let garrison = &mut res.garrison;
+    let director = &mut res.director;
     let stats = &mut res.stats;
     let next_state = &mut res.next_state;
 
@@ -112,19 +114,20 @@ pub fn resolve_combat_and_victory(
         5.5
     };
 
-    // 1. Swept Plasma Munition Bolt collisions -> Enemies, Relays, Upgradeable Gates, & Monolith!
+    // 1. Swept Plasma Munition Bolt collisions -> Enemies (with pierce & AoE splash!), Relays, Gates, & Legacy Base!
     let mut memory_safe_killed: Vec<Entity> = Vec::new();
     let mut damaged_base = false;
 
-    for (bolt_ent, bolt, bolt_pos) in &projectiles_q {
+    for (bolt_ent, mut bolt, bolt_pos) in &mut projectiles_q {
         let p0 = bolt_pos.previous;
         let p1 = bolt_pos.current;
         let mut consumed = false;
 
-        // 1a. Check ALL Enemy units with generous swept collision (every enemy is 100% attackable!).
+        // 1a. Check ALL Enemy units with generous swept collision (skip already-pierced enemies!).
         let mut best_enemy: Option<(Entity, f32, Vec2)> = None;
         for (enemy_ent, unit, epos) in &units_q {
-            if unit.team != Team::Enemy || unit.hp <= 0.0 {
+            if unit.team != Team::Enemy || unit.hp <= 0.0 || bolt.hit_entities.contains(&enemy_ent)
+            {
                 continue;
             }
             let hit_r = unit.radius + bolt.radius + 0.28;
@@ -135,18 +138,46 @@ pub fn resolve_combat_and_victory(
                 }
             }
         }
-        if let Some((enemy_ent, _, hit_pos)) = best_enemy
-            && let Ok((_, mut unit, _)) = units_q.get_mut(enemy_ent)
-        {
-            unit.hp -= bolt.damage;
-            if bolt.memory_safe && unit.hp <= 0.0 {
-                memory_safe_killed.push(enemy_ent);
+        if let Some((enemy_ent, _, hit_pos)) = best_enemy {
+            if let Ok((_, mut unit, _)) = units_q.get_mut(enemy_ent) {
+                unit.hp -= bolt.damage;
+                if bolt.memory_safe && unit.hp <= 0.0 {
+                    memory_safe_killed.push(enemy_ent);
+                }
             }
+
+            // Explosive `rm -rf` Plasma Cannon AoE splash damage!
+            if bolt.splash_radius > 0.0 {
+                let r_sq = bolt.splash_radius * bolt.splash_radius;
+                let splash_dmg = bolt.damage * 0.65;
+                for (other_ent, mut other_unit, other_pos) in &mut units_q {
+                    if other_ent == enemy_ent
+                        || other_unit.team != Team::Enemy
+                        || other_unit.hp <= 0.0
+                    {
+                        continue;
+                    }
+                    if other_pos.current.distance_squared(hit_pos) <= r_sq {
+                        other_unit.hp -= splash_dmg;
+                        if bolt.memory_safe && other_unit.hp <= 0.0 {
+                            memory_safe_killed.push(other_ent);
+                        }
+                    }
+                }
+            }
+
             feedback.write(SimFeedback::ProjectileHit {
                 pos: hit_pos,
                 positive: false,
             });
-            consumed = true;
+
+            if bolt.pierce_left > 0 {
+                bolt.pierce_left -= 1;
+                bolt.hit_entities.push(enemy_ent);
+                bolt.damage *= 0.85;
+            } else {
+                consumed = true;
+            }
         }
 
         // 1b. Check enemy Capture Relays.
@@ -167,7 +198,7 @@ pub fn resolve_combat_and_victory(
             }
         }
 
-        // 1c. Check upgradeable / cleanseable Gates (shooting red -3 gates upgrades them toward +N!).
+        // 1c. Check upgradeable / cleanseable Gates (requires deliberate focus fire!).
         if !consumed {
             for (mut gate, gpos) in &mut gates_q {
                 let in_x = (p1.x - gpos.current.x).abs() <= gate.half_width;
@@ -187,8 +218,8 @@ pub fn resolve_combat_and_victory(
                     if upgradeable {
                         gate.hit_accumulator += bolt.damage;
                         gate.pulse_timer = 0.14;
-                        if gate.hit_accumulator >= 22.0 {
-                            gate.hit_accumulator -= 22.0;
+                        if gate.hit_accumulator >= 45.0 {
+                            gate.hit_accumulator -= 45.0;
                             match gate.kind {
                                 GateKind::Subtract(n) if n > 1 => {
                                     gate.kind = GateKind::Subtract(n - 1);
@@ -196,7 +227,7 @@ pub fn resolve_combat_and_victory(
                                 GateKind::Subtract(_) | GateKind::Divide(_) => {
                                     gate.kind = GateKind::Add(1);
                                 }
-                                GateKind::Add(n) if n < 12 => {
+                                GateKind::Add(n) if n < 10 => {
                                     gate.kind = GateKind::Add(n + 1);
                                 }
                                 GateKind::TrojanXz {
@@ -225,7 +256,7 @@ pub fn resolve_combat_and_victory(
             }
         }
 
-        // 1d. Check Enemy Monolith Base!
+        // 1d. Legacy EnemyBase collision (for standalone tests).
         if !consumed
             && let Ok((mut base, bpos)) = base_q.single_mut()
             && segment_circle_hit(p0, p1, bpos.current, base.radius + bolt.radius + 0.35)
@@ -331,7 +362,7 @@ pub fn resolve_combat_and_victory(
         }
     }
 
-    // 4. Friendly Champions hitting Enemy Base & Enemies colliding with the Unified Tux Squad!
+    // 4. Friendly Champions hitting Legacy Base & Enemies/Bosses colliding with the Unified Tux Squad!
     let mut player_breached = false;
     let mut base_destroyed = false;
     let mut uaf_echo_spawns: Vec<Vec2> = Vec::new();
@@ -344,7 +375,7 @@ pub fn resolve_combat_and_victory(
     let squad_hit_r = garrison.squad_collision_radius();
     let base_info = base_q.single().ok().map(|(b, p)| (b.radius, p.current));
 
-    for (_entity, mut unit, pos) in &mut units_q {
+    for (_entity, mut unit, mut pos) in &mut units_q {
         if unit.hp <= 0.0 {
             continue;
         }
@@ -378,16 +409,18 @@ pub fn resolve_combat_and_victory(
 
             if hit_squad || crossed_line {
                 if garrison.active_count > 0 {
-                    let is_heavy = matches!(
-                        unit.kind,
+                    let is_boss = matches!(unit.kind, UnitKind::Boss(_));
+                    let raw_loss: usize = match unit.kind {
+                        UnitKind::Boss(_) => 4,
+                        UnitKind::KernelOgre => 3,
                         UnitKind::BloatwareCube
-                            | UnitKind::Root2ShellElite
-                            | UnitKind::DirtyWrapRoot
-                    );
-                    let raw_loss = if is_heavy { 2_usize } else { 1_usize };
+                        | UnitKind::Root2ShellElite
+                        | UnitKind::DirtyWrapRoot => 2,
+                        _ => 1,
+                    };
                     let loss = if garrison.hardened_timer > 0.0 {
-                        if is_heavy {
-                            1
+                        if raw_loss > 1 {
+                            raw_loss.div_ceil(2)
                         } else if rng.0.random_bool(0.5) {
                             0
                         } else {
@@ -398,7 +431,13 @@ pub fn resolve_combat_and_victory(
                     };
 
                     garrison.active_count = garrison.active_count.saturating_sub(loss);
-                    unit.hp = 0.0;
+                    if is_boss {
+                        // Mobile Boss slams the squad, takes counter-damage, and rebounds up-lane!
+                        unit.hp = (unit.hp - 120.0).max(0.0);
+                        pos.current.y = (pos.current.y - 3.6).max(config.enemy_base_z + 2.0);
+                    } else {
+                        unit.hp = 0.0;
+                    }
 
                     // Trigger lunge & hit-recoil animations on nearby Tux Squad members!
                     for (mut member, mpos) in &mut squad_q {
@@ -437,8 +476,11 @@ pub fn resolve_combat_and_victory(
         }
     }
 
-    // 5. Despawn defeated units, charge Tux Squad reinforcements, and spawn TCP UAF echoes.
+    // 5. Despawn defeated units, track Boss HP/defeat, charge reinforcements, and spawn TCP UAF echoes.
     let cve_commit_mult = endless.cve_commit_mult();
+    let mut alive_enemies = 0_usize;
+    let mut boss_alive_hp: Option<(f32, f32)> = None;
+
     for (entity, unit, pos) in &units_q {
         if unit.hp <= 0.0 {
             feedback.write(SimFeedback::UnitDefeated {
@@ -449,7 +491,18 @@ pub fn resolve_combat_and_victory(
                 stats.enemies_defeated += 1;
                 stats.commits_earned += 2;
                 garrison.reinforce_progress = garrison.reinforce_progress.saturating_add(1);
-                if matches!(
+                if matches!(unit.kind, UnitKind::Boss(_)) {
+                    director.boss_defeated = true;
+                    director.boss_hp = 0.0;
+                    stats.commits_earned += 120;
+                    stats.last_advisory =
+                        Some("BOSS DEFEATED! Clear remaining hostiles!".to_string());
+                    stats.advisory_timer = 3.0;
+                    feedback.write(SimFeedback::CveNeutralized { pos: pos.current });
+                } else if matches!(unit.kind, UnitKind::KernelOgre) {
+                    stats.commits_earned += 14;
+                    garrison.reinforce_progress = garrison.reinforce_progress.saturating_add(3);
+                } else if matches!(
                     unit.kind,
                     UnitKind::Root2ShellElite | UnitKind::DirtyWrapRoot
                 ) {
@@ -466,7 +519,17 @@ pub fn resolve_combat_and_victory(
                 }
             }
             commands.entity(entity).despawn();
+        } else if unit.team == Team::Enemy {
+            alive_enemies += 1;
+            if matches!(unit.kind, UnitKind::Boss(_)) {
+                boss_alive_hp = Some((unit.hp, unit.max_hp));
+            }
         }
+    }
+
+    if let Some((bhp, bmax)) = boss_alive_hp {
+        director.boss_hp = bhp;
+        director.boss_max_hp = bmax.max(1.0);
     }
 
     // Defeating enemies steadily reinforces your unified Tux Squad (+1 Tux per threshold)!
@@ -479,6 +542,7 @@ pub fn resolve_combat_and_victory(
     }
 
     for echo_pos in uaf_echo_spawns {
+        alive_enemies += 1;
         let echo = SwarmUnit::spawn_stats(
             Team::Enemy,
             UnitKind::UafEcho,
@@ -492,8 +556,11 @@ pub fn resolve_combat_and_victory(
         ));
     }
 
-    if base_destroyed {
-        let raw_bonus = 100 + (stats.level_index as u32) * 20;
+    let wave_boss_victory =
+        director.active && director.boss_spawned && director.boss_defeated && alive_enemies == 0;
+
+    if wave_boss_victory || base_destroyed {
+        let raw_bonus = 120 + (stats.level_index as u32) * 25;
         let mult = season.modifiers().commits_mult * endless.commits_mult();
         stats.commits_earned += (raw_bonus as f32 * mult).round() as u32;
         next_state.set(MatchState::Victory);

@@ -2,25 +2,46 @@ use bevy::prelude::*;
 use rand::Rng;
 
 use crate::components::{
-    DefenseGarrison, MatchStats, PlayerLauncher, PowerUpCrate, PowerUpKind, Projectile,
-    RepositoryUpgrades, SimConfig, SimFeedback, SimPosition, SwarmUnit, Team,
+    CursedCrate, DefenseGarrison, MatchStats, PlayerLauncher, PowerDownKind, PowerUpCrate,
+    PowerUpKind, Projectile, RepositoryUpgrades, SimConfig, SimFeedback, SimPosition, SwarmUnit,
+    Team, WeaponCrate, WeaponKind,
 };
 use crate::endless::EndlessRunState;
 use crate::gates::SimRng;
 use crate::seasons::ActiveSeason;
 
-/// Active timed mid-match power-up buffs.
+/// Active timed mid-match power-up buffs AND power-down debuffs.
 #[derive(Resource, Debug, Default, Clone)]
 pub struct ActivePowerUps {
     pub overclock_secs: f32,
     pub twin_stream_secs: f32,
     pub giant_swarm_secs: f32,
     pub enemy_freeze_secs: f32,
+    /// Power-Down debuff: `-40%` fire rate (`MemoryLeak`).
+    pub memory_leak_secs: f32,
+    /// Power-Down debuff: `-38%` horizontal squad move speed (`KernelLag`).
+    pub kernel_lag_secs: f32,
 }
 
 impl ActivePowerUps {
     pub fn fire_rate_multiplier(&self) -> f32 {
-        if self.overclock_secs > 0.0 { 2.0 } else { 1.0 }
+        let mut mult = if self.overclock_secs > 0.0 { 2.0 } else { 1.0 };
+        if self.memory_leak_secs > 0.0 {
+            mult *= 0.60;
+        }
+        mult
+    }
+
+    pub fn move_speed_multiplier(&self) -> f32 {
+        if self.kernel_lag_secs > 0.0 {
+            0.62
+        } else {
+            1.0
+        }
+    }
+
+    pub fn has_debuff(&self) -> bool {
+        self.memory_leak_secs > 0.0 || self.kernel_lag_secs > 0.0
     }
 
     pub fn is_twin_stream(&self) -> bool {
@@ -42,10 +63,12 @@ pub fn tick_powerups(time: Res<Time<Fixed>>, mut active: ResMut<ActivePowerUps>)
     active.twin_stream_secs = (active.twin_stream_secs - dt).max(0.0);
     active.giant_swarm_secs = (active.giant_swarm_secs - dt).max(0.0);
     active.enemy_freeze_secs = (active.enemy_freeze_secs - dt).max(0.0);
+    active.memory_leak_secs = (active.memory_leak_secs - dt).max(0.0);
+    active.kernel_lag_secs = (active.kernel_lag_secs - dt).max(0.0);
 }
 
-/// Scrolls Package Crates down the vertical highway and immediately smashes & VANISHES them when
-/// shot by a Tux Squad plasma bolt OR touched by the Tux Squad (or a friendly Champion).
+/// Scrolls rare Package Crates down the vertical highway and immediately smashes & VANISHES them
+/// when shot by a Tux Squad plasma bolt OR touched by the Tux Squad (or a friendly Champion).
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn resolve_powerup_crates(
     mut commands: Commands,
@@ -82,7 +105,6 @@ pub fn resolve_powerup_crates(
 
     for (crate_entity, mut crate_comp, mut crate_pos) in &mut crates_q {
         crate_pos.snapshot();
-        // Scroll crates smoothly down the vertical highway toward the Tux Squad.
         crate_pos.current.y += 2.35 * dt;
         if crate_pos.current.y > config.player_z + 2.4 {
             commands.entity(crate_entity).despawn();
@@ -95,7 +117,7 @@ pub fn resolve_powerup_crates(
         if let Some(spos) = squad_pos
             && garrison.active_count > 0
         {
-            let hit_r = squad_r + crate_comp.radius + 0.40;
+            let hit_r = squad_r + crate_comp.radius + 0.35;
             if spos.distance_squared(crate_pos.current) <= hit_r * hit_r {
                 crate_comp.hp = 0.0;
                 collected = true;
@@ -108,7 +130,7 @@ pub fn resolve_powerup_crates(
                 if spent_bolts.contains(&bolt_ent) {
                     continue;
                 }
-                let hit_r = bolt.radius + crate_comp.radius + 0.30;
+                let hit_r = bolt.radius + crate_comp.radius + 0.28;
                 if crate_pos.current.distance_squared(bolt_pos.current) <= hit_r * hit_r {
                     crate_comp.hp = 0.0;
                     spent_bolts.push(bolt_ent);
@@ -145,12 +167,12 @@ pub fn resolve_powerup_crates(
         commands.entity(bolt_ent).despawn();
     }
 
-    // Periodic scrolling supply drop down the vertical cyber highway during active battles.
+    // Rare mid-match power-up supply drops (no spam!).
     if squad_pos.is_some() {
         garrison.supply_drop_timer -= dt;
         if garrison.supply_drop_timer <= 0.0 {
-            garrison.supply_drop_timer = 11.5;
-            if active_crates < 2 {
+            garrison.supply_drop_timer = 24.5;
+            if active_crates < 1 {
                 let kinds = [
                     PowerUpKind::NiceOverclock,
                     PowerUpKind::TeeTwinStream,
@@ -168,9 +190,9 @@ pub fn resolve_powerup_crates(
                         kind,
                         hp: 1.0,
                         max_hp: 1.0,
-                        radius: 0.80,
+                        radius: 0.78,
                     },
-                    SimPosition::new(Vec2::new(x, config.enemy_base_z + 3.5)),
+                    SimPosition::new(Vec2::new(x, config.enemy_base_z + 3.0)),
                 ));
             }
         }
@@ -179,10 +201,10 @@ pub fn resolve_powerup_crates(
     for (kind, pos) in triggered {
         stats.crates_opened += 1;
         match kind {
-            PowerUpKind::NiceOverclock => active.overclock_secs = 6.0 * dur_mult,
-            PowerUpKind::TeeTwinStream => active.twin_stream_secs = 7.0 * dur_mult,
+            PowerUpKind::NiceOverclock => active.overclock_secs = 5.5 * dur_mult,
+            PowerUpKind::TeeTwinStream => active.twin_stream_secs = 6.0 * dur_mult,
             PowerUpKind::ChmodGiant => {
-                active.giant_swarm_secs = 6.0 * dur_mult;
+                active.giant_swarm_secs = 5.5 * dur_mult;
                 garrison.active_count = (garrison.active_count + 2).min(garrison.max_slots);
                 for (mut unit, _) in &mut units_q {
                     if unit.team == Team::Friendly {
@@ -192,8 +214,8 @@ pub fn resolve_powerup_crates(
                 }
             }
             PowerUpKind::LivepatchDrop => {
-                garrison.hardened_timer = garrison.hardened_timer.max(10.0);
-                garrison.active_count = (garrison.active_count + 2).min(garrison.max_slots);
+                garrison.hardened_timer = garrison.hardened_timer.max(9.0);
+                garrison.active_count = (garrison.active_count + 1).min(garrison.max_slots);
                 for (mut unit, _) in &mut units_q {
                     if unit.team == Team::Friendly {
                         unit.hardened = true;
@@ -203,7 +225,7 @@ pub fn resolve_powerup_crates(
                     feedback.write(SimFeedback::DefenderDeployed { pos: spos });
                 }
             }
-            PowerUpKind::IptablesFreeze => active.enemy_freeze_secs = 4.5 * dur_mult,
+            PowerUpKind::IptablesFreeze => active.enemy_freeze_secs = 4.0 * dur_mult,
             PowerUpKind::KillallPing => {
                 let mut sum = Vec2::ZERO;
                 let mut count = 0.0;
@@ -218,7 +240,7 @@ pub fn resolve_powerup_crates(
                     for (mut unit, upos) in &mut units_q {
                         if unit.team == Team::Enemy && upos.current.distance_squared(target) <= 20.0
                         {
-                            unit.hp -= 140.0;
+                            unit.hp -= 150.0;
                         }
                     }
                 }
@@ -238,4 +260,226 @@ pub fn resolve_powerup_crates(
         stats.advisory_timer = 2.4;
         feedback.write(SimFeedback::PowerUpActivated { kind, pos });
     }
+}
+
+/// Scrolls mid-run Weapon Crates (weak & strong Linux weaponry) AND Cursed Power-Down Crates!
+/// - Weapon Crates: collect by touching OR shooting -> equips the weapon immediately & vanishes!
+/// - Cursed Crates: dodge or SHOOT DOWN cleanly (48 HP) for +15 Commits — touching inflicts a debuff!
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn resolve_weapon_and_cursed_crates(
+    mut commands: Commands,
+    time: Res<Time<Fixed>>,
+    config: Res<SimConfig>,
+    mut rng: ResMut<SimRng>,
+    mut garrison: ResMut<DefenseGarrison>,
+    mut active: ResMut<ActivePowerUps>,
+    launcher_q: Query<&PlayerLauncher>,
+    mut weapon_q: Query<(Entity, &mut WeaponCrate, &mut SimPosition), Without<CursedCrate>>,
+    mut cursed_q: Query<(Entity, &mut CursedCrate, &mut SimPosition), Without<WeaponCrate>>,
+    projectiles_q: Query<
+        (Entity, &Projectile, &SimPosition),
+        (Without<WeaponCrate>, Without<CursedCrate>),
+    >,
+    mut stats: ResMut<MatchStats>,
+    mut feedback: MessageWriter<SimFeedback>,
+) {
+    let dt = time.delta_secs();
+    let squad_pos = launcher_q
+        .single()
+        .ok()
+        .map(|l| Vec2::new(l.x, config.player_z - 0.85));
+    let squad_r = garrison.squad_collision_radius();
+    let mut spent_bolts: Vec<Entity> = Vec::new();
+
+    // 1. Scrolling Weapon Crates (equip on touch OR shoot -> vanish!).
+    let mut active_weapon_crates = 0_usize;
+    for (ent, mut wc, mut pos) in &mut weapon_q {
+        pos.snapshot();
+        pos.current.y += 2.4 * dt;
+        if pos.current.y > config.player_z + 2.4 {
+            commands.entity(ent).despawn();
+            continue;
+        }
+
+        let mut collected = false;
+        if let Some(spos) = squad_pos
+            && garrison.active_count > 0
+        {
+            let hit_r = squad_r + wc.radius + 0.35;
+            if spos.distance_squared(pos.current) <= hit_r * hit_r {
+                collected = true;
+            }
+        }
+        if !collected {
+            for (bolt_ent, bolt, bolt_pos) in &projectiles_q {
+                if spent_bolts.contains(&bolt_ent) {
+                    continue;
+                }
+                let hit_r = bolt.radius + wc.radius + 0.28;
+                if pos.current.distance_squared(bolt_pos.current) <= hit_r * hit_r {
+                    wc.hp -= bolt.damage;
+                    spent_bolts.push(bolt_ent);
+                    if wc.hp <= 0.0 {
+                        collected = true;
+                        break;
+                    }
+                }
+            }
+        }
+
+        if collected {
+            garrison.weapon = wc.kind;
+            stats.crates_opened += 1;
+            stats.last_advisory = Some(format!("WEAPON: {}", wc.kind.hud_label()));
+            stats.advisory_timer = 2.6;
+            feedback.write(SimFeedback::WeaponEquipped {
+                kind: wc.kind,
+                pos: pos.current,
+            });
+            commands.entity(ent).despawn();
+        } else {
+            active_weapon_crates += 1;
+        }
+    }
+
+    // 2. Scrolling Cursed Power-Down Crates (shoot down safely for bonus Commits, or touch = debuff!).
+    let mut active_cursed_crates = 0_usize;
+    for (ent, mut cc, mut pos) in &mut cursed_q {
+        pos.snapshot();
+        pos.current.y += 2.55 * dt;
+        if pos.current.y > config.player_z + 2.4 {
+            commands.entity(ent).despawn();
+            continue;
+        }
+
+        let mut destroyed_by_fire = false;
+        for (bolt_ent, bolt, bolt_pos) in &projectiles_q {
+            if spent_bolts.contains(&bolt_ent) {
+                continue;
+            }
+            let hit_r = bolt.radius + cc.radius + 0.28;
+            if pos.current.distance_squared(bolt_pos.current) <= hit_r * hit_r {
+                cc.hp -= bolt.damage;
+                spent_bolts.push(bolt_ent);
+                feedback.write(SimFeedback::ProjectileHit {
+                    pos: pos.current,
+                    positive: true,
+                });
+                if cc.hp <= 0.0 {
+                    destroyed_by_fire = true;
+                    break;
+                }
+            }
+        }
+
+        if destroyed_by_fire {
+            stats.commits_earned += 15;
+            stats.last_advisory = Some("CURSED CRATE PURGED! +15 Commits".to_string());
+            stats.advisory_timer = 2.0;
+            commands.entity(ent).despawn();
+            continue;
+        }
+
+        if let Some(spos) = squad_pos
+            && garrison.active_count > 0
+        {
+            let hit_r = squad_r + cc.radius + 0.25;
+            if spos.distance_squared(pos.current) <= hit_r * hit_r {
+                match cc.kind {
+                    PowerDownKind::MemoryLeak => active.memory_leak_secs = 7.0,
+                    PowerDownKind::DowngradeWeapon => {
+                        garrison.weapon = garrison.weapon.downgrade();
+                    }
+                    PowerDownKind::KernelLag => active.kernel_lag_secs = 6.5,
+                    PowerDownKind::ForkShrink => {
+                        garrison.active_count = garrison.active_count.saturating_sub(3).max(1);
+                    }
+                }
+                stats.last_advisory = Some(cc.kind.advisory_label().to_string());
+                stats.advisory_timer = 2.8;
+                feedback.write(SimFeedback::PowerDownHit {
+                    kind: cc.kind,
+                    pos: pos.current,
+                });
+                commands.entity(ent).despawn();
+                continue;
+            }
+        }
+
+        active_cursed_crates += 1;
+    }
+
+    for bolt_ent in spent_bolts {
+        commands.entity(bolt_ent).despawn();
+    }
+
+    // 3. Periodic mid-run spawns during active matches.
+    if squad_pos.is_some() {
+        garrison.weapon_drop_timer -= dt;
+        if garrison.weapon_drop_timer <= 0.0 {
+            garrison.weapon_drop_timer = 15.5;
+            if active_weapon_crates < 1 {
+                let kind = roll_midrun_weapon(&mut rng.0, garrison.weapon);
+                let x = rng
+                    .0
+                    .random_range(-(config.lane_half_width - 1.9)..(config.lane_half_width - 1.9));
+                commands.spawn((
+                    WeaponCrate {
+                        kind,
+                        hp: 26.0,
+                        max_hp: 26.0,
+                        radius: 0.82,
+                    },
+                    SimPosition::new(Vec2::new(x, config.enemy_base_z + 2.4)),
+                ));
+            }
+        }
+
+        garrison.cursed_drop_timer -= dt;
+        if garrison.cursed_drop_timer <= 0.0 {
+            garrison.cursed_drop_timer = 13.5;
+            if active_cursed_crates < 1 {
+                let cursed_kinds = [
+                    PowerDownKind::MemoryLeak,
+                    PowerDownKind::DowngradeWeapon,
+                    PowerDownKind::KernelLag,
+                    PowerDownKind::ForkShrink,
+                ];
+                let kind = cursed_kinds[rng.0.random_range(0..cursed_kinds.len())];
+                let x = rng
+                    .0
+                    .random_range(-(config.lane_half_width - 1.9)..(config.lane_half_width - 1.9));
+                commands.spawn((
+                    CursedCrate {
+                        kind,
+                        hp: 48.0,
+                        max_hp: 48.0,
+                        radius: 0.82,
+                    },
+                    SimPosition::new(Vec2::new(x, config.enemy_base_z + 2.4)),
+                ));
+            }
+        }
+    }
+}
+
+fn roll_midrun_weapon(rng: &mut rand_chacha::ChaCha8Rng, current: WeaponKind) -> WeaponKind {
+    for _ in 0..4 {
+        let roll: f32 = rng.random();
+        let candidate = if roll < 0.22 {
+            WeaponKind::PingPistol
+        } else if roll < 0.50 {
+            WeaponKind::GrepTriSpread
+        } else if roll < 0.74 {
+            WeaponKind::GccRailgun
+        } else if roll < 0.90 {
+            WeaponKind::SystemdMinigun
+        } else {
+            WeaponKind::RmRfPlasma
+        };
+        if candidate != current {
+            return candidate;
+        }
+    }
+    WeaponKind::GrepTriSpread
 }

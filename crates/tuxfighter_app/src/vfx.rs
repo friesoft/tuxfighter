@@ -178,6 +178,69 @@ pub fn spawn_feedback_vfx(
                     &mut budget,
                 );
             }
+            SimFeedback::WeaponEquipped { pos, .. } => {
+                shake.add_trauma(0.24);
+                spawn_ring(
+                    &mut commands,
+                    &assets.ring_mesh,
+                    assets.mat_cyan.clone(),
+                    *pos,
+                    0.48,
+                    3.4,
+                    2.0,
+                );
+                spawn_burst(
+                    &mut commands,
+                    &assets.spark_mesh,
+                    assets.mat_gold.clone(),
+                    *pos,
+                    10,
+                    6.8,
+                    &mut budget,
+                );
+            }
+            SimFeedback::PowerDownHit { pos, .. } => {
+                shake.add_trauma(0.42);
+                spawn_ring(
+                    &mut commands,
+                    &assets.ring_mesh,
+                    assets.mat_magenta.clone(),
+                    *pos,
+                    0.50,
+                    3.6,
+                    1.2,
+                );
+                spawn_burst(
+                    &mut commands,
+                    &assets.shard_mesh,
+                    assets.mat_red.clone(),
+                    *pos,
+                    12,
+                    7.2,
+                    &mut budget,
+                );
+            }
+            SimFeedback::BossSpawned { .. } => {
+                shake.add_trauma(0.75);
+                spawn_ring(
+                    &mut commands,
+                    &assets.ring_mesh,
+                    assets.mat_red.clone(),
+                    Vec2::new(0.0, -14.0),
+                    0.85,
+                    7.2,
+                    1.6,
+                );
+                spawn_burst(
+                    &mut commands,
+                    &assets.shard_mesh,
+                    assets.mat_magenta.clone(),
+                    Vec2::new(0.0, -14.0),
+                    18,
+                    9.5,
+                    &mut budget,
+                );
+            }
             SimFeedback::RelayCaptured { pos } | SimFeedback::CveNeutralized { pos } => {
                 shake.add_trauma(0.32);
                 spawn_ring(

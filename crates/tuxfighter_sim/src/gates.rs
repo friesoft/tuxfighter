@@ -53,35 +53,36 @@ pub fn update_gates(
         gate.pulse_timer = (gate.pulse_timer - dt).max(0.0);
     }
 
-    // Spawn rhythmic scrolling gate choice pairs during active battles (only when a launcher exists).
+    // Spawn well-spaced scrolling gate choice pairs during active battles (no clutter!).
     if launcher_q.is_empty() {
         return;
     }
     garrison.gate_wave_timer -= dt;
     if garrison.gate_wave_timer <= 0.0 {
-        garrison.gate_wave_timer = 6.2;
-        if active_scrolling < 4 {
+        garrison.gate_wave_timer = 10.5;
+        if active_scrolling < 2 {
             garrison.gate_wave_seq = garrison.gate_wave_seq.wrapping_add(1);
             let seq = garrison.gate_wave_seq;
             let row_group = (seq as u16).max(1);
-            let z = config.enemy_base_z + 2.2;
+            let z = config.enemy_base_z + 2.0;
             let flip = rng.0.random_bool(0.5);
             let left_x = if flip { -3.35 } else { 3.35 };
             let right_x = -left_x;
 
             let good_kind = match seq % 4 {
                 0 => GateKind::Multiply(2),
-                1 => GateKind::Add(4),
+                1 => GateKind::Add(3),
                 2 => GateKind::Livepatch,
-                _ => GateKind::Add(5),
+                _ => GateKind::Add(4),
             };
-            let risky_kind = match seq % 3 {
-                0 => GateKind::Subtract(3),
+            let risky_kind = match seq % 4 {
+                0 => GateKind::Subtract(4),
                 1 => GateKind::TrojanXz {
                     disguised_mult: 2,
                     cleansed: false,
                 },
-                _ => GateKind::Divide(2),
+                2 => GateKind::Divide(2),
+                _ => GateKind::Subtract(5),
             };
 
             let id_a = ((seq * 2) % 60) as u8;
@@ -96,7 +97,7 @@ pub fn update_gates(
                     sway_amplitude: 0.0,
                     sway_speed: 0.0,
                     phase: 0.0,
-                    scroll_speed: 2.85,
+                    scroll_speed: 2.65,
                     hit_accumulator: 0.0,
                     row_group,
                     repainted_timer: 0.0,
@@ -115,7 +116,7 @@ pub fn update_gates(
                     sway_amplitude: 0.0,
                     sway_speed: 0.0,
                     phase: 0.0,
-                    scroll_speed: 2.85,
+                    scroll_speed: 2.65,
                     hit_accumulator: 0.0,
                     row_group,
                     repainted_timer: 0.0,
