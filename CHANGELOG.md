@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.1](https://github.com/friesoft/tuxfighter/compare/v0.2.0...v0.2.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **ci:** call publish-release.yml via workflow_call from release-please.yml ([eddc66e](https://github.com/friesoft/tuxfighter/commit/eddc66e2ad80dfb066f22bd6b4439ab7371648eb))
+* **web:** probe WebGPU adapter/device and auto-fallback to WebGL2 for Linux Flatpak & iOS Safari ([2ce196a](https://github.com/friesoft/tuxfighter/commit/2ce196a589c72c200b177c1782d6c533470b2ba0))
+
 ## [0.2.0](https://github.com/friesoft/tuxfighter/compare/v0.1.0...v0.2.0) (2026-12-23)
 
 
