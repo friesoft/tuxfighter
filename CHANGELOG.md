@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.2](https://github.com/friesoft/tuxfighter/compare/v0.2.1...v0.2.2) (2026-12-23)
+
+
+### Bug Fixes
+
+* **web:** build separate pure WebGPU and WebGL2 WASM bundles with dynamic loader ([7ca875e](https://github.com/friesoft/tuxfighter/commit/7ca875e431ed5301eb2b8a45d92c2cf612d44889))
+
 ## [0.2.1](https://github.com/friesoft/tuxfighter/compare/v0.2.0...v0.2.1) (2026-12-23)
 
 
