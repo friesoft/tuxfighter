@@ -86,6 +86,10 @@ fn default_screen_shake() -> f32 {
     1.0
 }
 
+fn default_true() -> bool {
+    true
+}
+
 #[derive(Resource, Debug, Clone, Serialize, Deserialize)]
 pub struct AppSettings {
     pub quality: GraphicsQuality,
@@ -101,6 +105,10 @@ pub struct AppSettings {
     pub terminology: TerminologyMode,
     #[serde(default = "default_screen_shake")]
     pub screen_shake: f32,
+    #[serde(default = "default_true")]
+    pub music_enabled: bool,
+    #[serde(default = "default_true")]
+    pub haptics_enabled: bool,
 }
 
 impl Default for AppSettings {
@@ -114,6 +122,8 @@ impl Default for AppSettings {
             show_fps: false,
             terminology: TerminologyMode::Friendly,
             screen_shake: 1.0,
+            music_enabled: true,
+            haptics_enabled: true,
         }
     }
 }

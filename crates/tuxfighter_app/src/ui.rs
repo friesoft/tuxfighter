@@ -2095,6 +2095,30 @@ fn spawn_repository_drawer(commands: &mut Commands) {
                                     save_profile(&profile);
                                 },
                             );
+                            spawn_localized_btn(
+                                row,
+                                UiKey::ToggleMusic,
+                                Color::srgb(0.32, 0.44, 0.62),
+                                |_click: On<PointerClick>,
+                                 mut settings: ResMut<AppSettings>,
+                                 mut profile: ResMut<SaveProfile>| {
+                                    settings.music_enabled = !settings.music_enabled;
+                                    profile.settings = settings.clone();
+                                    save_profile(&profile);
+                                },
+                            );
+                            spawn_localized_btn(
+                                row,
+                                UiKey::ToggleHaptics,
+                                Color::srgb(0.42, 0.36, 0.56),
+                                |_click: On<PointerClick>,
+                                 mut settings: ResMut<AppSettings>,
+                                 mut profile: ResMut<SaveProfile>| {
+                                    settings.haptics_enabled = !settings.haptics_enabled;
+                                    profile.settings = settings.clone();
+                                    save_profile(&profile);
+                                },
+                            );
                         });
                 });
         });

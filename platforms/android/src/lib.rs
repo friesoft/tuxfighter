@@ -21,8 +21,31 @@ mod android_bridge {
     use tuxfighter_app::achievements::{
         PlatformAchievementSink, register_platform_achievement_sink,
     };
+    use tuxfighter_app::audio::{PlatformHapticSink, register_platform_haptic_sink};
     use tuxfighter_app::i18n::set_platform_locale_hint;
     use tuxfighter_app::save::set_platform_save_dir;
+
+    struct AndroidHapticSink {
+        vm: JavaVM,
+        activity: GlobalRef,
+    }
+
+    impl PlatformHapticSink for AndroidHapticSink {
+        fn vibrate(&self, duration_ms: u32, amplitude: u8) {
+            let Ok(mut env) = self.vm.attach_current_thread() else {
+                return;
+            };
+            let _ = env.call_method(
+                self.activity.as_obj(),
+                "onRustTriggerHaptic",
+                "(II)V",
+                &[
+                    JValue::Int(duration_ms.min(120) as i32),
+                    JValue::Int(amplitude as i32),
+                ],
+            );
+        }
+    }
 
     struct AndroidPlayGamesSink {
         vm: JavaVM,
@@ -91,7 +114,7 @@ mod android_bridge {
     }
 
     /// Registers the `MainActivity` JNI reference so Rust can sync achievements to Google Play
-    /// Games Services v2, open the native Play Games trophies overlay, and detect Android locale.
+    /// Games Services v2, trigger native haptics, open Play Games trophies, and detect locale.
     #[unsafe(no_mangle)]
     pub extern "system" fn Java_org_friesoft_tuxfighter_MainActivity_nativeRegisterActivityBridge(
         mut env: JNIEnv,
@@ -106,6 +129,12 @@ mod android_bridge {
             set_platform_save_dir(dir.into());
         }
         if let (Ok(vm), Ok(global_activity)) = (env.get_java_vm(), env.new_global_ref(activity)) {
+            if let Ok(vm2) = env.get_java_vm() {
+                register_platform_haptic_sink(AndroidHapticSink {
+                    vm: vm2,
+                    activity: global_activity.clone(),
+                });
+            }
             register_platform_achievement_sink(AndroidPlayGamesSink {
                 vm,
                 activity: global_activity,

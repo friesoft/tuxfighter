@@ -179,6 +179,8 @@ pub enum UiKey {
     ToggleTerminology,
     CycleScreenShake,
     PlayTutorialBtn,
+    ToggleMusic,
+    ToggleHaptics,
 }
 
 pub fn tr(lang: ResolvedLang, key: UiKey) -> &'static str {
@@ -267,6 +269,10 @@ pub fn tr(lang: ResolvedLang, key: UiKey) -> &'static str {
         (ResolvedLang::De, UiKey::CycleScreenShake) => "KAMERA-SHAKE",
         (ResolvedLang::En, UiKey::PlayTutorialBtn) => "WARM-UP",
         (ResolvedLang::De, UiKey::PlayTutorialBtn) => "TUTORIAL",
+        (ResolvedLang::En, UiKey::ToggleMusic) => "MUSIC ON / OFF",
+        (ResolvedLang::De, UiKey::ToggleMusic) => "MUSIK AN / AUS",
+        (ResolvedLang::En, UiKey::ToggleHaptics) => "HAPTICS ON / OFF",
+        (ResolvedLang::De, UiKey::ToggleHaptics) => "VIBRATION AN / AUS",
     }
 }
 

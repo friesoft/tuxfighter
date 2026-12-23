@@ -68,6 +68,28 @@ class MainActivity : GameActivity() {
         }
     }
 
+    @Suppress("unused")
+    fun onRustTriggerHaptic(durationMs: Int, amplitude: Int) {
+        runCatching {
+            val ms = durationMs.coerceIn(5, 120).toLong()
+            val amp = amplitude.coerceIn(1, 255)
+            val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                getSystemService(android.os.VibratorManager::class.java)?.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                getSystemService(android.content.Context.VIBRATOR_SERVICE) as? android.os.Vibrator
+            }
+            if (vibrator != null && vibrator.hasVibrator()) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    vibrator.vibrate(android.os.VibrationEffect.createOneShot(ms, amp))
+                } else {
+                    @Suppress("DEPRECATION")
+                    vibrator.vibrate(ms)
+                }
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // Register locale & internal filesDir BEFORE GameActivity.onCreate() starts android_main
         // so Rust's initial profile load and language detection see the exact Android paths.

@@ -115,6 +115,7 @@ impl Plugin for TuxFighterAppPlugin {
                 Update,
                 (
                     audio::track_audio_focus,
+                    audio::update_adaptive_music_and_wheel_audio,
                     audio::play_sim_feedback_audio,
                     achievements::track_live_achievements,
                     ui::apply_ui_font_to_all_text,
