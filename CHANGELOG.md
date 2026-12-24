@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.3.0](https://github.com/friesoft/tuxfighter/compare/v0.2.3...v0.3.0) (2026-12-24)
+
+
+### Features
+
+* add 5 long-term fun pillars and visual card overhaul for achievements and menus ([806027c](https://github.com/friesoft/tuxfighter/commit/806027c648b4b2626dd1dd024f7c9ec81c42b80b))
+* add interactive 3D Enemy Showroom with encounter unlocks, turntable, and lore ([a306f14](https://github.com/friesoft/tuxfighter/commit/a306f1450635f9e3f012d35cb9c0836cb1175e4e))
+* **gameplay:** active animated Team-Up mate combat, damage stats, and Stage Crest HUD ([1499589](https://github.com/friesoft/tuxfighter/commit/1499589be5b5738742de01ac046169314d2fde91))
+
 ## [0.2.3](https://github.com/friesoft/tuxfighter/compare/v0.2.2...v0.2.3) (2026-12-23)
 
 
