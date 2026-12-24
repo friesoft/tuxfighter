@@ -180,23 +180,21 @@ pub fn handle_ultimate_trigger(
     launcher.ultimate_charge = 0.0;
     launcher.recoil = 1.0;
 
-    let spawn_pos = Vec2::new(launcher.x, config.player_z - 1.2);
+    let spawn_pos = Vec2::new(launcher.x, config.player_z - 2.6);
     let mods = loadout.modifiers();
+    stats.teamup_activations += 1;
 
-    // Always launch the primary Hero's giant Champion charging up the vertical lane!
-    let mut champ = SwarmUnit::spawn_stats(
-        Team::Friendly,
-        UnitKind::Champion(loadout.primary),
-        true,
-        0.0,
-    );
+    // Launch the Partner Hero (or Primary Champion if solo) as an active combat assist mate!
+    let active_mate = loadout.partner.unwrap_or(loadout.primary);
+    let mut champ =
+        SwarmUnit::spawn_stats(Team::Friendly, UnitKind::Champion(active_mate), true, 0.0);
     champ.speed *= mods.speed_mult * endless.speed_mult();
     champ.max_hp *= endless.hp_mult();
     champ.hp = champ.max_hp;
     commands.spawn((
         champ,
         SimPosition::new(spawn_pos),
-        SimVelocity(Vec2::new(0.0, -5.2)),
+        SimVelocity(Vec2::new(0.0, -3.5)),
     ));
     stats.friendly_spawned += 1;
 
@@ -229,8 +227,13 @@ pub fn handle_ultimate_trigger(
                     }
                 }
                 for (mut unit, mut pos) in &mut units_q {
-                    if unit.team == Team::Enemy {
+                    if unit.team == Team::Enemy && unit.hp > 0.0 {
+                        let applied = unit.hp.min(35.0);
                         unit.hp -= 35.0;
+                        stats.teamup_damage_dealt += applied;
+                        if unit.hp <= 0.0 {
+                            stats.teamup_kills += 1;
+                        }
                         pos.current.y = (pos.current.y - 2.2).max(config.enemy_base_z + 1.0);
                     }
                 }
@@ -253,33 +256,37 @@ pub fn handle_ultimate_trigger(
                 }
             }
             TeamUpKind::UpstreamMerge => {
-                if let Some(partner) = loadout.partner {
-                    let partner_champ = SwarmUnit::spawn_stats(
-                        Team::Friendly,
-                        UnitKind::Champion(partner),
-                        true,
-                        1.5,
-                    );
-                    commands.spawn((
-                        partner_champ,
-                        SimPosition::new(Vec2::new(
-                            (launcher.x + 1.1)
-                                .clamp(-config.lane_half_width + 1.0, config.lane_half_width - 1.0),
-                            config.player_z - 1.2,
-                        )),
-                        SimVelocity(Vec2::new(0.0, -4.4)),
-                    ));
-                    stats.friendly_spawned += 1;
-                }
+                let primary_champ = SwarmUnit::spawn_stats(
+                    Team::Friendly,
+                    UnitKind::Champion(loadout.primary),
+                    true,
+                    1.5,
+                );
+                commands.spawn((
+                    primary_champ,
+                    SimPosition::new(Vec2::new(
+                        (launcher.x + 1.4)
+                            .clamp(-config.lane_half_width + 1.0, config.lane_half_width - 1.0),
+                        config.player_z - 2.6,
+                    )),
+                    SimVelocity(Vec2::new(0.0, -3.5)),
+                ));
+                stats.friendly_spawned += 1;
             }
         }
 
         // Endless Kernel Module: DoubleSudo triggers a second shockwave & Rolling Tux squad!
         let double_sudo_stacks = endless.module_count(KernelModule::DoubleSudo);
         if double_sudo_stacks > 0 {
+            let shock_dmg = 28.0 * double_sudo_stacks as f32;
             for (mut unit, mut pos) in &mut units_q {
-                if unit.team == Team::Enemy {
-                    unit.hp -= 28.0 * double_sudo_stacks as f32;
+                if unit.team == Team::Enemy && unit.hp > 0.0 {
+                    let applied = unit.hp.min(shock_dmg);
+                    unit.hp -= shock_dmg;
+                    stats.teamup_damage_dealt += applied;
+                    if unit.hp <= 0.0 {
+                        stats.teamup_kills += 1;
+                    }
                     pos.current.y = (pos.current.y - 1.8).max(config.enemy_base_z + 1.0);
                 }
             }

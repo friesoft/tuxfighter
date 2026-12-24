@@ -196,14 +196,30 @@ pub fn interpolate_battle_transforms(
         }
 
         let s = base_scale * strength_scale * team_boost;
-        tf.translation = Vec3::new(p.x, 0.44 * s + hop, p.y);
+        let (atk_z, atk_y, atk_pitch, atk_squash) =
+            if unit.team == Team::Friendly && unit.attack_anim_timer > 0.0 {
+                let frac = (unit.attack_anim_timer / 0.32).clamp(0.0, 1.0);
+                let punch = (frac * std::f32::consts::PI).sin();
+                (
+                    -punch * 0.65,
+                    punch * 0.48,
+                    -punch * 0.42,
+                    Vec3::new(1.0 + punch * 0.18, 1.0 + punch * 0.14, 1.0 + punch * 0.22),
+                )
+            } else {
+                (0.0, 0.0, 0.0, Vec3::ONE)
+            };
+
+        tf.translation = Vec3::new(p.x, 0.44 * s + hop + atk_y, p.y + atk_z);
         let yaw = if unit.team == Team::Friendly {
             0.0
         } else {
             std::f32::consts::PI
         };
-        tf.rotation = Quat::from_rotation_y(yaw) * Quat::from_rotation_z(waddle_roll);
-        tf.scale = pop_vec * s;
+        tf.rotation = Quat::from_rotation_y(yaw)
+            * Quat::from_rotation_x(atk_pitch)
+            * Quat::from_rotation_z(waddle_roll);
+        tf.scale = pop_vec * atk_squash * s;
     }
 
     // 3. Animate Unified Tux Squad members: marching waddle, sky drop-in bounce, firing recoil,

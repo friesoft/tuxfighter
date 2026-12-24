@@ -213,7 +213,14 @@ pub fn resolve_combat_and_victory(
             }
             if let Some((enemy_ent, _, hit_pos)) = best_enemy {
                 if let Ok((_, mut unit, _)) = units_q.get_mut(enemy_ent) {
+                    let applied = unit.hp.min(bolt.damage).max(0.0);
                     unit.hp -= bolt.damage;
+                    if bolt.from_teamup {
+                        stats.teamup_damage_dealt += applied;
+                        if applied > 0.0 && unit.hp <= 0.0 {
+                            stats.teamup_kills += 1;
+                        }
+                    }
                     if bolt.memory_safe && unit.hp <= 0.0 {
                         memory_safe_killed.push(enemy_ent);
                     }
@@ -231,7 +238,14 @@ pub fn resolve_combat_and_victory(
                             continue;
                         }
                         if other_pos.current.distance_squared(hit_pos) <= r_sq {
+                            let applied = other_unit.hp.min(splash_dmg).max(0.0);
                             other_unit.hp -= splash_dmg;
+                            if bolt.from_teamup {
+                                stats.teamup_damage_dealt += applied;
+                                if applied > 0.0 && other_unit.hp <= 0.0 {
+                                    stats.teamup_kills += 1;
+                                }
+                            }
                             if bolt.memory_safe && other_unit.hp <= 0.0 {
                                 memory_safe_killed.push(other_ent);
                             }
@@ -371,8 +385,76 @@ pub fn resolve_combat_and_victory(
         commands.entity(obs_ent).despawn();
     }
 
-    // 2. Pairwise melee damage (for Hero Champions & unit tests).
-    let mut damages: Vec<(Entity, f32, bool)> = Vec::new();
+    // 2. Active Team-Up Champion ranged support attacks + pairwise melee combat.
+    //    Team-Up Mates visibly hop, lunge, and fire aimed support bolts at nearby enemies
+    //    (balanced support DPS so they noticeably help without rendering the player obsolete).
+    let enemy_targets: Vec<Vec2> = units_q
+        .iter()
+        .filter(|(_, u, _)| u.team == Team::Enemy && u.hp > 0.0)
+        .map(|(_, _, p)| p.current)
+        .collect();
+
+    for (_, mut unit, pos) in &mut units_q {
+        if unit.team != Team::Friendly || unit.hp <= 0.0 {
+            continue;
+        }
+        let UnitKind::Champion(hero) = unit.kind else {
+            continue;
+        };
+        unit.special_cooldown -= dt;
+        if unit.special_cooldown <= 0.0
+            && let Some(target_pos) = enemy_targets.iter().copied().min_by(|a, b| {
+                a.distance_squared(pos.current)
+                    .total_cmp(&b.distance_squared(pos.current))
+            })
+        {
+            let delta = target_pos - pos.current;
+            let dist_sq = delta.length_squared();
+            if dist_sq <= 16.5 * 16.5 && dist_sq > 0.01 {
+                let dir = delta / dist_sq.sqrt();
+                let bolt_speed = 21.0;
+                let bolt_pos = pos.current + dir * 0.85;
+                let ferris_bolt = matches!(
+                    hero,
+                    crate::components::HeroId::Ferris | crate::components::HeroId::Beastie
+                );
+                let weapon = match hero {
+                    crate::components::HeroId::Ferris | crate::components::HeroId::Beastie => {
+                        crate::components::WeaponKind::GccRailgun
+                    }
+                    crate::components::HeroId::Gopher | crate::components::HeroId::Konqi => {
+                        crate::components::WeaponKind::GrepTriSpread
+                    }
+                    _ => crate::components::WeaponKind::ShPeaShooter,
+                };
+                commands.spawn((
+                    Projectile {
+                        weapon,
+                        damage: 22.0,
+                        radius: 0.30,
+                        speed: bolt_speed,
+                        hardened: true,
+                        memory_safe: mods.memory_safe || ferris_bolt,
+                        giant: false,
+                        ferris_bolt,
+                        pierce_left: 0,
+                        splash_radius: 0.0,
+                        hit_entities: Vec::new(),
+                        lifetime: 1.2,
+                        from_teamup: true,
+                    },
+                    SimPosition::new(bolt_pos),
+                    SimVelocity(dir * bolt_speed),
+                ));
+                unit.attack_anim_timer = 0.32;
+                unit.special_cooldown = 0.58;
+                feedback.write(SimFeedback::UnitFired { pos: bolt_pos });
+            }
+        }
+    }
+
+    let mut damages: Vec<(Entity, f32, bool, bool)> = Vec::new();
+    let mut champ_melee_attackers: Vec<Entity> = Vec::new();
     let mut escalate_targets: Vec<Entity> = Vec::new();
 
     for (entity, unit, pos) in &units_q {
@@ -389,7 +471,12 @@ pub fn resolve_combat_and_victory(
                     let dealt = unit.effective_dps() * dt;
                     let memory_safe_hit =
                         mods.memory_safe || matches!(unit.kind, UnitKind::MiniFerris);
-                    damages.push((other, dealt, memory_safe_hit));
+                    let from_teamup =
+                        unit.team == Team::Friendly && matches!(unit.kind, UnitKind::Champion(_));
+                    damages.push((other, dealt, memory_safe_hit, from_teamup));
+                    if from_teamup {
+                        champ_melee_attackers.push(entity);
+                    }
 
                     if unit.kind == UnitKind::DirtyWrapUnpriv
                         && other_unit.team == Team::Friendly
@@ -402,15 +489,28 @@ pub fn resolve_combat_and_victory(
         });
     }
 
+    for attacker in champ_melee_attackers {
+        if let Ok((_, mut unit, _)) = units_q.get_mut(attacker) {
+            unit.attack_anim_timer = unit.attack_anim_timer.max(0.28);
+        }
+    }
+
     for entity in escalate_targets {
         if let Ok((_, mut unit, _)) = units_q.get_mut(entity) {
             escalate_dirty_wrap(&mut unit);
         }
     }
 
-    for (target, dmg, safe_hit) in damages {
+    for (target, dmg, safe_hit, from_teamup) in damages {
         if let Ok((_, mut unit, _)) = units_q.get_mut(target) {
+            let applied = unit.hp.min(dmg).max(0.0);
             unit.hp -= dmg;
+            if from_teamup && unit.team == Team::Enemy {
+                stats.teamup_damage_dealt += applied;
+                if applied > 0.0 && unit.hp <= 0.0 {
+                    stats.teamup_kills += 1;
+                }
+            }
             if safe_hit && unit.hp <= 0.0 {
                 memory_safe_killed.push(target);
             }

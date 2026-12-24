@@ -598,6 +598,10 @@ pub struct SwarmUnit {
     pub speed_boost_timer: f32,
     /// Visual bounce phase seed for smooth procedural waddle.
     pub anim_phase: f32,
+    /// > 0.0 right after a Team-Up Champion fires or lunges, driving 3D attack animations.
+    pub attack_anim_timer: f32,
+    /// Optional active duration in seconds (> 0.0 for Team-Up Mates; 0.0 = unlimited).
+    pub lifetime: f32,
 }
 
 impl SwarmUnit {
@@ -607,7 +611,7 @@ impl SwarmUnit {
             UnitKind::RollingTux => (18.0, 15.0, 6.8, 0.32),
             UnitKind::MiniFerris => (28.0, 22.0, 5.8, 0.38),
             UnitKind::CompiledTank => (70.0, 20.0, 4.0, 0.50),
-            UnitKind::Champion(_) => (260.0, 75.0, 4.4, 0.88),
+            UnitKind::Champion(_) => (320.0, 38.0, 5.4, 0.88),
             UnitKind::TelemetryDrone => (34.0, 14.0, 5.0, 0.35),
             UnitKind::DrmLock => (58.0, 18.0, 4.3, 0.42),
             UnitKind::BloatwareCube => (145.0, 26.0, 3.25, 0.58),
@@ -629,9 +633,19 @@ impl SwarmUnit {
             strength: 1,
             hardened,
             passed_gates: 0,
-            special_cooldown: 2.5,
+            special_cooldown: if matches!(kind, UnitKind::Champion(_)) {
+                0.25
+            } else {
+                2.5
+            },
             speed_boost_timer: 0.0,
             anim_phase,
+            attack_anim_timer: 0.0,
+            lifetime: if team == Team::Friendly && matches!(kind, UnitKind::Champion(_)) {
+                14.0
+            } else {
+                0.0
+            },
         }
     }
 
@@ -938,6 +952,7 @@ pub struct Projectile {
     pub splash_radius: f32,
     pub hit_entities: Vec<Entity>,
     pub lifetime: f32,
+    pub from_teamup: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -1213,6 +1228,9 @@ pub struct MatchStats {
     pub powerdowns_hit: u32,
     pub stars_earned: u8,
     pub flow_streak: u32,
+    pub teamup_damage_dealt: f32,
+    pub teamup_kills: u32,
+    pub teamup_activations: u32,
     pub elapsed_secs: f32,
     pub last_advisory: Option<String>,
     pub advisory_timer: f32,

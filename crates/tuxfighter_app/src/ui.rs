@@ -157,6 +157,9 @@ pub struct HudTopBar;
 pub struct StageBadgeText;
 
 #[derive(Component)]
+pub struct StageNumberText;
+
+#[derive(Component)]
 pub struct HudHpFill;
 
 #[derive(Component)]
@@ -413,57 +416,117 @@ pub fn spawn_hud(
                 });
             });
 
-            // Sleek centered Fortress icon + Stage + Graphical Monolith HP Bar.
+            // Prominent top-middle sticking-out Stage Crest with big Stage number + Wave/Boss bar.
             top.spawn((
                 Node {
-                    padding: UiRect::axes(Val::Px(8.0), Val::Px(6.0)),
-                    border_radius: BorderRadius::all(Val::Px(10.0)),
+                    margin: UiRect::top(Val::Px(-6.0)),
+                    padding: UiRect::new(Val::Px(12.0), Val::Px(12.0), Val::Px(5.0), Val::Px(7.0)),
+                    border: UiRect::all(Val::Px(2.0)),
+                    border_radius: BorderRadius {
+                        top_left: Val::Px(8.0).into(),
+                        top_right: Val::Px(8.0).into(),
+                        bottom_left: Val::Px(20.0).into(),
+                        bottom_right: Val::Px(20.0).into(),
+                    },
                     align_items: AlignItems::Center,
-                    column_gap: Val::Px(6.0),
+                    column_gap: Val::Px(10.0),
                     ..default()
                 },
-                BackgroundColor(Color::srgba(0.05, 0.08, 0.14, 0.80)),
+                BorderColor::all(Color::srgba(0.32, 0.88, 1.0, 0.85)),
+                BackgroundColor(Color::srgba(0.05, 0.11, 0.22, 0.94)),
             ))
-            .with_children(|pill| {
-                pill.spawn((
-                    ImageNode::new(ui_assets.icon_fortress.clone()),
-                    Node {
-                        width: Val::Px(14.0),
-                        height: Val::Px(14.0),
-                        ..default()
-                    },
-                ));
-                pill.spawn((
-                    StageBadgeText,
-                    Text::new("S01"),
-                    TextFont {
-                        font_size: FontSize::Px(13.0),
-                        ..default()
-                    },
-                    TextColor(Color::srgb(0.65, 0.92, 1.0)),
-                ));
-                pill.spawn((
-                    Node {
-                        width: Val::Px(74.0),
-                        height: Val::Px(10.0),
-                        border_radius: BorderRadius::all(Val::Px(5.0)),
-                        overflow: Overflow::clip(),
-                        ..default()
-                    },
-                    BackgroundColor(Color::srgba(0.18, 0.22, 0.30, 0.92)),
-                ))
-                .with_children(|bar| {
-                    bar.spawn((
-                        HudHpFill,
+            .with_children(|crest| {
+                // Sticking-out inner Stage Number medallion.
+                crest
+                    .spawn((
                         Node {
-                            width: Val::Percent(100.0),
-                            height: Val::Percent(100.0),
-                            border_radius: BorderRadius::all(Val::Px(5.0)),
+                            flex_direction: FlexDirection::Column,
+                            align_items: AlignItems::Center,
+                            justify_content: JustifyContent::Center,
+                            padding: UiRect::axes(Val::Px(9.0), Val::Px(2.0)),
+                            border: UiRect::all(Val::Px(1.5)),
+                            border_radius: BorderRadius::all(Val::Px(11.0)),
                             ..default()
                         },
-                        BackgroundColor(Color::srgb(0.98, 0.26, 0.36)),
-                    ));
-                });
+                        BorderColor::all(Color::srgba(1.0, 0.82, 0.28, 0.90)),
+                        BackgroundColor(Color::srgba(0.14, 0.22, 0.38, 0.96)),
+                    ))
+                    .with_children(|medallion| {
+                        medallion.spawn((
+                            Text::new("STAGE"),
+                            TextFont {
+                                font_size: FontSize::Px(8.5),
+                                ..default()
+                            },
+                            TextColor(Color::srgb(0.72, 0.90, 1.0)),
+                        ));
+                        medallion.spawn((
+                            StageNumberText,
+                            Text::new("01"),
+                            TextFont {
+                                font_size: FontSize::Px(22.0),
+                                ..default()
+                            },
+                            TextColor(Color::srgb(1.0, 0.88, 0.34)),
+                        ));
+                    });
+
+                // Wave / Boss indicator + sleek graphical progress/HP bar.
+                crest
+                    .spawn(Node {
+                        flex_direction: FlexDirection::Column,
+                        align_items: AlignItems::FlexStart,
+                        row_gap: Val::Px(4.0),
+                        ..default()
+                    })
+                    .with_children(|info| {
+                        info.spawn(Node {
+                            align_items: AlignItems::Center,
+                            column_gap: Val::Px(5.0),
+                            ..default()
+                        })
+                        .with_children(|row| {
+                            row.spawn((
+                                ImageNode::new(ui_assets.icon_fortress.clone()),
+                                Node {
+                                    width: Val::Px(13.0),
+                                    height: Val::Px(13.0),
+                                    ..default()
+                                },
+                            ));
+                            row.spawn((
+                                StageBadgeText,
+                                Text::new("W1/3"),
+                                TextFont {
+                                    font_size: FontSize::Px(12.5),
+                                    ..default()
+                                },
+                                TextColor(Color::srgb(0.68, 0.94, 1.0)),
+                            ));
+                        });
+                        info.spawn((
+                            Node {
+                                width: Val::Px(82.0),
+                                height: Val::Px(9.0),
+                                border_radius: BorderRadius::all(Val::Px(5.0)),
+                                overflow: Overflow::clip(),
+                                ..default()
+                            },
+                            BackgroundColor(Color::srgba(0.18, 0.22, 0.30, 0.92)),
+                        ))
+                        .with_children(|bar| {
+                            bar.spawn((
+                                HudHpFill,
+                                Node {
+                                    width: Val::Percent(100.0),
+                                    height: Val::Percent(100.0),
+                                    border_radius: BorderRadius::all(Val::Px(5.0)),
+                                    ..default()
+                                },
+                                BackgroundColor(Color::srgb(0.98, 0.26, 0.36)),
+                            ));
+                        });
+                    });
             });
 
             // Right group: compact Commits coin counter (+ opt-in FPS pill hidden by default).
@@ -2313,10 +2376,21 @@ pub fn update_hud_status(
             Without<OptionalFpsPill>,
         ),
     >,
+    mut stage_num_q: Query<
+        &mut Text,
+        (
+            With<StageNumberText>,
+            Without<StageBadgeText>,
+            Without<CommitsPillText>,
+            Without<OptionalFpsText>,
+            Without<AdvisoryText>,
+        ),
+    >,
     mut stage_badge_q: Query<
         &mut Text,
         (
             With<StageBadgeText>,
+            Without<StageNumberText>,
             Without<CommitsPillText>,
             Without<OptionalFpsText>,
             Without<AdvisoryText>,
@@ -2326,6 +2400,7 @@ pub fn update_hud_status(
         &mut Text,
         (
             With<CommitsPillText>,
+            Without<StageNumberText>,
             Without<StageBadgeText>,
             Without<OptionalFpsText>,
             Without<AdvisoryText>,
@@ -2335,6 +2410,7 @@ pub fn update_hud_status(
         &mut Text,
         (
             With<OptionalFpsText>,
+            Without<StageNumberText>,
             Without<StageBadgeText>,
             Without<CommitsPillText>,
             Without<AdvisoryText>,
@@ -2344,6 +2420,7 @@ pub fn update_hud_status(
         &mut Text,
         (
             With<AdvisoryText>,
+            Without<StageNumberText>,
             Without<StageBadgeText>,
             Without<CommitsPillText>,
             Without<OptionalFpsText>,
@@ -2354,6 +2431,10 @@ pub fn update_hud_status(
         top_node.top = Val::Px(10.0 + layout.safe_insets.top);
         top_node.left = Val::Px(10.0 + layout.safe_insets.left);
         top_node.right = Val::Px(10.0 + layout.safe_insets.right);
+    }
+
+    if let Ok(mut text) = stage_num_q.single_mut() {
+        **text = format!("{:02}", stats.level_index);
     }
 
     if let Ok(mut text) = stage_badge_q.single_mut() {
@@ -2402,9 +2483,9 @@ pub fn update_hud_status(
         **text = format!("{fps:.0} FPS");
     }
 
-    // Transient event alert: cleanly positioned BELOW top HUD bar with safe_insets.top!
+    // Transient event alert: cleanly positioned BELOW the prominent top-middle Stage Crest!
     if let Ok(mut box_node) = adv_box_q.single_mut() {
-        box_node.top = Val::Px(52.0 + layout.safe_insets.top);
+        box_node.top = Val::Px(66.0 + layout.safe_insets.top);
         if stats.advisory_timer > 0.0
             && let Some(ref msg) = stats.last_advisory
         {
@@ -2504,11 +2585,12 @@ pub fn update_weapon_and_title_ui(
         };
     }
     if is_title && let Ok(mut t) = title_stage_q.single_mut() {
-        **t = format!(
-            "Stage {:02} — {}",
-            stats.level_index.max(1),
-            stats.stage_name
-        );
+        let trimmed = stats.stage_name.trim();
+        if trimmed.starts_with("Stage ") || trimmed.starts_with("Endless") {
+            **t = trimmed.to_string();
+        } else {
+            **t = format!("Stage {:02}: {}", stats.level_index.max(1), trimmed);
+        }
     }
 
     if let Ok(mut top) = top_bar_q.single_mut() {
@@ -2551,17 +2633,25 @@ pub fn update_weapon_and_title_ui(
 
 pub fn update_ultimate_button(
     active_lang: Res<ActiveLanguage>,
+    stats: Res<MatchStats>,
     launcher_q: Query<&PlayerLauncher>,
     mut ult_btn_q: Query<&mut BackgroundColor, With<UltimateButton>>,
     mut ult_text_q: Query<&mut Text, With<UltimateButtonText>>,
 ) {
     let lang = active_lang.lang;
+    let dmg = stats.teamup_damage_dealt.round() as u32;
     if let Ok(launcher) = launcher_q.single() {
         let pct = ((launcher.ultimate_charge / launcher.ultimate_max) * 100.0).clamp(0.0, 100.0);
         let ready = launcher.ultimate_charge >= launcher.ultimate_max;
         if let Ok(mut text) = ult_text_q.single_mut() {
             **text = if ready {
-                tr(lang, UiKey::TeamUpReady).to_string()
+                if dmg > 0 {
+                    format!("{} · {dmg} DMG", tr(lang, UiKey::TeamUpReady))
+                } else {
+                    tr(lang, UiKey::TeamUpReady).to_string()
+                }
+            } else if dmg > 0 {
+                format!("{} {pct:.0}% · {dmg} DMG", tr(lang, UiKey::TeamUpCharging))
             } else {
                 format!("{} {pct:.0}%", tr(lang, UiKey::TeamUpCharging))
             };
@@ -3258,13 +3348,18 @@ pub fn update_victory_debrief(
         let stars = stats.stars_earned.clamp(1, 3);
         let filled = "*".repeat(stars as usize);
         let empty = "-".repeat((3 - stars) as usize);
+        let teamup_dmg = stats.teamup_damage_dealt.round() as u32;
+        let teamup_line = format!(
+            "TEAM-UP STATS: {teamup_dmg} DMG · {} KILLS ({}x)\n\n",
+            stats.teamup_kills, stats.teamup_activations
+        );
         let star_line = if active_lang.is_de() {
-            format!("BEWERTUNG: [{filled}{empty}] ({stars}/3 STERNE)\n\n")
+            format!("BEWERTUNG: [{filled}{empty}] ({stars}/3 STERNE)\n")
         } else {
-            format!("STAGE RATING: [{filled}{empty}] ({stars}/3 STARS)\n\n")
+            format!("STAGE RATING: [{filled}{empty}] ({stars}/3 STARS)\n")
         };
         **text = format!(
-            "{star_line}{}",
+            "{star_line}{teamup_line}{}",
             tr_stage_debrief(active_lang.lang, stats.level_index.max(1))
         );
     }

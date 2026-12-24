@@ -649,6 +649,7 @@ mod tests {
                 splash_radius: 0.0,
                 hit_entities: Vec::new(),
                 lifetime: 1.0,
+                from_teamup: false,
             },
             SimPosition::new(Vec2::new(-3.0, 2.5)),
             SimVelocity(Vec2::new(0.0, -42.0)),
@@ -690,6 +691,7 @@ mod tests {
                 splash_radius: 2.55,
                 hit_entities: Vec::new(),
                 lifetime: 1.0,
+                from_teamup: false,
             },
             SimPosition::new(Vec2::new(3.0, 2.4)),
             SimVelocity(Vec2::new(0.0, -26.0)),
@@ -748,6 +750,7 @@ mod tests {
                 splash_radius: 0.0,
                 hit_entities: Vec::new(),
                 lifetime: 1.0,
+                from_teamup: false,
             },
             SimPosition::new(Vec2::new(0.0, 2.6)),
             SimVelocity(Vec2::new(0.0, -32.0)),
@@ -775,6 +778,7 @@ mod tests {
                 splash_radius: 0.0,
                 hit_entities: Vec::new(),
                 lifetime: 1.0,
+                from_teamup: false,
             },
             SimPosition::new(Vec2::new(0.0, 2.6)),
             SimVelocity(Vec2::new(0.0, -32.0)),
@@ -917,6 +921,7 @@ mod tests {
                 splash_radius: 0.0,
                 hit_entities: Vec::new(),
                 lifetime: 1.0,
+                from_teamup: false,
             },
             SimPosition::new(Vec2::new(-4.0, 2.3)),
             SimVelocity(Vec2::new(0.0, -32.0)),
@@ -1180,6 +1185,7 @@ mod tests {
                 splash_radius: 0.0,
                 hit_entities: Vec::new(),
                 lifetime: 1.0,
+                from_teamup: false,
             },
             SimPosition::new(Vec2::new(0.0, 2.5)),
             SimVelocity(Vec2::new(0.0, -32.0)),
@@ -1267,6 +1273,71 @@ mod tests {
         assert!(
             app.world().resource::<TutorialState>().step >= 1,
             "Steering Tux in Beat 0 should advance playable tutorial to Beat 1"
+        );
+    }
+
+    #[test]
+    fn teamup_mate_actively_attacks_enemies_and_tracks_damage_stats() {
+        let mut app = test_app();
+        app.world_mut().spawn((
+            PlayerLauncher {
+                x: 0.0,
+                ultimate_charge: 100.0,
+                ultimate_max: 100.0,
+                ..Default::default()
+            },
+            SimPosition::new(Vec2::new(0.0, 12.0)),
+        ));
+        let enemy = app
+            .world_mut()
+            .spawn((
+                SwarmUnit::spawn_stats(Team::Enemy, UnitKind::BloatwareCube, false, 0.0),
+                SimPosition::new(Vec2::new(1.5, 4.0)),
+                SimVelocity(Vec2::ZERO),
+            ))
+            .id();
+
+        // Trigger Team-Up Ultimate (default CuteTux + Ferris duo).
+        app.world_mut()
+            .resource_mut::<PlayerInputState>()
+            .trigger_ultimate = true;
+        step_fixed(&mut app);
+
+        assert_eq!(app.world().resource::<MatchStats>().teamup_activations, 1);
+
+        // Step ~1.8s: Ferris mate should hunt the enemy, fire aimed support bolts, animate, and deal damage.
+        let mut saw_attack_anim = false;
+        for _ in 0..108 {
+            step_fixed(&mut app);
+            let mut q = app.world_mut().query::<&SwarmUnit>();
+            for u in q.iter(app.world()) {
+                if u.team == Team::Friendly
+                    && matches!(u.kind, UnitKind::Champion(HeroId::Ferris))
+                    && u.attack_anim_timer > 0.0
+                {
+                    saw_attack_anim = true;
+                }
+            }
+        }
+
+        let stats = app.world().resource::<MatchStats>();
+        assert!(
+            saw_attack_anim,
+            "Team-Up mate should visibly trigger attack animations when attacking"
+        );
+        assert!(
+            stats.teamup_damage_dealt >= 20.0,
+            "Team-Up mate should deal meaningful support damage (got {})",
+            stats.teamup_damage_dealt
+        );
+        let enemy_hp = app
+            .world()
+            .get::<SwarmUnit>(enemy)
+            .map(|u| u.hp)
+            .unwrap_or(0.0);
+        assert!(
+            enemy_hp < 145.0,
+            "Enemy should have taken damage from Team-Up mate (hp={enemy_hp})"
         );
     }
 }

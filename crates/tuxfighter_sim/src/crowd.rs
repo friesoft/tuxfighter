@@ -217,6 +217,7 @@ pub fn update_launcher(
                     splash_radius,
                     hit_entities: Vec::new(),
                     lifetime: 1.5,
+                    from_teamup: false,
                 },
                 SimPosition::new(spawn_pos),
                 SimVelocity(Vec2::new(vx, -bolt_speed)),
@@ -320,11 +321,22 @@ pub fn step_crowd_physics(
 
     grid.clear();
     let mut snapshot: Vec<(Entity, Vec2, Team, f32)> = Vec::with_capacity(units_q.iter().len());
+    let mut enemy_positions: Vec<Vec2> = Vec::new();
     for (entity, mut unit, mut pos, _) in &mut units_q {
         pos.snapshot();
         unit.speed_boost_timer = (unit.speed_boost_timer - dt).max(0.0);
+        unit.attack_anim_timer = (unit.attack_anim_timer - dt).max(0.0);
+        if unit.lifetime > 0.0 {
+            unit.lifetime -= dt;
+            if unit.lifetime <= 0.0 {
+                unit.hp = 0.0;
+            }
+        }
         grid.insert(entity, pos.current);
         snapshot.push((entity, pos.current, unit.team, unit.radius));
+        if unit.team == Team::Enemy && unit.hp > 0.0 {
+            enemy_positions.push(pos.current);
+        }
     }
 
     let mut sep_forces: Vec<(Entity, Vec2)> = Vec::with_capacity(snapshot.len());
@@ -384,39 +396,66 @@ pub fn step_crowd_physics(
         }
 
         let is_boss = matches!(unit.kind, crate::components::UnitKind::Boss(_));
+        let is_friendly_champ = unit.team == Team::Friendly
+            && matches!(unit.kind, crate::components::UnitKind::Champion(_));
         let elapsed = time.elapsed_secs();
 
-        let forward_y = if unit.team == Team::Friendly {
-            -unit.speed * speed_mult
-        } else if frozen_enemies {
-            0.0
-        } else if is_boss {
-            // Mobile Boss cruises down to upper-mid lane then steadily pressures closer!
-            if pos.current.y < -3.5 {
-                unit.speed * 2.1
-            } else if pos.current.y < 3.5 {
-                unit.speed * 0.45
+        let (forward_y, steer_x) = if is_friendly_champ {
+            // Active Team-Up Mate: hunts the closest threat in the lane and holds an aggressive
+            // skirmish distance instead of blindly sprinting off the end of the arena!
+            let nearest_enemy = enemy_positions.iter().copied().min_by(|a, b| {
+                a.distance_squared(pos.current)
+                    .total_cmp(&b.distance_squared(pos.current))
+            });
+            if let Some(target) = nearest_enemy {
+                let desired_y =
+                    (target.y + 4.2).clamp(config.enemy_base_z + 3.0, config.player_z - 2.6);
+                let dy = (desired_y - pos.current.y).clamp(-1.0, 1.0) * unit.speed * speed_mult;
+                let dx = ((target.x - pos.current.x) * 2.4).clamp(-unit.speed, unit.speed);
+                (dy, dx)
             } else {
-                unit.speed * 0.85
+                // Patrol smoothly across the mid-lane waiting for the next enemy wave!
+                let patrol_x =
+                    (elapsed * 1.45 + unit.anim_phase).sin() * (config.lane_half_width - 1.8);
+                let patrol_y = config.player_z - 6.0;
+                let dy = (patrol_y - pos.current.y).clamp(-1.0, 1.0) * unit.speed * 0.85;
+                let dx = ((patrol_x - pos.current.x) * 2.0).clamp(-unit.speed, unit.speed);
+                (dy, dx)
             }
         } else {
-            unit.speed * enemy_overclock_mult
-        };
+            let fy = if unit.team == Team::Friendly {
+                -unit.speed * speed_mult
+            } else if frozen_enemies {
+                0.0
+            } else if is_boss {
+                // Mobile Boss cruises down to upper-mid lane then steadily pressures closer!
+                if pos.current.y < -3.5 {
+                    unit.speed * 2.1
+                } else if pos.current.y < 3.5 {
+                    unit.speed * 0.45
+                } else {
+                    unit.speed * 0.85
+                }
+            } else {
+                unit.speed * enemy_overclock_mult
+            };
 
-        // Friendly champions funnel up-lane; mobile Bosses strafe dramatically across the lane;
-        // approaching regular enemies gently steer toward the player's Tux Squad.
-        let steer_x = if unit.team == Team::Friendly && pos.current.y < config.enemy_base_z + 5.5 {
-            -pos.current.x * 1.1
-        } else if is_boss && !frozen_enemies {
-            let target_x = (elapsed * 0.95).sin() * (config.lane_half_width - 2.3);
-            (target_x - pos.current.x) * 2.1
-        } else if unit.team == Team::Enemy
-            && !frozen_enemies
-            && pos.current.y > config.player_z - 9.5
-        {
-            (player_x - pos.current.x).clamp(-2.8, 2.8) * 0.65
-        } else {
-            0.0
+            // Friendly units funnel up-lane; mobile Bosses strafe dramatically across the lane;
+            // approaching regular enemies gently steer toward the player's Tux Squad.
+            let sx = if unit.team == Team::Friendly && pos.current.y < config.enemy_base_z + 5.5 {
+                -pos.current.x * 1.1
+            } else if is_boss && !frozen_enemies {
+                let target_x = (elapsed * 0.95).sin() * (config.lane_half_width - 2.3);
+                (target_x - pos.current.x) * 2.1
+            } else if unit.team == Team::Enemy
+                && !frozen_enemies
+                && pos.current.y > config.player_z - 9.5
+            {
+                (player_x - pos.current.x).clamp(-2.8, 2.8) * 0.65
+            } else {
+                0.0
+            };
+            (fy, sx)
         };
 
         let sep_weight = if is_boss { 0.15 } else { 1.0 };
