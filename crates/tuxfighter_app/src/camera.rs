@@ -147,6 +147,7 @@ pub fn update_adaptive_camera(
     state: Res<State<tuxfighter_sim::components::MatchState>>,
     config: Res<SimConfig>,
     shake: Res<CameraShake>,
+    showroom: Res<crate::ui::ShowroomModal>,
     launcher_q: Query<&PlayerLauncher>,
     mut base_pose: ResMut<BaseCameraPose>,
     mut layout: ResMut<DisplayLayoutInfo>,
@@ -215,6 +216,18 @@ pub fn update_adaptive_camera(
         let eye = Vec3::new(0.0, dist * pitch.sin(), target_z + dist * pitch.cos());
         base_pose.eye = eye;
         base_pose.target = target;
+    }
+
+    // When the 3D Enemy Showroom is open, frame the glowing turntable pedestal off to the side
+    // so the inspected enemy/Boss fills the upper-center viewport cleanly above the info card!
+    if showroom.open {
+        let aspect = layout.aspect.clamp(0.45, 2.4);
+        let dist = if aspect < 0.85 { 7.4 } else { 5.9 };
+        let showroom_center = Vec3::new(62.0, 0.0, 0.0);
+        let eye = showroom_center + Vec3::new(0.0, 2.35, dist);
+        let target = showroom_center + Vec3::new(0.0, 0.35, 0.0);
+        *transform = Transform::from_translation(eye).looking_at(target, Vec3::Y);
+        return;
     }
 
     // Smooth horizontal parallax follow as the player steers Cute Tux across the vertical highway,

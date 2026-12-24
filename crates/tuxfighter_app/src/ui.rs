@@ -77,6 +77,25 @@ pub struct RepositoryMenuOpen(pub bool);
 pub struct IntroModalOpen(pub bool);
 
 #[derive(Resource)]
+pub struct ShowroomModal {
+    pub open: bool,
+    pub selected_index: usize,
+    pub yaw: f32,
+    pub auto_spin: bool,
+}
+
+impl Default for ShowroomModal {
+    fn default() -> Self {
+        Self {
+            open: false,
+            selected_index: 0,
+            yaw: 0.35,
+            auto_spin: true,
+        }
+    }
+}
+
+#[derive(Resource)]
 pub struct DistroWheelModal {
     pub open: bool,
     pub spinning: bool,
@@ -384,6 +403,33 @@ pub struct AchievementCardProgText(pub usize);
 
 #[derive(Component, Clone, Copy)]
 pub struct SettingValueText(pub u8);
+
+#[derive(Component)]
+pub struct ShowroomOverlay;
+
+#[derive(Component)]
+pub struct ShowroomCountText;
+
+#[derive(Component)]
+pub struct ShowroomNameText;
+
+#[derive(Component)]
+pub struct ShowroomRoleText;
+
+#[derive(Component)]
+pub struct ShowroomDescText;
+
+#[derive(Component)]
+pub struct ShowroomTipText;
+
+#[derive(Component, Clone, Copy)]
+pub struct ShowroomStatFill(pub u8);
+
+#[derive(Component, Clone, Copy)]
+pub struct ShowroomChip(pub usize);
+
+#[derive(Component, Clone, Copy)]
+pub struct ShowroomChipText(pub usize);
 
 /// Applies the bundled full-glyph UI font to every newly spawned UI text node so Bevy never falls
 /// back to its ASCII-only default font (preventing square tofu boxes on German umlauts/symbols).
@@ -1024,6 +1070,43 @@ pub fn spawn_hud(
                             TextColor(Color::srgb(1.0, 0.94, 0.62)),
                         ));
                     });
+
+                    row.spawn((
+                        Node {
+                            padding: UiRect::axes(Val::Px(20.0), Val::Px(14.0)),
+                            border: UiRect::all(Val::Px(2.0)),
+                            border_radius: BorderRadius::all(Val::Px(14.0)),
+                            align_items: AlignItems::Center,
+                            column_gap: Val::Px(8.0),
+                            ..default()
+                        },
+                        BorderColor::all(Color::srgb(0.98, 0.42, 0.56)),
+                        BackgroundColor(Color::srgb(0.42, 0.12, 0.24)),
+                    ))
+                    .observe(
+                        |_click: On<PointerClick>, mut showroom: ResMut<ShowroomModal>| {
+                            showroom.open = true;
+                            showroom.auto_spin = true;
+                        },
+                    )
+                    .with_children(|btn| {
+                        btn.spawn((
+                            ImageNode::new(ui_assets.icon_fortress.clone()),
+                            Node {
+                                width: Val::Px(20.0),
+                                height: Val::Px(20.0),
+                                ..default()
+                            },
+                        ));
+                        btn.spawn((
+                            Text::new("SHOWROOM"),
+                            TextFont {
+                                font_size: FontSize::Px(18.0),
+                                ..default()
+                            },
+                            TextColor(Color::srgb(1.0, 0.88, 0.92)),
+                        ));
+                    });
                 });
 
             // Secondary row: Editor Path & Distro Wheel + How To Play briefing.
@@ -1642,6 +1725,7 @@ pub fn spawn_hud(
     spawn_repository_drawer(&mut commands, &ui_assets);
     spawn_intro_modal(&mut commands);
     spawn_distro_wheel_modal(&mut commands, &ui_assets);
+    spawn_enemy_showroom_overlay(&mut commands, &ui_assets);
     commands.insert_resource(ui_assets);
 }
 
@@ -2929,6 +3013,49 @@ fn spawn_repository_drawer(commands: &mut Commands, ui_assets: &UiAssets) {
                                     },
                                 ))
                                 .with_children(|codex| {
+                                    // Prominent 3D Enemy Showroom launch card!
+                                    codex
+                                        .spawn((
+                                            Node {
+                                                width: Val::Percent(100.0),
+                                                padding: UiRect::axes(Val::Px(14.0), Val::Px(11.0)),
+                                                justify_content: JustifyContent::Center,
+                                                align_items: AlignItems::Center,
+                                                column_gap: Val::Px(10.0),
+                                                border: UiRect::all(Val::Px(2.0)),
+                                                border_radius: BorderRadius::all(Val::Px(13.0)),
+                                                ..default()
+                                            },
+                                            BorderColor::all(Color::srgb(0.98, 0.42, 0.56)),
+                                            BackgroundColor(Color::srgb(0.36, 0.11, 0.22)),
+                                        ))
+                                        .observe(
+                                            |_click: On<PointerClick>,
+                                             mut repo_open: ResMut<RepositoryMenuOpen>,
+                                             mut showroom: ResMut<ShowroomModal>| {
+                                                repo_open.0 = false;
+                                                showroom.open = true;
+                                                showroom.auto_spin = true;
+                                            },
+                                        )
+                                        .with_children(|btn| {
+                                            btn.spawn((
+                                                ImageNode::new(ui_assets.icon_fortress.clone()),
+                                                Node {
+                                                    width: Val::Px(19.0),
+                                                    height: Val::Px(19.0),
+                                                    ..default()
+                                                },
+                                            ));
+                                            btn.spawn((
+                                                Text::new("OPEN 3D ENEMY SHOWROOM"),
+                                                TextFont {
+                                                    font_size: FontSize::Px(14.5),
+                                                    ..default()
+                                                },
+                                                TextColor(Color::srgb(1.0, 0.90, 0.94)),
+                                            ));
+                                        });
                                     for stage_idx in 0..10 {
                                         codex
                                             .spawn((
@@ -3706,6 +3833,7 @@ pub fn update_weapon_and_title_ui(
     repo_open: Res<RepositoryMenuOpen>,
     intro_open: Res<IntroModalOpen>,
     wheel: Res<DistroWheelModal>,
+    showroom: Res<ShowroomModal>,
     settings: Res<AppSettings>,
     active_lang: Res<ActiveLanguage>,
     stats: Res<MatchStats>,
@@ -3751,18 +3879,19 @@ pub fn update_weapon_and_title_ui(
     mut weapon_text_q: Query<&mut Text, (With<WeaponBadgeText>, Without<TitleStageText>)>,
 ) {
     let is_title = *state.get() == MatchState::Title;
-    let battle_display = if is_title {
+    let battle_display = if is_title || showroom.open {
         Display::None
     } else {
         Display::Flex
     };
 
     if let Ok(mut title_node) = title_overlay_q.single_mut() {
-        title_node.display = if is_title && !repo_open.0 && !intro_open.0 && !wheel.open {
-            Display::Flex
-        } else {
-            Display::None
-        };
+        title_node.display =
+            if is_title && !repo_open.0 && !intro_open.0 && !wheel.open && !showroom.open {
+                Display::Flex
+            } else {
+                Display::None
+            };
     }
     if is_title && let Ok(mut t) = title_stage_q.single_mut() {
         let trimmed = stats.stage_name.trim();
@@ -5356,5 +5485,578 @@ pub fn update_perk_draft_and_fun_ui(
     }
     for (slot, mut desc) in &mut card_desc_q {
         **desc = draft.choices[slot.0].desc(is_de).to_string();
+    }
+}
+
+fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &UiAssets) {
+    commands
+        .spawn((
+            ShowroomOverlay,
+            Node {
+                position_type: PositionType::Absolute,
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                flex_direction: FlexDirection::Column,
+                justify_content: JustifyContent::SpaceBetween,
+                align_items: AlignItems::Center,
+                padding: UiRect::all(Val::Px(14.0)),
+                display: Display::None,
+                ..default()
+            },
+        ))
+        .with_children(|root| {
+            // Top floating Showroom Header Bar (transparent center below keeps 3D pedestal clear!)
+            root.spawn((
+                Node {
+                    width: Val::Percent(100.0),
+                    max_width: Val::Px(760.0),
+                    padding: UiRect::axes(Val::Px(14.0), Val::Px(10.0)),
+                    justify_content: JustifyContent::SpaceBetween,
+                    align_items: AlignItems::Center,
+                    flex_wrap: FlexWrap::Wrap,
+                    column_gap: Val::Px(8.0),
+                    row_gap: Val::Px(6.0),
+                    border: UiRect::all(Val::Px(1.8)),
+                    border_radius: BorderRadius::all(Val::Px(14.0)),
+                    ..default()
+                },
+                BorderColor::all(Color::srgba(0.98, 0.42, 0.56, 0.78)),
+                BackgroundColor(Color::srgba(0.06, 0.09, 0.17, 0.90)),
+            ))
+            .with_children(|top| {
+                top.spawn(Node {
+                    align_items: AlignItems::Center,
+                    column_gap: Val::Px(9.0),
+                    ..default()
+                })
+                .with_children(|left| {
+                    left.spawn((
+                        ImageNode::new(ui_assets.icon_fortress.clone()),
+                        Node {
+                            width: Val::Px(20.0),
+                            height: Val::Px(20.0),
+                            ..default()
+                        },
+                    ));
+                    left.spawn((
+                        Text::new("3D ENEMY SHOWROOM"),
+                        TextFont {
+                            font_size: FontSize::Px(16.5),
+                            ..default()
+                        },
+                        TextColor(Color::srgb(1.0, 0.86, 0.92)),
+                    ));
+                    left.spawn((
+                        ShowroomCountText,
+                        Text::new("0 / 11"),
+                        TextFont {
+                            font_size: FontSize::Px(13.0),
+                            ..default()
+                        },
+                        TextColor(Color::srgb(0.45, 0.94, 1.0)),
+                    ));
+                });
+
+                top.spawn(Node {
+                    align_items: AlignItems::Center,
+                    column_gap: Val::Px(7.0),
+                    ..default()
+                })
+                .with_children(|right| {
+                    right
+                        .spawn((
+                            Node {
+                                padding: UiRect::axes(Val::Px(10.0), Val::Px(6.0)),
+                                border_radius: BorderRadius::all(Val::Px(8.0)),
+                                ..default()
+                            },
+                            BackgroundColor(Color::srgb(0.16, 0.36, 0.58)),
+                        ))
+                        .observe(
+                            |_click: On<PointerClick>, mut showroom: ResMut<ShowroomModal>| {
+                                showroom.auto_spin = !showroom.auto_spin;
+                            },
+                        )
+                        .with_children(|b| {
+                            b.spawn((
+                                Text::new("AUTO SPIN"),
+                                TextFont {
+                                    font_size: FontSize::Px(12.0),
+                                    ..default()
+                                },
+                                TextColor(Color::WHITE),
+                            ));
+                        });
+
+                    right
+                        .spawn((
+                            Node {
+                                padding: UiRect::axes(Val::Px(14.0), Val::Px(6.0)),
+                                border_radius: BorderRadius::all(Val::Px(8.0)),
+                                ..default()
+                            },
+                            BackgroundColor(Color::srgb(0.62, 0.18, 0.28)),
+                        ))
+                        .observe(
+                            |_click: On<PointerClick>, mut showroom: ResMut<ShowroomModal>| {
+                                showroom.open = false;
+                            },
+                        )
+                        .with_children(|b| {
+                            b.spawn((
+                                LocalizedLabel(UiKey::CloseBtn),
+                                Text::new("CLOSE"),
+                                TextFont {
+                                    font_size: FontSize::Px(12.5),
+                                    ..default()
+                                },
+                                TextColor(Color::WHITE),
+                            ));
+                        });
+                });
+            });
+
+            // Bottom Inspector Card (Enemy Selector Chips + Stats + Description & Tactical Tip)
+            root.spawn((
+                Node {
+                    width: Val::Percent(100.0),
+                    max_width: Val::Px(760.0),
+                    padding: UiRect::all(Val::Px(14.0)),
+                    flex_direction: FlexDirection::Column,
+                    row_gap: Val::Px(9.0),
+                    border: UiRect::all(Val::Px(2.0)),
+                    border_radius: BorderRadius::all(Val::Px(16.0)),
+                    ..default()
+                },
+                BorderColor::all(Color::srgba(0.38, 0.84, 1.0, 0.70)),
+                BackgroundColor(Color::srgba(0.05, 0.09, 0.17, 0.92)),
+            ))
+            .with_children(|card| {
+                // Row 1: Name + Threat Role Badge + Prev / Spin / Next buttons
+                card.spawn(Node {
+                    width: Val::Percent(100.0),
+                    justify_content: JustifyContent::SpaceBetween,
+                    align_items: AlignItems::Center,
+                    flex_wrap: FlexWrap::Wrap,
+                    column_gap: Val::Px(8.0),
+                    row_gap: Val::Px(6.0),
+                    ..default()
+                })
+                .with_children(|hdr| {
+                    hdr.spawn(Node {
+                        align_items: AlignItems::Center,
+                        flex_wrap: FlexWrap::Wrap,
+                        column_gap: Val::Px(8.0),
+                        ..default()
+                    })
+                    .with_children(|title_grp| {
+                        title_grp.spawn((
+                            ShowroomNameText,
+                            Text::new("Telemetry Spy-Drone"),
+                            TextFont {
+                                font_size: FontSize::Px(18.0),
+                                ..default()
+                            },
+                            TextColor(Color::WHITE),
+                        ));
+                        title_grp.spawn((
+                            ShowroomRoleText,
+                            Text::new("[FAST SCOUT]"),
+                            TextFont {
+                                font_size: FontSize::Px(12.5),
+                                ..default()
+                            },
+                            TextColor(Color::srgb(1.0, 0.82, 0.34)),
+                        ));
+                    });
+
+                    hdr.spawn(Node {
+                        column_gap: Val::Px(6.0),
+                        ..default()
+                    })
+                    .with_children(|nav| {
+                        for (label, delta_yaw, delta_idx) in [
+                            ("< PREV", 0.0_f32, -1_isize),
+                            ("TURN <", -0.65_f32, 0_isize),
+                            ("TURN >", 0.65_f32, 0_isize),
+                            ("NEXT >", 0.0_f32, 1_isize),
+                        ] {
+                            nav.spawn((
+                                Node {
+                                    padding: UiRect::axes(Val::Px(9.0), Val::Px(5.0)),
+                                    border_radius: BorderRadius::all(Val::Px(7.0)),
+                                    ..default()
+                                },
+                                BackgroundColor(Color::srgb(0.14, 0.24, 0.40)),
+                            ))
+                            .observe(
+                                move |_click: On<PointerClick>,
+                                      mut showroom: ResMut<ShowroomModal>| {
+                                    if delta_idx != 0 {
+                                        let len = crate::save::SHOWROOM_ENEMIES.len() as isize;
+                                        let next =
+                                            (showroom.selected_index as isize + delta_idx)
+                                                .rem_euclid(len)
+                                                as usize;
+                                        showroom.selected_index = next;
+                                    } else {
+                                        showroom.auto_spin = false;
+                                        showroom.yaw += delta_yaw;
+                                    }
+                                },
+                            )
+                            .with_children(|b| {
+                                b.spawn((
+                                    Text::new(label),
+                                    TextFont {
+                                        font_size: FontSize::Px(11.5),
+                                        ..default()
+                                    },
+                                    TextColor(Color::WHITE),
+                                ));
+                            });
+                        }
+                    });
+                });
+
+                // Row 2: 3 Visual Stat Bars (HP, POWER, SPEED)
+                card.spawn(Node {
+                    width: Val::Percent(100.0),
+                    flex_wrap: FlexWrap::Wrap,
+                    column_gap: Val::Px(12.0),
+                    row_gap: Val::Px(6.0),
+                    ..default()
+                })
+                .with_children(|stats_row| {
+                    for (slot, label, col) in [
+                        (0_u8, "HP", Color::srgb(0.28, 0.92, 0.54)),
+                        (1_u8, "POWER", Color::srgb(0.98, 0.42, 0.34)),
+                        (2_u8, "SPEED", Color::srgb(0.30, 0.84, 1.0)),
+                    ] {
+                        stats_row
+                            .spawn(Node {
+                                flex_grow: 1.0,
+                                flex_basis: Val::Px(160.0),
+                                align_items: AlignItems::Center,
+                                column_gap: Val::Px(6.0),
+                                ..default()
+                            })
+                            .with_children(|item| {
+                                item.spawn((
+                                    Text::new(label),
+                                    TextFont {
+                                        font_size: FontSize::Px(11.5),
+                                        ..default()
+                                    },
+                                    TextColor(Color::srgb(0.76, 0.86, 0.98)),
+                                ));
+                                item.spawn((
+                                    Node {
+                                        flex_grow: 1.0,
+                                        height: Val::Px(8.0),
+                                        border_radius: BorderRadius::all(Val::Px(4.0)),
+                                        overflow: Overflow::clip(),
+                                        ..default()
+                                    },
+                                    BackgroundColor(Color::srgb(0.08, 0.12, 0.22)),
+                                ))
+                                .with_children(|track| {
+                                    track.spawn((
+                                        ShowroomStatFill(slot),
+                                        Node {
+                                            width: Val::Percent(30.0),
+                                            height: Val::Percent(100.0),
+                                            border_radius: BorderRadius::all(Val::Px(4.0)),
+                                            ..default()
+                                        },
+                                        BackgroundColor(col),
+                                    ));
+                                });
+                            });
+                    }
+                });
+
+                // Row 3: Description + Tactical Tip
+                card.spawn((
+                    ShowroomDescText,
+                    Text::new(""),
+                    TextFont {
+                        font_size: FontSize::Px(13.0),
+                        ..default()
+                    },
+                    TextColor(Color::srgb(0.92, 0.96, 1.0)),
+                ));
+                card.spawn((
+                    ShowroomTipText,
+                    Text::new(""),
+                    TextFont {
+                        font_size: FontSize::Px(12.0),
+                        ..default()
+                    },
+                    TextColor(Color::srgb(0.54, 0.96, 0.74)),
+                ));
+
+                // Row 4: 11 Enemy Selector Chips
+                card.spawn(Node {
+                    width: Val::Percent(100.0),
+                    flex_wrap: FlexWrap::Wrap,
+                    column_gap: Val::Px(5.0),
+                    row_gap: Val::Px(5.0),
+                    ..default()
+                })
+                .with_children(|chips| {
+                    for idx in 0..crate::save::SHOWROOM_ENEMIES.len() {
+                        chips
+                            .spawn((
+                                ShowroomChip(idx),
+                                Node {
+                                    padding: UiRect::axes(Val::Px(8.0), Val::Px(5.0)),
+                                    border: UiRect::all(Val::Px(1.5)),
+                                    border_radius: BorderRadius::all(Val::Px(8.0)),
+                                    ..default()
+                                },
+                                BorderColor::all(Color::srgba(0.36, 0.50, 0.72, 0.50)),
+                                BackgroundColor(Color::srgb(0.10, 0.15, 0.25)),
+                            ))
+                            .observe(
+                                move |_click: On<PointerClick>,
+                                      mut showroom: ResMut<ShowroomModal>| {
+                                    showroom.selected_index = idx;
+                                },
+                            )
+                            .with_children(|c| {
+                                c.spawn((
+                                    ShowroomChipText(idx),
+                                    Text::new(format!("#{:02}", idx + 1)),
+                                    TextFont {
+                                        font_size: FontSize::Px(11.0),
+                                        ..default()
+                                    },
+                                    TextColor(Color::WHITE),
+                                ));
+                            });
+                    }
+                });
+            });
+        });
+}
+
+/// Synchronizes the 3D Enemy Showroom overlay, selector chips, visual stat bars, and EN/DE
+/// descriptions (showing locked `???` intel for enemies not yet fought in battle).
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn update_showroom_ui(
+    keys: Res<ButtonInput<KeyCode>>,
+    profile: Res<SaveProfile>,
+    active_lang: Res<ActiveLanguage>,
+    mut showroom: ResMut<ShowroomModal>,
+    mut overlay_q: Query<&mut Node, (With<ShowroomOverlay>, Without<ShowroomStatFill>)>,
+    mut count_q: Query<
+        &mut Text,
+        (
+            With<ShowroomCountText>,
+            Without<ShowroomNameText>,
+            Without<ShowroomRoleText>,
+            Without<ShowroomDescText>,
+            Without<ShowroomTipText>,
+            Without<ShowroomChipText>,
+        ),
+    >,
+    mut name_q: Query<
+        &mut Text,
+        (
+            With<ShowroomNameText>,
+            Without<ShowroomCountText>,
+            Without<ShowroomRoleText>,
+            Without<ShowroomDescText>,
+            Without<ShowroomTipText>,
+            Without<ShowroomChipText>,
+        ),
+    >,
+    mut role_q: Query<
+        (&mut Text, &mut TextColor),
+        (
+            With<ShowroomRoleText>,
+            Without<ShowroomCountText>,
+            Without<ShowroomNameText>,
+            Without<ShowroomDescText>,
+            Without<ShowroomTipText>,
+            Without<ShowroomChipText>,
+        ),
+    >,
+    mut desc_q: Query<
+        &mut Text,
+        (
+            With<ShowroomDescText>,
+            Without<ShowroomCountText>,
+            Without<ShowroomNameText>,
+            Without<ShowroomRoleText>,
+            Without<ShowroomTipText>,
+            Without<ShowroomChipText>,
+        ),
+    >,
+    mut tip_q: Query<
+        &mut Text,
+        (
+            With<ShowroomTipText>,
+            Without<ShowroomCountText>,
+            Without<ShowroomNameText>,
+            Without<ShowroomRoleText>,
+            Without<ShowroomDescText>,
+            Without<ShowroomChipText>,
+        ),
+    >,
+    mut stat_bar_q: Query<(&ShowroomStatFill, &mut Node), Without<ShowroomOverlay>>,
+    mut chip_q: Query<(&ShowroomChip, &mut BackgroundColor, &mut BorderColor)>,
+    mut chip_text_q: Query<
+        (&ShowroomChipText, &mut Text, &mut TextColor),
+        (
+            Without<ShowroomCountText>,
+            Without<ShowroomNameText>,
+            Without<ShowroomRoleText>,
+            Without<ShowroomDescText>,
+            Without<ShowroomTipText>,
+        ),
+    >,
+) {
+    if showroom.open && keys.just_pressed(KeyCode::Escape) {
+        showroom.open = false;
+    }
+
+    if let Ok(mut node) = overlay_q.single_mut() {
+        node.display = if showroom.open {
+            Display::Flex
+        } else {
+            Display::None
+        };
+    }
+    if !showroom.open {
+        return;
+    }
+
+    let is_de = active_lang.is_de();
+    let total = crate::save::SHOWROOM_ENEMIES.len();
+    let discovered = profile.discovered_enemy_count();
+    let idx = showroom.selected_index.min(total.saturating_sub(1));
+    let kind = crate::save::SHOWROOM_ENEMIES[idx];
+    let unlocked = profile.has_encountered_enemy(kind);
+    let info = crate::save::enemy_showroom_info(kind);
+
+    if let Ok(mut t) = count_q.single_mut() {
+        **t = if is_de {
+            format!("{discovered} / {total} ENTDECKT")
+        } else {
+            format!("{discovered} / {total} DISCOVERED")
+        };
+    }
+
+    if let Ok(mut t) = name_q.single_mut() {
+        **t = if unlocked {
+            info.name(is_de).to_string()
+        } else if is_de {
+            format!("??? (Gegner #{:02})", idx + 1)
+        } else {
+            format!("??? (Enemy #{:02})", idx + 1)
+        };
+    }
+
+    if let Ok((mut t, mut col)) = role_q.single_mut() {
+        if unlocked {
+            **t = format!("[{}]", info.role(is_de));
+            col.0 = info.accent;
+        } else {
+            **t = if is_de {
+                "[NOCH NICHT BEKÄMPFT]".to_string()
+            } else {
+                "[NOT YET ENCOUNTERED]".to_string()
+            };
+            col.0 = Color::srgb(0.62, 0.68, 0.80);
+        }
+    }
+
+    if let Ok(mut t) = desc_q.single_mut() {
+        **t = if unlocked {
+            info.desc(is_de).to_string()
+        } else if is_de {
+            "Begegne diesem Gegner im Kampf, um sein 3D-Modell, seine Werte und Tipps im Showroom freizuschalten!"
+                .to_string()
+        } else {
+            "Fight this enemy in battle to unlock its 3D model, stats, and tactical intel in the Showroom!"
+                .to_string()
+        };
+    }
+
+    if let Ok(mut t) = tip_q.single_mut() {
+        **t = if unlocked {
+            if is_de {
+                format!("TIPP: {}", info.tip(true))
+            } else {
+                format!("HOW TO BEAT: {}", info.tip(false))
+            }
+        } else {
+            String::new()
+        };
+    }
+
+    // Visual stat bars normalized from SwarmUnit::spawn_stats
+    let stats = tuxfighter_sim::components::SwarmUnit::spawn_stats(
+        tuxfighter_sim::components::Team::Enemy,
+        kind,
+        false,
+        0.0,
+    );
+    let hp_pct = if unlocked {
+        ((stats.max_hp.ln() / 1650.0_f32.ln()) * 100.0).clamp(14.0, 100.0)
+    } else {
+        6.0
+    };
+    let pow_pct = if unlocked {
+        ((stats.dps / 70.0) * 100.0).clamp(16.0, 100.0)
+    } else {
+        6.0
+    };
+    let spd_pct = if unlocked {
+        ((stats.speed / 6.2) * 100.0).clamp(16.0, 100.0)
+    } else {
+        6.0
+    };
+    for (bar, mut node) in &mut stat_bar_q {
+        node.width = Val::Percent(match bar.0 {
+            0 => hp_pct,
+            1 => pow_pct,
+            _ => spd_pct,
+        });
+    }
+
+    for (chip, mut bg, mut border) in &mut chip_q {
+        let c_kind = crate::save::SHOWROOM_ENEMIES[chip.0];
+        let c_open = profile.has_encountered_enemy(c_kind);
+        let c_info = crate::save::enemy_showroom_info(c_kind);
+        if chip.0 == idx {
+            bg.0 = Color::srgb(0.18, 0.36, 0.56);
+            *border = BorderColor::all(Color::srgb(1.0, 0.88, 0.36));
+        } else if c_open {
+            bg.0 = Color::srgb(0.10, 0.16, 0.28);
+            *border = BorderColor::all(c_info.accent);
+        } else {
+            bg.0 = Color::srgb(0.06, 0.08, 0.14);
+            *border = BorderColor::all(Color::srgba(0.28, 0.34, 0.44, 0.48));
+        }
+    }
+
+    for (chip, mut text, mut color) in &mut chip_text_q {
+        let c_kind = crate::save::SHOWROOM_ENEMIES[chip.0];
+        let c_open = profile.has_encountered_enemy(c_kind);
+        if c_open {
+            let short = crate::save::enemy_showroom_info(c_kind)
+                .name(is_de)
+                .split_whitespace()
+                .next()
+                .unwrap_or("Enemy");
+            **text = format!("{:02} {short}", chip.0 + 1);
+            color.0 = Color::WHITE;
+        } else {
+            **text = format!("{:02} ???", chip.0 + 1);
+            color.0 = Color::srgb(0.50, 0.56, 0.68);
+        }
     }
 }

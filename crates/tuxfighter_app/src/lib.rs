@@ -60,6 +60,7 @@ impl Plugin for TuxFighterAppPlugin {
             })
             .insert_resource(IntroModalOpen(false))
             .insert_resource(DistroWheelModal::default())
+            .insert_resource(ui::ShowroomModal::default())
             .insert_resource(profile)
             .init_resource::<DisplayLayoutInfo>()
             .init_resource::<StageActionQueue>()
@@ -100,6 +101,7 @@ impl Plugin for TuxFighterAppPlugin {
                     render::attach_pickup_visuals,
                     render::attach_and_sync_fun_visuals,
                     render::sync_tux_commander_and_hats,
+                    render::sync_enemy_showroom_stage,
                     render::animate_scrolling_world,
                     render::sync_dynamic_materials,
                     render::sync_unit_hp_bars,
@@ -141,6 +143,7 @@ impl Plugin for TuxFighterAppPlugin {
                 (
                     ui::update_showcase_popup,
                     ui::update_perk_draft_and_fun_ui,
+                    ui::update_showroom_ui,
                     ui::update_ultimate_button,
                     ui::update_repository_drawer,
                     ui::sync_visual_upgrades_and_settings,
