@@ -20,11 +20,12 @@ use crate::i18n::{
     ActiveLanguage, ResolvedLang, UiKey, tr, tr_achievement_desc, tr_kernel_module_desc,
     tr_season_pref, tr_season_short, tr_stage_debrief,
 };
-use crate::save::{SaveProfile, save_profile};
+use crate::save::{SaveProfile, TuxHatStyle, TuxScarfStyle, save_profile};
 use crate::settings::{AppSettings, DisplayLayoutInfo, GraphicsQuality, TerminologyMode};
 use crate::textures::{
     make_countdown_ring_texture, make_distro_wheel_texture, make_ui_icon_bolt, make_ui_icon_commit,
-    make_ui_icon_fortress, make_ui_icon_menu, make_ui_icon_shield, update_countdown_ring_image,
+    make_ui_icon_fortress, make_ui_icon_gear, make_ui_icon_menu, make_ui_icon_shield,
+    make_ui_icon_star, make_ui_icon_trophy, update_countdown_ring_image,
 };
 
 /// Embedded SIL-OFL LiberationSans-Bold font with full Latin/German umlaut & punctuation coverage
@@ -39,6 +40,9 @@ pub struct UiAssets {
     pub icon_fortress: Handle<Image>,
     pub icon_commit: Handle<Image>,
     pub icon_bolt: Handle<Image>,
+    pub icon_trophy: Handle<Image>,
+    pub icon_star: Handle<Image>,
+    pub icon_gear: Handle<Image>,
     pub countdown_ring: Handle<Image>,
     pub distro_wheel: Handle<Image>,
 }
@@ -211,6 +215,24 @@ pub struct TitleStageText;
 pub struct TitleBuildText;
 
 #[derive(Component)]
+pub struct TitleNextGoalText;
+
+#[derive(Component)]
+pub struct PerkDraftOverlay;
+
+#[derive(Component)]
+pub struct PerkDraftHeaderText;
+
+#[derive(Component, Clone, Copy)]
+pub struct PerkCardSlot(pub usize);
+
+#[derive(Component, Clone, Copy)]
+pub struct PerkCardTitleText(pub usize);
+
+#[derive(Component, Clone, Copy)]
+pub struct PerkCardDescText(pub usize);
+
+#[derive(Component)]
 pub struct IntroOverlay;
 
 #[derive(Component)]
@@ -283,6 +305,12 @@ pub struct RepositoryDrawer;
 pub struct RepositoryHeaderText;
 
 #[derive(Component)]
+pub struct RepoCommitsText;
+
+#[derive(Component)]
+pub struct RepoStarsText;
+
+#[derive(Component)]
 pub struct RepositoryTabInfoText;
 
 #[derive(Component)]
@@ -292,10 +320,70 @@ pub struct RepoTabPanel(pub RepoTab);
 pub struct RepoTabButton(pub RepoTab);
 
 #[derive(Component)]
-pub struct RepositoryAchievementsText;
+pub struct PlayGamesUiButton;
+
+#[derive(Component, Clone, Copy)]
+pub struct UpgradeCard(pub u8);
+
+#[derive(Component, Clone, Copy)]
+pub struct UpgradeBarFill(pub u8);
+
+#[derive(Component, Clone, Copy)]
+pub struct UpgradeCardMetaText(pub u8);
+
+#[derive(Component, Clone, Copy)]
+pub struct UpgradeCostText(pub u8);
 
 #[derive(Component)]
-pub struct PlayGamesUiButton;
+pub struct HeroSynergyBannerText;
+
+#[derive(Component, Clone, Copy)]
+pub struct HeroRosterCard(pub HeroId);
+
+#[derive(Component, Clone, Copy)]
+pub struct HeroRosterBadgeText(pub HeroId);
+
+#[derive(Component, Clone, Copy)]
+pub struct HatCard(pub TuxHatStyle);
+
+#[derive(Component, Clone, Copy)]
+pub struct HatCardStatusText(pub TuxHatStyle);
+
+#[derive(Component, Clone, Copy)]
+pub struct ScarfCard(pub TuxScarfStyle);
+
+#[derive(Component, Clone, Copy)]
+pub struct ScarfCardStatusText(pub TuxScarfStyle);
+
+#[derive(Component, Clone, Copy)]
+pub struct CodexCard(pub usize);
+
+#[derive(Component, Clone, Copy)]
+pub struct CodexCardBodyText(pub usize);
+
+#[derive(Component)]
+pub struct TrophySummaryText;
+
+#[derive(Component)]
+pub struct TrophyOverallBarFill;
+
+#[derive(Component, Clone, Copy)]
+pub struct AchievementCard(pub usize);
+
+#[derive(Component, Clone, Copy)]
+pub struct AchievementCardBadge(pub usize);
+
+#[derive(Component, Clone, Copy)]
+pub struct AchievementCardBarFill(pub usize);
+
+#[derive(Component, Clone, Copy)]
+pub struct AchievementCardDescText(pub usize);
+
+#[derive(Component, Clone, Copy)]
+pub struct AchievementCardProgText(pub usize);
+
+#[derive(Component, Clone, Copy)]
+pub struct SettingValueText(pub u8);
 
 /// Applies the bundled full-glyph UI font to every newly spawned UI text node so Bevy never falls
 /// back to its ASCII-only default font (preventing square tofu boxes on German umlauts/symbols).
@@ -320,6 +408,9 @@ pub fn spawn_hud(
         icon_fortress: images.add(make_ui_icon_fortress()),
         icon_commit: images.add(make_ui_icon_commit()),
         icon_bolt: images.add(make_ui_icon_bolt()),
+        icon_trophy: images.add(make_ui_icon_trophy()),
+        icon_star: images.add(make_ui_icon_star()),
+        icon_gear: images.add(make_ui_icon_gear()),
         countdown_ring: images.add(make_countdown_ring_texture()),
         distro_wheel: images.add(make_distro_wheel_texture()),
     };
@@ -787,6 +878,28 @@ pub fn spawn_hud(
                 },
                 TextColor(Color::srgb(0.68, 0.94, 0.84)),
             ));
+            title
+                .spawn((
+                    Node {
+                        padding: UiRect::axes(Val::Px(12.0), Val::Px(5.0)),
+                        border: UiRect::all(Val::Px(1.5)),
+                        border_radius: BorderRadius::all(Val::Px(999.0)),
+                        ..default()
+                    },
+                    BorderColor::all(Color::srgba(1.0, 0.82, 0.28, 0.72)),
+                    BackgroundColor(Color::srgba(0.14, 0.16, 0.26, 0.86)),
+                ))
+                .with_children(|goal| {
+                    goal.spawn((
+                        TitleNextGoalText,
+                        Text::new("NEXT UNLOCK: Cool Shades Tux (0/15 enemies)"),
+                        TextFont {
+                            font_size: FontSize::Px(12.0),
+                            ..default()
+                        },
+                        TextColor(Color::srgb(1.0, 0.90, 0.42)),
+                    ));
+                });
 
             title
                 .spawn(Node {
@@ -800,11 +913,15 @@ pub fn spawn_hud(
                 .with_children(|row| {
                     row.spawn((
                         Node {
-                            padding: UiRect::axes(Val::Px(34.0), Val::Px(15.0)),
+                            padding: UiRect::axes(Val::Px(32.0), Val::Px(14.0)),
+                            border: UiRect::all(Val::Px(2.0)),
                             border_radius: BorderRadius::all(Val::Px(14.0)),
+                            align_items: AlignItems::Center,
+                            column_gap: Val::Px(9.0),
                             ..default()
                         },
-                        BackgroundColor(Color::srgb(0.14, 0.80, 0.46)),
+                        BorderColor::all(Color::srgb(0.48, 1.0, 0.72)),
+                        BackgroundColor(Color::srgb(0.12, 0.76, 0.44)),
                     ))
                     .observe(
                         |_click: On<PointerClick>, mut queue: ResMut<StageActionQueue>| {
@@ -812,6 +929,14 @@ pub fn spawn_hud(
                         },
                     )
                     .with_children(|btn| {
+                        btn.spawn((
+                            ImageNode::new(ui_assets.icon_bolt.clone()),
+                            Node {
+                                width: Val::Px(20.0),
+                                height: Val::Px(20.0),
+                                ..default()
+                            },
+                        ));
                         btn.spawn((
                             LocalizedLabel(UiKey::PlayTitleBtn),
                             Text::new("PLAY"),
@@ -825,11 +950,15 @@ pub fn spawn_hud(
 
                     row.spawn((
                         Node {
-                            padding: UiRect::axes(Val::Px(24.0), Val::Px(15.0)),
+                            padding: UiRect::axes(Val::Px(22.0), Val::Px(14.0)),
+                            border: UiRect::all(Val::Px(2.0)),
                             border_radius: BorderRadius::all(Val::Px(14.0)),
+                            align_items: AlignItems::Center,
+                            column_gap: Val::Px(8.0),
                             ..default()
                         },
-                        BackgroundColor(Color::srgb(0.28, 0.24, 0.56)),
+                        BorderColor::all(Color::srgb(0.62, 0.56, 1.0)),
+                        BackgroundColor(Color::srgb(0.26, 0.22, 0.54)),
                     ))
                     .observe(
                         |_click: On<PointerClick>, mut queue: ResMut<StageActionQueue>| {
@@ -838,6 +967,14 @@ pub fn spawn_hud(
                     )
                     .with_children(|btn| {
                         btn.spawn((
+                            ImageNode::new(ui_assets.icon_menu.clone()),
+                            Node {
+                                width: Val::Px(19.0),
+                                height: Val::Px(19.0),
+                                ..default()
+                            },
+                        ));
+                        btn.spawn((
                             LocalizedLabel(UiKey::MenuBtn),
                             Text::new("MENU"),
                             TextFont {
@@ -845,6 +982,46 @@ pub fn spawn_hud(
                                 ..default()
                             },
                             TextColor(Color::WHITE),
+                        ));
+                    });
+
+                    row.spawn((
+                        Node {
+                            padding: UiRect::axes(Val::Px(20.0), Val::Px(14.0)),
+                            border: UiRect::all(Val::Px(2.0)),
+                            border_radius: BorderRadius::all(Val::Px(14.0)),
+                            align_items: AlignItems::Center,
+                            column_gap: Val::Px(8.0),
+                            ..default()
+                        },
+                        BorderColor::all(Color::srgb(1.0, 0.84, 0.28)),
+                        BackgroundColor(Color::srgb(0.42, 0.28, 0.08)),
+                    ))
+                    .observe(
+                        |_click: On<PointerClick>,
+                         mut active_tab: ResMut<RepositoryActiveTab>,
+                         mut repo_open: ResMut<RepositoryMenuOpen>| {
+                            active_tab.0 = RepoTab::Trophies;
+                            repo_open.0 = true;
+                        },
+                    )
+                    .with_children(|btn| {
+                        btn.spawn((
+                            ImageNode::new(ui_assets.icon_trophy.clone()),
+                            Node {
+                                width: Val::Px(20.0),
+                                height: Val::Px(20.0),
+                                ..default()
+                            },
+                        ));
+                        btn.spawn((
+                            LocalizedLabel(UiKey::TrophiesBtn),
+                            Text::new("TROPHIES"),
+                            TextFont {
+                                font_size: FontSize::Px(18.0),
+                                ..default()
+                            },
+                            TextColor(Color::srgb(1.0, 0.94, 0.62)),
                         ));
                     });
                 });
@@ -996,6 +1173,110 @@ pub fn spawn_hud(
                         TextColor(Color::WHITE),
                     ));
                 });
+            });
+        });
+
+    // Between-wave "Pick 1 of 3 Crazy Super-Perks!" modal (Vampire-Survivors style excitement!).
+    commands
+        .spawn((
+            PerkDraftOverlay,
+            GlobalZIndex(45),
+            Node {
+                position_type: PositionType::Absolute,
+                top: Val::Px(0.0),
+                left: Val::Px(0.0),
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::Px(16.0),
+                padding: UiRect::all(Val::Px(20.0)),
+                display: Display::None,
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.02, 0.04, 0.10, 0.78)),
+        ))
+        .with_children(|root| {
+            root.spawn((
+                PerkDraftHeaderText,
+                Text::new("WAVE CLEARED! PICK A SUPER PERK! (1 / 2 / 3)"),
+                TextFont {
+                    font_size: FontSize::Px(22.0),
+                    ..default()
+                },
+                TextColor(Color::srgb(1.0, 0.88, 0.30)),
+            ));
+
+            root.spawn(Node {
+                flex_wrap: FlexWrap::Wrap,
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Stretch,
+                column_gap: Val::Px(14.0),
+                row_gap: Val::Px(14.0),
+                max_width: Val::Px(780.0),
+                ..default()
+            })
+            .with_children(|cards| {
+                for slot in 0..3 {
+                    cards
+                        .spawn((
+                            PerkCardSlot(slot),
+                            Node {
+                                width: Val::Px(225.0),
+                                min_height: Val::Px(138.0),
+                                flex_direction: FlexDirection::Column,
+                                justify_content: JustifyContent::Center,
+                                align_items: AlignItems::Center,
+                                row_gap: Val::Px(8.0),
+                                padding: UiRect::all(Val::Px(16.0)),
+                                border: UiRect::all(Val::Px(3.0)),
+                                border_radius: BorderRadius::all(Val::Px(18.0)),
+                                ..default()
+                            },
+                            BorderColor::all(Color::srgba(1.0, 0.92, 0.55, 0.92)),
+                            BackgroundColor(Color::srgb(0.14, 0.56, 0.88)),
+                        ))
+                        .observe(
+                            move |_click: On<PointerClick>,
+                                  mut draft: ResMut<tuxfighter_sim::components::WavePerkDraft>,
+                                  mut perks: ResMut<tuxfighter_sim::components::RunPerks>,
+                                  mut garrison: ResMut<DefenseGarrison>,
+                                  mut feedback: MessageWriter<SimFeedback>| {
+                                if !draft.active {
+                                    return;
+                                }
+                                let kind = draft.choices[slot];
+                                perks.picked.push(kind);
+                                if kind == tuxfighter_sim::components::RunPerkKind::GiantTuxSquad {
+                                    garrison.active_count =
+                                        (garrison.active_count + 2).min(garrison.max_slots);
+                                }
+                                feedback.write(SimFeedback::PerkPicked { kind });
+                                draft.close();
+                            },
+                        )
+                        .with_children(|card| {
+                            card.spawn((
+                                PerkCardTitleText(slot),
+                                Text::new("SUPER PERK"),
+                                TextFont {
+                                    font_size: FontSize::Px(18.0),
+                                    ..default()
+                                },
+                                TextColor(Color::WHITE),
+                            ));
+                            card.spawn((
+                                PerkCardDescText(slot),
+                                Text::new("Stackable power-up!"),
+                                TextFont {
+                                    font_size: FontSize::Px(13.0),
+                                    ..default()
+                                },
+                                TextColor(Color::srgb(0.95, 0.98, 1.0)),
+                            ));
+                        });
+                }
             });
         });
 
@@ -1358,7 +1639,7 @@ pub fn spawn_hud(
                 });
         });
 
-    spawn_repository_drawer(&mut commands);
+    spawn_repository_drawer(&mut commands, &ui_assets);
     spawn_intro_modal(&mut commands);
     spawn_distro_wheel_modal(&mut commands, &ui_assets);
     commands.insert_resource(ui_assets);
@@ -1642,7 +1923,29 @@ fn spawn_distro_wheel_modal(commands: &mut Commands, ui_assets: &UiAssets) {
         });
 }
 
-fn spawn_repository_drawer(commands: &mut Commands) {
+fn hero_accent_color(hero: HeroId) -> Color {
+    match hero {
+        HeroId::CuteTux => Color::srgb(0.22, 0.78, 1.0),
+        HeroId::Ferris => Color::srgb(0.96, 0.44, 0.16),
+        HeroId::Konqi => Color::srgb(0.24, 0.84, 0.46),
+        HeroId::Gopher => Color::srgb(0.32, 0.86, 0.96),
+        HeroId::Beastie => Color::srgb(0.94, 0.24, 0.30),
+        HeroId::Wilber => Color::srgb(0.96, 0.76, 0.20),
+    }
+}
+
+fn hat_accent_color(hat: TuxHatStyle) -> Color {
+    match hat {
+        TuxHatStyle::None => Color::srgb(0.42, 0.50, 0.64),
+        TuxHatStyle::Sunglasses => Color::srgb(0.20, 0.82, 1.0),
+        TuxHatStyle::WizardHat => Color::srgb(0.64, 0.36, 0.98),
+        TuxHatStyle::VikingHelmet => Color::srgb(0.92, 0.66, 0.22),
+        TuxHatStyle::Jetpack => Color::srgb(0.98, 0.36, 0.22),
+        TuxHatStyle::Crown => Color::srgb(1.0, 0.84, 0.18),
+    }
+}
+
+fn spawn_repository_drawer(commands: &mut Commands, ui_assets: &UiAssets) {
     commands
         .spawn((
             RepositoryDrawer,
@@ -1652,27 +1955,31 @@ fn spawn_repository_drawer(commands: &mut Commands) {
                 height: Val::Percent(100.0),
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
+                padding: UiRect::all(Val::Px(12.0)),
                 display: Display::None,
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.02, 0.04, 0.09, 0.86)),
+            BackgroundColor(Color::srgba(0.02, 0.04, 0.09, 0.88)),
         ))
         .with_children(|backdrop| {
             backdrop
                 .spawn((
                     Node {
-                        width: Val::Percent(90.0),
-                        max_width: Val::Px(640.0),
-                        padding: UiRect::all(Val::Px(20.0)),
+                        width: Val::Percent(96.0),
+                        max_width: Val::Px(760.0),
+                        max_height: Val::Vh(92.0),
+                        padding: UiRect::all(Val::Px(18.0)),
                         flex_direction: FlexDirection::Column,
-                        row_gap: Val::Px(14.0),
-                        border_radius: BorderRadius::all(Val::Px(18.0)),
+                        row_gap: Val::Px(12.0),
+                        border: UiRect::all(Val::Px(2.0)),
+                        border_radius: BorderRadius::all(Val::Px(20.0)),
                         ..default()
                     },
-                    BackgroundColor(Color::srgb(0.07, 0.11, 0.19)),
+                    BorderColor::all(Color::srgba(0.32, 0.82, 1.0, 0.52)),
+                    BackgroundColor(Color::srgb(0.06, 0.10, 0.18)),
                 ))
                 .with_children(|panel| {
-                    // Clean header + Start Menu + Resume buttons.
+                    // Header with Title + Commits/Stars Currency Pills + Start Menu & Resume buttons.
                     panel
                         .spawn(Node {
                             justify_content: JustifyContent::SpaceBetween,
@@ -1683,15 +1990,89 @@ fn spawn_repository_drawer(commands: &mut Commands) {
                             ..default()
                         })
                         .with_children(|hdr| {
-                            hdr.spawn((
-                                RepositoryHeaderText,
-                                Text::new("THE REPOSITORY  ·  0 Commits"),
-                                TextFont {
-                                    font_size: FontSize::Px(18.0),
-                                    ..default()
-                                },
-                                TextColor(Color::srgb(0.48, 0.94, 1.0)),
-                            ));
+                            hdr.spawn(Node {
+                                align_items: AlignItems::Center,
+                                flex_wrap: FlexWrap::Wrap,
+                                column_gap: Val::Px(8.0),
+                                row_gap: Val::Px(6.0),
+                                ..default()
+                            })
+                            .with_children(|left| {
+                                left.spawn((
+                                    RepositoryHeaderText,
+                                    Text::new("THE REPOSITORY"),
+                                    TextFont {
+                                        font_size: FontSize::Px(19.0),
+                                        ..default()
+                                    },
+                                    TextColor(Color::srgb(0.48, 0.94, 1.0)),
+                                ));
+                                // Gold Commits Pill
+                                left.spawn((
+                                    Node {
+                                        padding: UiRect::axes(Val::Px(10.0), Val::Px(5.0)),
+                                        border: UiRect::all(Val::Px(1.5)),
+                                        border_radius: BorderRadius::all(Val::Px(10.0)),
+                                        align_items: AlignItems::Center,
+                                        column_gap: Val::Px(5.0),
+                                        ..default()
+                                    },
+                                    BorderColor::all(Color::srgba(1.0, 0.82, 0.24, 0.75)),
+                                    BackgroundColor(Color::srgba(0.24, 0.18, 0.06, 0.92)),
+                                ))
+                                .with_children(|pill| {
+                                    pill.spawn((
+                                        ImageNode::new(ui_assets.icon_commit.clone()),
+                                        Node {
+                                            width: Val::Px(15.0),
+                                            height: Val::Px(15.0),
+                                            ..default()
+                                        },
+                                    ));
+                                    pill.spawn((
+                                        RepoCommitsText,
+                                        Text::new("0c"),
+                                        TextFont {
+                                            font_size: FontSize::Px(13.0),
+                                            ..default()
+                                        },
+                                        TextColor(Color::srgb(1.0, 0.90, 0.42)),
+                                    ));
+                                });
+                                // Star Count Pill
+                                left.spawn((
+                                    Node {
+                                        padding: UiRect::axes(Val::Px(10.0), Val::Px(5.0)),
+                                        border: UiRect::all(Val::Px(1.5)),
+                                        border_radius: BorderRadius::all(Val::Px(10.0)),
+                                        align_items: AlignItems::Center,
+                                        column_gap: Val::Px(5.0),
+                                        ..default()
+                                    },
+                                    BorderColor::all(Color::srgba(0.45, 0.88, 1.0, 0.65)),
+                                    BackgroundColor(Color::srgba(0.10, 0.18, 0.30, 0.92)),
+                                ))
+                                .with_children(|pill| {
+                                    pill.spawn((
+                                        ImageNode::new(ui_assets.icon_star.clone()),
+                                        Node {
+                                            width: Val::Px(15.0),
+                                            height: Val::Px(15.0),
+                                            ..default()
+                                        },
+                                    ));
+                                    pill.spawn((
+                                        RepoStarsText,
+                                        Text::new("0/30"),
+                                        TextFont {
+                                            font_size: FontSize::Px(13.0),
+                                            ..default()
+                                        },
+                                        TextColor(Color::srgb(0.95, 0.98, 1.0)),
+                                    ));
+                                });
+                            });
+
                             hdr.spawn(Node {
                                 column_gap: Val::Px(8.0),
                                 ..default()
@@ -1718,7 +2099,7 @@ fn spawn_repository_drawer(commands: &mut Commands) {
                             });
                         });
 
-                    // Clean 5-tab navigation bar.
+                    // Visual 6-tab navigation bar with procedural icons & active borders.
                     panel
                         .spawn(Node {
                             flex_wrap: FlexWrap::Wrap,
@@ -1727,22 +2108,46 @@ fn spawn_repository_drawer(commands: &mut Commands) {
                             ..default()
                         })
                         .with_children(|tabs| {
-                            for (tab, key) in [
-                                (RepoTab::Upgrades, UiKey::TabUpgrades),
-                                (RepoTab::Heroes, UiKey::TabHeroes),
-                                (RepoTab::Stages, UiKey::TabStages),
-                                (RepoTab::Codex, UiKey::TabCodex),
-                                (RepoTab::Trophies, UiKey::TrophiesBtn),
-                                (RepoTab::Settings, UiKey::TabSettings),
+                            for (tab, key, icon) in [
+                                (
+                                    RepoTab::Upgrades,
+                                    UiKey::TabUpgrades,
+                                    ui_assets.icon_bolt.clone(),
+                                ),
+                                (
+                                    RepoTab::Heroes,
+                                    UiKey::TabHeroes,
+                                    ui_assets.icon_shield.clone(),
+                                ),
+                                (
+                                    RepoTab::Stages,
+                                    UiKey::TabStages,
+                                    ui_assets.icon_fortress.clone(),
+                                ),
+                                (RepoTab::Codex, UiKey::TabCodex, ui_assets.icon_menu.clone()),
+                                (
+                                    RepoTab::Trophies,
+                                    UiKey::TrophiesBtn,
+                                    ui_assets.icon_trophy.clone(),
+                                ),
+                                (
+                                    RepoTab::Settings,
+                                    UiKey::TabSettings,
+                                    ui_assets.icon_gear.clone(),
+                                ),
                             ] {
                                 tabs.spawn((
                                     RepoTabButton(tab),
                                     Node {
-                                        padding: UiRect::axes(Val::Px(12.0), Val::Px(8.0)),
-                                        border_radius: BorderRadius::all(Val::Px(9.0)),
+                                        padding: UiRect::axes(Val::Px(11.0), Val::Px(8.0)),
+                                        border: UiRect::all(Val::Px(1.5)),
+                                        border_radius: BorderRadius::all(Val::Px(10.0)),
+                                        align_items: AlignItems::Center,
+                                        column_gap: Val::Px(6.0),
                                         ..default()
                                     },
-                                    BackgroundColor(Color::srgb(0.14, 0.20, 0.32)),
+                                    BorderColor::all(Color::srgba(0.35, 0.52, 0.78, 0.40)),
+                                    BackgroundColor(Color::srgb(0.12, 0.18, 0.30)),
                                 ))
                                 .observe(
                                     move |_click: On<PointerClick>,
@@ -1752,10 +2157,18 @@ fn spawn_repository_drawer(commands: &mut Commands) {
                                 )
                                 .with_children(|btn| {
                                     btn.spawn((
+                                        ImageNode::new(icon),
+                                        Node {
+                                            width: Val::Px(15.0),
+                                            height: Val::Px(15.0),
+                                            ..default()
+                                        },
+                                    ));
+                                    btn.spawn((
                                         LocalizedLabel(key),
                                         Text::new(tr(ResolvedLang::En, key)),
                                         TextFont {
-                                            font_size: FontSize::Px(13.0),
+                                            font_size: FontSize::Px(12.5),
                                             ..default()
                                         },
                                         TextColor(Color::WHITE),
@@ -1764,502 +2177,1297 @@ fn spawn_repository_drawer(commands: &mut Commands) {
                             }
                         });
 
-                    // Focused status line for the active tab only.
+                    // Compact status subtitle for the active tab.
                     panel.spawn((
                         RepositoryTabInfoText,
                         Text::new(""),
                         TextFont {
-                            font_size: FontSize::Px(14.0),
+                            font_size: FontSize::Px(12.5),
                             ..default()
                         },
-                        TextColor(Color::srgb(0.84, 0.90, 0.98)),
+                        TextColor(Color::srgb(0.76, 0.86, 0.98)),
                     ));
 
-                    // TAB 1: UPGRADES
+                    // Scrollable tab content viewport so cards never overflow on phones or foldables.
                     panel
-                        .spawn((
-                            RepoTabPanel(RepoTab::Upgrades),
-                            Node {
-                                flex_wrap: FlexWrap::Wrap,
-                                column_gap: Val::Px(10.0),
-                                row_gap: Val::Px(10.0),
-                                ..default()
-                            },
-                        ))
-                        .with_children(|row| {
-                            spawn_localized_btn(
-                                row,
-                                UiKey::UpgradeFireRate,
-                                Color::srgb(0.14, 0.56, 0.88),
-                                |_click: On<PointerClick>,
-                                 mut profile: ResMut<SaveProfile>,
-                                 mut upgrades: ResMut<RepositoryUpgrades>| {
-                                    let cost =
-                                        RepositoryUpgrades::upgrade_cost(upgrades.fire_rate_level);
-                                    if profile.total_commits >= cost && upgrades.fire_rate_level < 10
-                                    {
-                                        profile.total_commits -= cost;
-                                        upgrades.fire_rate_level += 1;
-                                        profile.upgrades = upgrades.clone();
-                                        save_profile(&profile);
-                                    }
-                                },
-                            );
-                            spawn_localized_btn(
-                                row,
-                                UiKey::UpgradeSwarmHp,
-                                Color::srgb(0.18, 0.64, 0.45),
-                                |_click: On<PointerClick>,
-                                 mut profile: ResMut<SaveProfile>,
-                                 mut upgrades: ResMut<RepositoryUpgrades>| {
-                                    let cost =
-                                        RepositoryUpgrades::upgrade_cost(upgrades.unit_hp_level);
-                                    if profile.total_commits >= cost && upgrades.unit_hp_level < 10 {
-                                        profile.total_commits -= cost;
-                                        upgrades.unit_hp_level += 1;
-                                        profile.upgrades = upgrades.clone();
-                                        save_profile(&profile);
-                                    }
-                                },
-                            );
-                            spawn_localized_btn(
-                                row,
-                                UiKey::UpgradePowerUps,
-                                Color::srgb(0.75, 0.50, 0.14),
-                                |_click: On<PointerClick>,
-                                 mut profile: ResMut<SaveProfile>,
-                                 mut upgrades: ResMut<RepositoryUpgrades>| {
-                                    let cost = RepositoryUpgrades::upgrade_cost(
-                                        upgrades.powerup_duration_level,
-                                    );
-                                    if profile.total_commits >= cost
-                                        && upgrades.powerup_duration_level < 10
-                                    {
-                                        profile.total_commits -= cost;
-                                        upgrades.powerup_duration_level += 1;
-                                        profile.upgrades = upgrades.clone();
-                                        save_profile(&profile);
-                                    }
-                                },
-                            );
-                            spawn_localized_btn(
-                                row,
-                                UiKey::UpgradeGarrison,
-                                Color::srgb(0.14, 0.56, 0.72),
-                                |_click: On<PointerClick>,
-                                 mut profile: ResMut<SaveProfile>,
-                                 mut upgrades: ResMut<RepositoryUpgrades>| {
-                                    let cost = RepositoryUpgrades::upgrade_cost(
-                                        upgrades.garrison_level,
-                                    );
-                                    if profile.total_commits >= cost && upgrades.garrison_level < 5
-                                    {
-                                        profile.total_commits -= cost;
-                                        upgrades.garrison_level += 1;
-                                        profile.upgrades = upgrades.clone();
-                                        save_profile(&profile);
-                                    }
-                                },
-                            );
-                        });
-
-                    // TAB 2: HEROES & TEAM-UPS
-                    panel
-                        .spawn((
-                            RepoTabPanel(RepoTab::Heroes),
-                            Node {
-                                flex_wrap: FlexWrap::Wrap,
-                                column_gap: Val::Px(10.0),
-                                row_gap: Val::Px(10.0),
-                                display: Display::None,
-                                ..default()
-                            },
-                        ))
-                        .with_children(|row| {
-                            spawn_localized_btn(
-                                row,
-                                UiKey::CyclePrimaryHero,
-                                Color::srgb(0.12, 0.62, 0.72),
-                                |_click: On<PointerClick>,
-                                 mut profile: ResMut<SaveProfile>,
-                                 mut loadout: ResMut<HeroLoadout>| {
-                                    let idx = HeroId::ALL
-                                        .iter()
-                                        .position(|&h| h == loadout.primary)
-                                        .unwrap_or(0);
-                                    let next = HeroId::ALL[(idx + 1) % HeroId::ALL.len()];
-                                    if loadout.unlocked_heroes.contains(&next) {
-                                        loadout.primary = next;
-                                    } else if profile.total_commits >= next.unlock_cost() {
-                                        profile.total_commits -= next.unlock_cost();
-                                        loadout.unlocked_heroes.push(next);
-                                        loadout.primary = next;
-                                    }
-                                    if loadout.partner == Some(loadout.primary) {
-                                        loadout.partner = loadout
-                                            .unlocked_heroes
-                                            .iter()
-                                            .copied()
-                                            .find(|&h| h != loadout.primary);
-                                    }
-                                    profile.primary_hero = loadout.primary;
-                                    profile.partner_hero = loadout.partner;
-                                    profile.unlocked_heroes = loadout.unlocked_heroes.clone();
-                                    save_profile(&profile);
-                                },
-                            );
-                            spawn_localized_btn(
-                                row,
-                                UiKey::CyclePartner,
-                                Color::srgb(0.86, 0.42, 0.16),
-                                |_click: On<PointerClick>,
-                                 mut profile: ResMut<SaveProfile>,
-                                 mut loadout: ResMut<HeroLoadout>| {
-                                    let unlocked = &loadout.unlocked_heroes;
-                                    if unlocked.len() <= 1 {
-                                        return;
-                                    }
-                                    let cur = loadout.partner.unwrap_or(loadout.primary);
-                                    let idx = unlocked.iter().position(|&h| h == cur).unwrap_or(0);
-                                    for step in 1..=unlocked.len() {
-                                        let cand = unlocked[(idx + step) % unlocked.len()];
-                                        if cand != loadout.primary {
-                                            loadout.partner = Some(cand);
-                                            break;
-                                        }
-                                    }
-                                    profile.partner_hero = loadout.partner;
-                                    save_profile(&profile);
-                                },
-                            );
-                            spawn_localized_btn(
-                                row,
-                                UiKey::CycleScarf,
-                                Color::srgb(0.20, 0.54, 0.72),
-                                |_click: On<PointerClick>, mut profile: ResMut<SaveProfile>| {
-                                    let stars = profile.total_stars();
-                                    let all = crate::save::TuxScarfStyle::ALL;
-                                    let cur_idx = all
-                                        .iter()
-                                        .position(|&s| s == profile.active_scarf)
-                                        .unwrap_or(0);
-                                    for step in 1..=all.len() {
-                                        let cand = all[(cur_idx + step) % all.len()];
-                                        if stars >= cand.required_stars() {
-                                            profile.active_scarf = cand;
-                                            save_profile(&profile);
-                                            break;
-                                        }
-                                    }
-                                },
-                            );
-                        });
-
-                    // TAB 3: 5-BIOME 3-STAR WORLD MAP, ENDLESS & DAILY BUILD
-                    panel
-                        .spawn((
-                            RepoTabPanel(RepoTab::Stages),
-                            Node {
-                                flex_wrap: FlexWrap::Wrap,
-                                column_gap: Val::Px(8.0),
-                                row_gap: Val::Px(8.0),
-                                display: Display::None,
-                                ..default()
-                            },
-                        ))
-                        .with_children(|row| {
-                            let biomes: [(&str, Color); 5] = [
-                                ("VALLEY", Color::srgb(0.14, 0.44, 0.68)),
-                                ("CLOUD", Color::srgb(0.66, 0.44, 0.16)),
-                                ("FOUNDRY", Color::srgb(0.68, 0.24, 0.16)),
-                                ("ABYSS", Color::srgb(0.12, 0.48, 0.40)),
-                                ("CITADEL", Color::srgb(0.42, 0.34, 0.66)),
-                            ];
-                            for stage_idx in 0..10 {
-                                let (biome_tag, bg_col) = biomes[stage_idx / 2];
-                                row.spawn((
+                        .spawn(Node {
+                            width: Val::Percent(100.0),
+                            flex_grow: 1.0,
+                            min_height: Val::Px(0.0),
+                            flex_direction: FlexDirection::Column,
+                            overflow: Overflow::scroll_y(),
+                            padding: UiRect::right(Val::Px(4.0)),
+                            ..default()
+                        })
+                        .with_children(|scroll| {
+                            // TAB 1: UPGRADES (4 Visual Cards with Progress Bars & Cost Badges)
+                            scroll
+                                .spawn((
+                                    RepoTabPanel(RepoTab::Upgrades),
                                     Node {
-                                        padding: UiRect::axes(Val::Px(11.0), Val::Px(8.0)),
-                                        border_radius: BorderRadius::all(Val::Px(10.0)),
+                                        width: Val::Percent(100.0),
+                                        flex_wrap: FlexWrap::Wrap,
+                                        column_gap: Val::Px(10.0),
+                                        row_gap: Val::Px(10.0),
                                         ..default()
                                     },
-                                    BackgroundColor(bg_col),
                                 ))
-                                .observe(
-                                    move |_click: On<PointerClick>,
-                                          mut queue: ResMut<StageActionQueue>| {
-                                        queue.load_stage = Some(stage_idx);
+                                .with_children(|grid| {
+                                    let specs: [(u8, UiKey, Handle<Image>, Color); 4] = [
+                                        (
+                                            0,
+                                            UiKey::UpgradeFireRate,
+                                            ui_assets.icon_bolt.clone(),
+                                            Color::srgb(0.20, 0.72, 1.0),
+                                        ),
+                                        (
+                                            1,
+                                            UiKey::UpgradeSwarmHp,
+                                            ui_assets.icon_shield.clone(),
+                                            Color::srgb(0.22, 0.84, 0.56),
+                                        ),
+                                        (
+                                            2,
+                                            UiKey::UpgradePowerUps,
+                                            ui_assets.icon_star.clone(),
+                                            Color::srgb(1.0, 0.74, 0.22),
+                                        ),
+                                        (
+                                            3,
+                                            UiKey::UpgradeGarrison,
+                                            ui_assets.icon_fortress.clone(),
+                                            Color::srgb(0.56, 0.66, 1.0),
+                                        ),
+                                    ];
+                                    for (slot, key, icon, accent) in specs {
+                                        grid.spawn((
+                                            UpgradeCard(slot),
+                                            Node {
+                                                flex_grow: 1.0,
+                                                flex_basis: Val::Px(280.0),
+                                                min_width: Val::Px(230.0),
+                                                padding: UiRect::all(Val::Px(12.0)),
+                                                flex_direction: FlexDirection::Column,
+                                                row_gap: Val::Px(8.0),
+                                                border: UiRect::all(Val::Px(2.0)),
+                                                border_radius: BorderRadius::all(Val::Px(14.0)),
+                                                ..default()
+                                            },
+                                            BorderColor::all(accent),
+                                            BackgroundColor(Color::srgb(0.09, 0.15, 0.26)),
+                                        ))
+                                        .observe(
+                                            move |_click: On<PointerClick>,
+                                                  mut profile: ResMut<SaveProfile>,
+                                                  mut upgrades: ResMut<RepositoryUpgrades>| {
+                                                match slot {
+                                                    0 => {
+                                                        let cost = RepositoryUpgrades::upgrade_cost(
+                                                            upgrades.fire_rate_level,
+                                                        );
+                                                        if profile.total_commits >= cost
+                                                            && upgrades.fire_rate_level < 10
+                                                        {
+                                                            profile.total_commits -= cost;
+                                                            upgrades.fire_rate_level += 1;
+                                                            profile.upgrades = upgrades.clone();
+                                                            save_profile(&profile);
+                                                        }
+                                                    }
+                                                    1 => {
+                                                        let cost = RepositoryUpgrades::upgrade_cost(
+                                                            upgrades.unit_hp_level,
+                                                        );
+                                                        if profile.total_commits >= cost
+                                                            && upgrades.unit_hp_level < 10
+                                                        {
+                                                            profile.total_commits -= cost;
+                                                            upgrades.unit_hp_level += 1;
+                                                            profile.upgrades = upgrades.clone();
+                                                            save_profile(&profile);
+                                                        }
+                                                    }
+                                                    2 => {
+                                                        let cost = RepositoryUpgrades::upgrade_cost(
+                                                            upgrades.powerup_duration_level,
+                                                        );
+                                                        if profile.total_commits >= cost
+                                                            && upgrades.powerup_duration_level < 10
+                                                        {
+                                                            profile.total_commits -= cost;
+                                                            upgrades.powerup_duration_level += 1;
+                                                            profile.upgrades = upgrades.clone();
+                                                            save_profile(&profile);
+                                                        }
+                                                    }
+                                                    _ => {
+                                                        let cost = RepositoryUpgrades::upgrade_cost(
+                                                            upgrades.garrison_level,
+                                                        );
+                                                        if profile.total_commits >= cost
+                                                            && upgrades.garrison_level < 5
+                                                        {
+                                                            profile.total_commits -= cost;
+                                                            upgrades.garrison_level += 1;
+                                                            profile.upgrades = upgrades.clone();
+                                                            save_profile(&profile);
+                                                        }
+                                                    }
+                                                }
+                                            },
+                                        )
+                                        .with_children(|card| {
+                                            // Top row: Icon + Title + Cost Pill
+                                            card.spawn(Node {
+                                                width: Val::Percent(100.0),
+                                                justify_content: JustifyContent::SpaceBetween,
+                                                align_items: AlignItems::Center,
+                                                column_gap: Val::Px(8.0),
+                                                ..default()
+                                            })
+                                            .with_children(|top| {
+                                                top.spawn(Node {
+                                                    align_items: AlignItems::Center,
+                                                    column_gap: Val::Px(8.0),
+                                                    ..default()
+                                                })
+                                                .with_children(|left| {
+                                                    left.spawn((
+                                                        ImageNode::new(icon),
+                                                        Node {
+                                                            width: Val::Px(22.0),
+                                                            height: Val::Px(22.0),
+                                                            ..default()
+                                                        },
+                                                    ));
+                                                    left.spawn((
+                                                        LocalizedLabel(key),
+                                                        Text::new(tr(ResolvedLang::En, key)),
+                                                        TextFont {
+                                                            font_size: FontSize::Px(14.5),
+                                                            ..default()
+                                                        },
+                                                        TextColor(Color::WHITE),
+                                                    ));
+                                                });
+                                                top.spawn((
+                                                    Node {
+                                                        padding: UiRect::axes(
+                                                            Val::Px(9.0),
+                                                            Val::Px(4.0),
+                                                        ),
+                                                        border_radius: BorderRadius::all(Val::Px(
+                                                            8.0,
+                                                        )),
+                                                        ..default()
+                                                    },
+                                                    BackgroundColor(Color::srgb(0.84, 0.58, 0.12)),
+                                                ))
+                                                .with_children(|pill| {
+                                                    pill.spawn((
+                                                        UpgradeCostText(slot),
+                                                        Text::new("50c"),
+                                                        TextFont {
+                                                            font_size: FontSize::Px(12.5),
+                                                            ..default()
+                                                        },
+                                                        TextColor(Color::WHITE),
+                                                    ));
+                                                });
+                                            });
+                                            // Level / Stat line
+                                            card.spawn((
+                                                UpgradeCardMetaText(slot),
+                                                Text::new("Lv. 0 / 10"),
+                                                TextFont {
+                                                    font_size: FontSize::Px(12.0),
+                                                    ..default()
+                                                },
+                                                TextColor(Color::srgb(0.80, 0.90, 1.0)),
+                                            ));
+                                            // Graphical level progress bar
+                                            card.spawn((
+                                                Node {
+                                                    width: Val::Percent(100.0),
+                                                    height: Val::Px(10.0),
+                                                    border_radius: BorderRadius::all(Val::Px(5.0)),
+                                                    overflow: Overflow::clip(),
+                                                    ..default()
+                                                },
+                                                BackgroundColor(Color::srgb(0.05, 0.08, 0.15)),
+                                            ))
+                                            .with_children(|track| {
+                                                track.spawn((
+                                                    UpgradeBarFill(slot),
+                                                    Node {
+                                                        width: Val::Percent(10.0),
+                                                        height: Val::Percent(100.0),
+                                                        border_radius: BorderRadius::all(Val::Px(
+                                                            5.0,
+                                                        )),
+                                                        ..default()
+                                                    },
+                                                    BackgroundColor(accent),
+                                                ));
+                                            });
+                                        });
+                                    }
+                                });
+
+                            // TAB 2: HEROES, TEAM-UPS & 3D TUX COSMETICS (HATS + SCARVES)
+                            scroll
+                                .spawn((
+                                    RepoTabPanel(RepoTab::Heroes),
+                                    Node {
+                                        width: Val::Percent(100.0),
+                                        flex_direction: FlexDirection::Column,
+                                        row_gap: Val::Px(10.0),
+                                        display: Display::None,
+                                        ..default()
                                     },
-                                )
-                                .with_children(|btn| {
-                                    btn.spawn((
-                                        StageStarLabel(stage_idx),
-                                        Text::new(format!(
-                                            "S{:02} {biome_tag}\n[---]",
-                                            stage_idx + 1
-                                        )),
-                                        TextFont {
-                                            font_size: FontSize::Px(12.0),
+                                ))
+                                .with_children(|col| {
+                                    // Active Team-Up Synergy Banner + Quick Partner Cycle button.
+                                    col.spawn((
+                                        Node {
+                                            width: Val::Percent(100.0),
+                                            padding: UiRect::axes(Val::Px(12.0), Val::Px(10.0)),
+                                            justify_content: JustifyContent::SpaceBetween,
+                                            align_items: AlignItems::Center,
+                                            flex_wrap: FlexWrap::Wrap,
+                                            column_gap: Val::Px(8.0),
+                                            row_gap: Val::Px(6.0),
+                                            border: UiRect::all(Val::Px(1.5)),
+                                            border_radius: BorderRadius::all(Val::Px(12.0)),
                                             ..default()
                                         },
-                                        TextColor(Color::WHITE),
+                                        BorderColor::all(Color::srgba(1.0, 0.72, 0.24, 0.78)),
+                                        BackgroundColor(Color::srgba(0.18, 0.14, 0.08, 0.85)),
+                                    ))
+                                    .with_children(|banner| {
+                                        banner.spawn((
+                                            HeroSynergyBannerText,
+                                            Text::new("TEAM-UP: TUX + FERRIS -> RUST IN KERNEL"),
+                                            TextFont {
+                                                font_size: FontSize::Px(13.5),
+                                                ..default()
+                                            },
+                                            TextColor(Color::srgb(1.0, 0.90, 0.46)),
+                                        ));
+                                        spawn_localized_btn(
+                                            banner,
+                                            UiKey::CyclePartner,
+                                            Color::srgb(0.84, 0.42, 0.14),
+                                            |_click: On<PointerClick>,
+                                             mut profile: ResMut<SaveProfile>,
+                                             mut loadout: ResMut<HeroLoadout>| {
+                                                let unlocked = &loadout.unlocked_heroes;
+                                                if unlocked.len() <= 1 {
+                                                    return;
+                                                }
+                                                let cur =
+                                                    loadout.partner.unwrap_or(loadout.primary);
+                                                let idx = unlocked
+                                                    .iter()
+                                                    .position(|&h| h == cur)
+                                                    .unwrap_or(0);
+                                                for step in 1..=unlocked.len() {
+                                                    let cand =
+                                                        unlocked[(idx + step) % unlocked.len()];
+                                                    if cand != loadout.primary {
+                                                        loadout.partner = Some(cand);
+                                                        break;
+                                                    }
+                                                }
+                                                profile.partner_hero = loadout.partner;
+                                                save_profile(&profile);
+                                            },
+                                        );
+                                    });
+
+                                    // 6 Visual Hero Roster Cards (Click to Unlock or Equip Primary!)
+                                    col.spawn(Node {
+                                        width: Val::Percent(100.0),
+                                        flex_wrap: FlexWrap::Wrap,
+                                        column_gap: Val::Px(8.0),
+                                        row_gap: Val::Px(8.0),
+                                        ..default()
+                                    })
+                                    .with_children(|roster| {
+                                        for hero in HeroId::ALL {
+                                            let accent = hero_accent_color(hero);
+                                            roster
+                                                .spawn((
+                                                    HeroRosterCard(hero),
+                                                    Node {
+                                                        flex_grow: 1.0,
+                                                        flex_basis: Val::Px(185.0),
+                                                        min_width: Val::Px(150.0),
+                                                        padding: UiRect::all(Val::Px(10.0)),
+                                                        flex_direction: FlexDirection::Column,
+                                                        row_gap: Val::Px(5.0),
+                                                        border: UiRect::all(Val::Px(2.0)),
+                                                        border_radius: BorderRadius::all(Val::Px(
+                                                            12.0,
+                                                        )),
+                                                        ..default()
+                                                    },
+                                                    BorderColor::all(accent),
+                                                    BackgroundColor(Color::srgb(0.09, 0.14, 0.24)),
+                                                ))
+                                                .observe(
+                                                    move |_click: On<PointerClick>,
+                                                          mut profile: ResMut<SaveProfile>,
+                                                          mut loadout: ResMut<HeroLoadout>| {
+                                                        if loadout.unlocked_heroes.contains(&hero) {
+                                                            loadout.primary = hero;
+                                                        } else if profile.total_commits
+                                                            >= hero.unlock_cost()
+                                                        {
+                                                            profile.total_commits -=
+                                                                hero.unlock_cost();
+                                                            loadout.unlocked_heroes.push(hero);
+                                                            loadout.primary = hero;
+                                                        } else {
+                                                            return;
+                                                        }
+                                                        if loadout.partner == Some(loadout.primary)
+                                                        {
+                                                            loadout.partner = loadout
+                                                                .unlocked_heroes
+                                                                .iter()
+                                                                .copied()
+                                                                .find(|&h| h != loadout.primary);
+                                                        }
+                                                        profile.primary_hero = loadout.primary;
+                                                        profile.partner_hero = loadout.partner;
+                                                        profile.unlocked_heroes =
+                                                            loadout.unlocked_heroes.clone();
+                                                        save_profile(&profile);
+                                                    },
+                                                )
+                                                .with_children(|card| {
+                                                    card.spawn(Node {
+                                                        align_items: AlignItems::Center,
+                                                        column_gap: Val::Px(7.0),
+                                                        ..default()
+                                                    })
+                                                    .with_children(|top| {
+                                                        top.spawn((
+                                                            Node {
+                                                                width: Val::Px(12.0),
+                                                                height: Val::Px(12.0),
+                                                                border_radius: BorderRadius::all(
+                                                                    Val::Px(6.0),
+                                                                ),
+                                                                ..default()
+                                                            },
+                                                            BackgroundColor(accent),
+                                                        ));
+                                                        top.spawn((
+                                                            Text::new(hero.display_name()),
+                                                            TextFont {
+                                                                font_size: FontSize::Px(14.0),
+                                                                ..default()
+                                                            },
+                                                            TextColor(Color::WHITE),
+                                                        ));
+                                                    });
+                                                    card.spawn((
+                                                        HeroRosterBadgeText(hero),
+                                                        Text::new("UNLOCKED"),
+                                                        TextFont {
+                                                            font_size: FontSize::Px(11.5),
+                                                            ..default()
+                                                        },
+                                                        TextColor(Color::srgb(0.84, 0.92, 1.0)),
+                                                    ));
+                                                });
+                                        }
+                                    });
+
+                                    // 3D Tux Hats Visual Selector Grid!
+                                    col.spawn((
+                                        Text::new("3D TUX HATS & GEAR"),
+                                        TextFont {
+                                            font_size: FontSize::Px(12.5),
+                                            ..default()
+                                        },
+                                        TextColor(Color::srgb(1.0, 0.88, 0.42)),
                                     ));
+                                    col.spawn(Node {
+                                        width: Val::Percent(100.0),
+                                        flex_wrap: FlexWrap::Wrap,
+                                        column_gap: Val::Px(7.0),
+                                        row_gap: Val::Px(7.0),
+                                        ..default()
+                                    })
+                                    .with_children(|hats| {
+                                        for hat in TuxHatStyle::ALL {
+                                            let accent = hat_accent_color(hat);
+                                            hats.spawn((
+                                                HatCard(hat),
+                                                Node {
+                                                    flex_grow: 1.0,
+                                                    flex_basis: Val::Px(155.0),
+                                                    min_width: Val::Px(135.0),
+                                                    padding: UiRect::axes(
+                                                        Val::Px(10.0),
+                                                        Val::Px(8.0),
+                                                    ),
+                                                    flex_direction: FlexDirection::Column,
+                                                    row_gap: Val::Px(3.0),
+                                                    border: UiRect::all(Val::Px(1.8)),
+                                                    border_radius: BorderRadius::all(Val::Px(11.0)),
+                                                    ..default()
+                                                },
+                                                BorderColor::all(accent),
+                                                BackgroundColor(Color::srgb(0.09, 0.13, 0.22)),
+                                            ))
+                                            .observe(
+                                                move |_click: On<PointerClick>,
+                                                      mut profile: ResMut<SaveProfile>| {
+                                                    if hat.is_unlocked(&profile) {
+                                                        profile.active_hat = hat;
+                                                        save_profile(&profile);
+                                                    }
+                                                },
+                                            )
+                                            .with_children(|card| {
+                                                card.spawn((
+                                                    HatCardStatusText(hat),
+                                                    Text::new(hat.display_name(false)),
+                                                    TextFont {
+                                                        font_size: FontSize::Px(12.0),
+                                                        ..default()
+                                                    },
+                                                    TextColor(Color::WHITE),
+                                                ));
+                                            });
+                                        }
+                                    });
+
+                                    // Tux Scarf Swatch Visual Selector!
+                                    col.spawn((
+                                        Text::new("TUX SCARF COLORS"),
+                                        TextFont {
+                                            font_size: FontSize::Px(12.5),
+                                            ..default()
+                                        },
+                                        TextColor(Color::srgb(0.62, 0.92, 1.0)),
+                                    ));
+                                    col.spawn(Node {
+                                        width: Val::Percent(100.0),
+                                        flex_wrap: FlexWrap::Wrap,
+                                        column_gap: Val::Px(7.0),
+                                        row_gap: Val::Px(7.0),
+                                        ..default()
+                                    })
+                                    .with_children(
+                                        |scarves| {
+                                            for scarf in TuxScarfStyle::ALL {
+                                                let (swatch_col, _) = scarf.colors();
+                                                scarves
+                                                .spawn((
+                                                    ScarfCard(scarf),
+                                                    Node {
+                                                        padding: UiRect::axes(
+                                                            Val::Px(10.0),
+                                                            Val::Px(7.0),
+                                                        ),
+                                                        align_items: AlignItems::Center,
+                                                        column_gap: Val::Px(7.0),
+                                                        border: UiRect::all(Val::Px(1.8)),
+                                                        border_radius: BorderRadius::all(Val::Px(
+                                                            10.0,
+                                                        )),
+                                                        ..default()
+                                                    },
+                                                    BorderColor::all(swatch_col),
+                                                    BackgroundColor(Color::srgb(0.09, 0.14, 0.23)),
+                                                ))
+                                                .observe(
+                                                    move |_click: On<PointerClick>,
+                                                          mut profile: ResMut<SaveProfile>| {
+                                                        if profile.total_stars()
+                                                            >= scarf.required_stars()
+                                                        {
+                                                            profile.active_scarf = scarf;
+                                                            save_profile(&profile);
+                                                        }
+                                                    },
+                                                )
+                                                .with_children(|pill| {
+                                                    pill.spawn((
+                                                        Node {
+                                                            width: Val::Px(14.0),
+                                                            height: Val::Px(14.0),
+                                                            border_radius: BorderRadius::all(
+                                                                Val::Px(4.0),
+                                                            ),
+                                                            ..default()
+                                                        },
+                                                        BackgroundColor(swatch_col),
+                                                    ));
+                                                    pill.spawn((
+                                                        ScarfCardStatusText(scarf),
+                                                        Text::new(scarf.display_name()),
+                                                        TextFont {
+                                                            font_size: FontSize::Px(11.5),
+                                                            ..default()
+                                                        },
+                                                        TextColor(Color::WHITE),
+                                                    ));
+                                                });
+                                            }
+                                        },
+                                    );
                                 });
-                            }
-                            spawn_plain_btn(
-                                row,
-                                "ENDLESS 11+",
-                                Color::srgb(0.68, 0.22, 0.56),
-                                |_click: On<PointerClick>, mut queue: ResMut<StageActionQueue>| {
-                                    queue.start_endless = true;
-                                },
-                            );
-                            spawn_plain_btn(
-                                row,
-                                "DAILY BUILD",
-                                Color::srgb(0.82, 0.54, 0.12),
-                                |_click: On<PointerClick>, mut queue: ResMut<StageActionQueue>| {
-                                    queue.start_daily = true;
-                                },
-                            );
-                        });
 
-                    // TAB 4: COLLECTIBLE SECURITY FIELD GUIDE (CODEX)
-                    panel
-                        .spawn((
-                            RepoTabPanel(RepoTab::Codex),
-                            Node {
-                                flex_direction: FlexDirection::Column,
-                                row_gap: Val::Px(8.0),
-                                display: Display::None,
-                                ..default()
-                            },
-                        ))
-                        .with_children(|codex| {
-                            codex.spawn((
-                                RepositoryCodexText,
-                                Text::new(""),
-                                TextFont {
-                                    font_size: FontSize::Px(12.0),
-                                    ..default()
-                                },
-                                TextColor(Color::srgb(0.88, 0.94, 1.0)),
-                            ));
-                        });
-
-                    // TAB 5: ACHIEVEMENTS / TROPHIES
-                    panel
-                        .spawn((
-                            RepoTabPanel(RepoTab::Trophies),
-                            Node {
-                                flex_direction: FlexDirection::Column,
-                                row_gap: Val::Px(8.0),
-                                display: Display::None,
-                                ..default()
-                            },
-                        ))
-                        .with_children(|ach| {
-                            ach.spawn((
-                                RepositoryAchievementsText,
-                                Text::new(""),
-                                TextFont {
-                                    font_size: FontSize::Px(12.0),
-                                    ..default()
-                                },
-                                TextColor(Color::srgb(0.90, 0.95, 1.0)),
-                            ));
-                            ach.spawn((
-                                PlayGamesUiButton,
-                                Node {
-                                    padding: UiRect::axes(Val::Px(14.0), Val::Px(8.0)),
-                                    border_radius: BorderRadius::all(Val::Px(8.0)),
-                                    display: Display::None,
-                                    ..default()
-                                },
-                                BackgroundColor(Color::srgb(0.12, 0.62, 0.34)),
-                            ))
-                            .observe(|_click: On<PointerClick>| {
-                                open_platform_achievements_ui();
-                            })
-                            .with_children(|btn| {
-                                btn.spawn((
-                                    LocalizedLabel(UiKey::OpenPlayGames),
-                                    Text::new("GOOGLE PLAY ACHIEVEMENTS"),
-                                    TextFont {
-                                        font_size: FontSize::Px(13.0),
+                            // TAB 3: 5-BIOME 3-STAR WORLD MAP, ENDLESS & DAILY BUILD
+                            scroll
+                                .spawn((
+                                    RepoTabPanel(RepoTab::Stages),
+                                    Node {
+                                        width: Val::Percent(100.0),
+                                        flex_direction: FlexDirection::Column,
+                                        row_gap: Val::Px(10.0),
+                                        display: Display::None,
                                         ..default()
                                     },
-                                    TextColor(Color::WHITE),
-                                ));
-                            });
-                        });
+                                ))
+                                .with_children(|col| {
+                                    col.spawn(Node {
+                                        width: Val::Percent(100.0),
+                                        flex_wrap: FlexWrap::Wrap,
+                                        column_gap: Val::Px(8.0),
+                                        row_gap: Val::Px(8.0),
+                                        ..default()
+                                    })
+                                    .with_children(|grid| {
+                                        let biomes: [(&str, Color, Color); 5] = [
+                                            (
+                                                "VALLEY",
+                                                Color::srgb(0.11, 0.30, 0.48),
+                                                Color::srgb(0.32, 0.78, 1.0),
+                                            ),
+                                            (
+                                                "CLOUD",
+                                                Color::srgb(0.42, 0.28, 0.11),
+                                                Color::srgb(1.0, 0.76, 0.30),
+                                            ),
+                                            (
+                                                "FOUNDRY",
+                                                Color::srgb(0.44, 0.16, 0.12),
+                                                Color::srgb(1.0, 0.46, 0.32),
+                                            ),
+                                            (
+                                                "ABYSS",
+                                                Color::srgb(0.10, 0.34, 0.30),
+                                                Color::srgb(0.28, 0.94, 0.76),
+                                            ),
+                                            (
+                                                "CITADEL",
+                                                Color::srgb(0.28, 0.20, 0.46),
+                                                Color::srgb(0.76, 0.56, 1.0),
+                                            ),
+                                        ];
+                                        for stage_idx in 0..10 {
+                                            let (biome_tag, bg_col, border_col) =
+                                                biomes[stage_idx / 2];
+                                            grid.spawn((
+                                                Node {
+                                                    flex_grow: 1.0,
+                                                    flex_basis: Val::Px(120.0),
+                                                    min_width: Val::Px(108.0),
+                                                    padding: UiRect::axes(
+                                                        Val::Px(11.0),
+                                                        Val::Px(10.0),
+                                                    ),
+                                                    border: UiRect::all(Val::Px(2.0)),
+                                                    border_radius: BorderRadius::all(Val::Px(12.0)),
+                                                    align_items: AlignItems::Center,
+                                                    justify_content: JustifyContent::Center,
+                                                    ..default()
+                                                },
+                                                BorderColor::all(border_col),
+                                                BackgroundColor(bg_col),
+                                            ))
+                                            .observe(
+                                                move |_click: On<PointerClick>,
+                                                      mut queue: ResMut<StageActionQueue>| {
+                                                    queue.load_stage = Some(stage_idx);
+                                                },
+                                            )
+                                            .with_children(|btn| {
+                                                btn.spawn((
+                                                    StageStarLabel(stage_idx),
+                                                    Text::new(format!(
+                                                        "S{:02} {biome_tag}\n[---]",
+                                                        stage_idx + 1
+                                                    )),
+                                                    TextFont {
+                                                        font_size: FontSize::Px(12.5),
+                                                        ..default()
+                                                    },
+                                                    TextColor(Color::WHITE),
+                                                ));
+                                            });
+                                        }
+                                    });
 
-                    // TAB 5: SETTINGS (Language, Season, Quality, FPS Mode, Opt-in FPS Counter, Audio)
-                    panel
-                        .spawn((
-                            RepoTabPanel(RepoTab::Settings),
-                            Node {
-                                flex_wrap: FlexWrap::Wrap,
-                                column_gap: Val::Px(10.0),
-                                row_gap: Val::Px(10.0),
-                                display: Display::None,
-                                ..default()
-                            },
-                        ))
-                        .with_children(|row| {
-                            spawn_localized_btn(
-                                row,
-                                UiKey::CycleLanguage,
-                                Color::srgb(0.24, 0.44, 0.68),
-                                |_click: On<PointerClick>,
-                                 mut settings: ResMut<AppSettings>,
-                                 mut active_lang: ResMut<ActiveLanguage>,
-                                 mut profile: ResMut<SaveProfile>| {
-                                    settings.language = settings.language.next();
-                                    active_lang.apply_preference(settings.language);
-                                    profile.settings = settings.clone();
-                                    save_profile(&profile);
-                                },
-                            );
-                            spawn_localized_btn(
-                                row,
-                                UiKey::CycleSeason,
-                                Color::srgb(0.76, 0.32, 0.38),
-                                |_click: On<PointerClick>,
-                                 mut settings: ResMut<AppSettings>,
-                                 mut season: ResMut<ActiveSeason>,
-                                 mut profile: ResMut<SaveProfile>| {
-                                    settings.season_preference = settings.season_preference.next();
-                                    season.apply_preference(settings.season_preference);
-                                    profile.settings = settings.clone();
-                                    save_profile(&profile);
-                                },
-                            );
-                            spawn_localized_btn(
-                                row,
-                                UiKey::CycleQuality,
-                                Color::srgb(0.28, 0.38, 0.60),
-                                |_click: On<PointerClick>,
-                                 mut settings: ResMut<AppSettings>,
-                                 mut profile: ResMut<SaveProfile>| {
-                                    settings.quality = match settings.quality {
-                                        GraphicsQuality::Low => GraphicsQuality::Medium,
-                                        GraphicsQuality::Medium => GraphicsQuality::High,
-                                        GraphicsQuality::High => GraphicsQuality::Ultra,
-                                        GraphicsQuality::Ultra => GraphicsQuality::Low,
-                                    };
-                                    profile.settings = settings.clone();
-                                    save_profile(&profile);
-                                },
-                            );
-                            spawn_localized_btn(
-                                row,
-                                UiKey::CycleFps,
-                                Color::srgb(0.22, 0.48, 0.34),
-                                |_click: On<PointerClick>,
-                                 mut settings: ResMut<AppSettings>,
-                                 mut profile: ResMut<SaveProfile>| {
-                                    settings.frame_rate_mode = settings.frame_rate_mode.next();
-                                    profile.settings = settings.clone();
-                                    save_profile(&profile);
-                                },
-                            );
-                            spawn_localized_btn(
-                                row,
-                                UiKey::ToggleShowFps,
-                                Color::srgb(0.24, 0.34, 0.46),
-                                |_click: On<PointerClick>,
-                                 mut settings: ResMut<AppSettings>,
-                                 mut profile: ResMut<SaveProfile>| {
-                                    settings.show_fps = !settings.show_fps;
-                                    profile.settings = settings.clone();
-                                    save_profile(&profile);
-                                },
-                            );
-                            spawn_localized_btn(
-                                row,
-                                UiKey::CycleDifficulty,
-                                Color::srgb(0.76, 0.46, 0.14),
-                                |_click: On<PointerClick>,
-                                 mut upgrades: ResMut<RepositoryUpgrades>,
-                                 mut profile: ResMut<SaveProfile>| {
-                                    upgrades.difficulty = upgrades.difficulty.next();
-                                    profile.upgrades.difficulty = upgrades.difficulty;
-                                    save_profile(&profile);
-                                },
-                            );
-                            spawn_localized_btn(
-                                row,
-                                UiKey::ToggleTerminology,
-                                Color::srgb(0.14, 0.56, 0.64),
-                                |_click: On<PointerClick>,
-                                 mut settings: ResMut<AppSettings>,
-                                 mut profile: ResMut<SaveProfile>| {
-                                    settings.terminology = settings.terminology.toggle();
-                                    profile.settings = settings.clone();
-                                    save_profile(&profile);
-                                },
-                            );
-                            spawn_localized_btn(
-                                row,
-                                UiKey::CycleScreenShake,
-                                Color::srgb(0.36, 0.34, 0.54),
-                                |_click: On<PointerClick>,
-                                 mut settings: ResMut<AppSettings>,
-                                 mut profile: ResMut<SaveProfile>| {
-                                    settings.screen_shake = if settings.screen_shake > 0.75 {
-                                        0.5
-                                    } else if settings.screen_shake > 0.25 {
-                                        0.0
-                                    } else {
-                                        1.0
-                                    };
-                                    profile.settings = settings.clone();
-                                    save_profile(&profile);
-                                },
-                            );
-                            spawn_localized_btn(
-                                row,
-                                UiKey::ToggleAudio,
-                                Color::srgb(0.50, 0.30, 0.42),
-                                |_click: On<PointerClick>,
-                                 mut settings: ResMut<AppSettings>,
-                                 mut profile: ResMut<SaveProfile>| {
-                                    settings.master_volume = if settings.master_volume > 0.01 {
-                                        0.0
-                                    } else {
-                                        0.8
-                                    };
-                                    profile.settings = settings.clone();
-                                    save_profile(&profile);
-                                },
-                            );
-                            spawn_localized_btn(
-                                row,
-                                UiKey::ToggleMusic,
-                                Color::srgb(0.32, 0.44, 0.62),
-                                |_click: On<PointerClick>,
-                                 mut settings: ResMut<AppSettings>,
-                                 mut profile: ResMut<SaveProfile>| {
-                                    settings.music_enabled = !settings.music_enabled;
-                                    profile.settings = settings.clone();
-                                    save_profile(&profile);
-                                },
-                            );
-                            spawn_localized_btn(
-                                row,
-                                UiKey::ToggleHaptics,
-                                Color::srgb(0.42, 0.36, 0.56),
-                                |_click: On<PointerClick>,
-                                 mut settings: ResMut<AppSettings>,
-                                 mut profile: ResMut<SaveProfile>| {
-                                    settings.haptics_enabled = !settings.haptics_enabled;
-                                    profile.settings = settings.clone();
-                                    save_profile(&profile);
-                                },
-                            );
+                                    // Prominent Special Mode Cards (Endless 11+ & Daily Build)
+                                    col.spawn(Node {
+                                        width: Val::Percent(100.0),
+                                        flex_wrap: FlexWrap::Wrap,
+                                        column_gap: Val::Px(10.0),
+                                        row_gap: Val::Px(8.0),
+                                        ..default()
+                                    })
+                                    .with_children(|modes| {
+                                        modes
+                                            .spawn((
+                                                Node {
+                                                    flex_grow: 1.0,
+                                                    flex_basis: Val::Px(220.0),
+                                                    padding: UiRect::axes(
+                                                        Val::Px(14.0),
+                                                        Val::Px(12.0),
+                                                    ),
+                                                    border: UiRect::all(Val::Px(2.0)),
+                                                    border_radius: BorderRadius::all(Val::Px(14.0)),
+                                                    align_items: AlignItems::Center,
+                                                    justify_content: JustifyContent::Center,
+                                                    column_gap: Val::Px(8.0),
+                                                    ..default()
+                                                },
+                                                BorderColor::all(Color::srgb(0.96, 0.44, 0.88)),
+                                                BackgroundColor(Color::srgb(0.42, 0.14, 0.38)),
+                                            ))
+                                            .observe(
+                                                |_click: On<PointerClick>,
+                                                 mut queue: ResMut<StageActionQueue>| {
+                                                    queue.start_endless = true;
+                                                },
+                                            )
+                                            .with_children(|btn| {
+                                                btn.spawn((
+                                                    ImageNode::new(ui_assets.icon_bolt.clone()),
+                                                    Node {
+                                                        width: Val::Px(18.0),
+                                                        height: Val::Px(18.0),
+                                                        ..default()
+                                                    },
+                                                ));
+                                                btn.spawn((
+                                                    Text::new("ENDLESS 11+ MODE"),
+                                                    TextFont {
+                                                        font_size: FontSize::Px(14.0),
+                                                        ..default()
+                                                    },
+                                                    TextColor(Color::WHITE),
+                                                ));
+                                            });
+
+                                        modes
+                                            .spawn((
+                                                Node {
+                                                    flex_grow: 1.0,
+                                                    flex_basis: Val::Px(220.0),
+                                                    padding: UiRect::axes(
+                                                        Val::Px(14.0),
+                                                        Val::Px(12.0),
+                                                    ),
+                                                    border: UiRect::all(Val::Px(2.0)),
+                                                    border_radius: BorderRadius::all(Val::Px(14.0)),
+                                                    align_items: AlignItems::Center,
+                                                    justify_content: JustifyContent::Center,
+                                                    column_gap: Val::Px(8.0),
+                                                    ..default()
+                                                },
+                                                BorderColor::all(Color::srgb(1.0, 0.84, 0.30)),
+                                                BackgroundColor(Color::srgb(0.48, 0.30, 0.08)),
+                                            ))
+                                            .observe(
+                                                |_click: On<PointerClick>,
+                                                 mut queue: ResMut<StageActionQueue>| {
+                                                    queue.start_daily = true;
+                                                },
+                                            )
+                                            .with_children(|btn| {
+                                                btn.spawn((
+                                                    ImageNode::new(ui_assets.icon_star.clone()),
+                                                    Node {
+                                                        width: Val::Px(18.0),
+                                                        height: Val::Px(18.0),
+                                                        ..default()
+                                                    },
+                                                ));
+                                                btn.spawn((
+                                                    Text::new("DAILY BUILD CHALLENGE"),
+                                                    TextFont {
+                                                        font_size: FontSize::Px(14.0),
+                                                        ..default()
+                                                    },
+                                                    TextColor(Color::WHITE),
+                                                ));
+                                            });
+                                    });
+                                });
+
+                            // TAB 4: COLLECTIBLE SECURITY FIELD GUIDE (10 Visual Codex Cards)
+                            scroll
+                                .spawn((
+                                    RepoTabPanel(RepoTab::Codex),
+                                    Node {
+                                        width: Val::Percent(100.0),
+                                        flex_wrap: FlexWrap::Wrap,
+                                        column_gap: Val::Px(8.0),
+                                        row_gap: Val::Px(8.0),
+                                        display: Display::None,
+                                        ..default()
+                                    },
+                                ))
+                                .with_children(|codex| {
+                                    for stage_idx in 0..10 {
+                                        codex
+                                            .spawn((
+                                                CodexCard(stage_idx),
+                                                Node {
+                                                    flex_grow: 1.0,
+                                                    flex_basis: Val::Px(300.0),
+                                                    min_width: Val::Px(240.0),
+                                                    padding: UiRect::all(Val::Px(11.0)),
+                                                    flex_direction: FlexDirection::Column,
+                                                    row_gap: Val::Px(5.0),
+                                                    border: UiRect::all(Val::Px(1.8)),
+                                                    border_radius: BorderRadius::all(Val::Px(12.0)),
+                                                    ..default()
+                                                },
+                                                BorderColor::all(Color::srgba(
+                                                    0.30, 0.65, 0.95, 0.60,
+                                                )),
+                                                BackgroundColor(Color::srgb(0.09, 0.14, 0.24)),
+                                            ))
+                                            .with_children(|card| {
+                                                card.spawn((
+                                                    CodexCardBodyText(stage_idx),
+                                                    Text::new(format!("S{:02}", stage_idx + 1)),
+                                                    TextFont {
+                                                        font_size: FontSize::Px(12.0),
+                                                        ..default()
+                                                    },
+                                                    TextColor(Color::srgb(0.88, 0.94, 1.0)),
+                                                ));
+                                            });
+                                    }
+                                });
+
+                            // TAB 5: VISUAL ACHIEVEMENTS / TROPHY HALL
+                            scroll
+                                .spawn((
+                                    RepoTabPanel(RepoTab::Trophies),
+                                    Node {
+                                        width: Val::Percent(100.0),
+                                        flex_direction: FlexDirection::Column,
+                                        row_gap: Val::Px(10.0),
+                                        display: Display::None,
+                                        ..default()
+                                    },
+                                ))
+                                .with_children(|ach| {
+                                    // Top Golden Trophy Progress Banner
+                                    ach.spawn((
+                                        Node {
+                                            width: Val::Percent(100.0),
+                                            padding: UiRect::all(Val::Px(12.0)),
+                                            flex_direction: FlexDirection::Column,
+                                            row_gap: Val::Px(8.0),
+                                            border: UiRect::all(Val::Px(2.0)),
+                                            border_radius: BorderRadius::all(Val::Px(14.0)),
+                                            ..default()
+                                        },
+                                        BorderColor::all(Color::srgba(1.0, 0.82, 0.28, 0.82)),
+                                        BackgroundColor(Color::srgba(0.20, 0.15, 0.06, 0.90)),
+                                    ))
+                                    .with_children(|banner| {
+                                        banner
+                                            .spawn(Node {
+                                                width: Val::Percent(100.0),
+                                                justify_content: JustifyContent::SpaceBetween,
+                                                align_items: AlignItems::Center,
+                                                column_gap: Val::Px(8.0),
+                                                ..default()
+                                            })
+                                            .with_children(|top| {
+                                                top.spawn(Node {
+                                                    align_items: AlignItems::Center,
+                                                    column_gap: Val::Px(8.0),
+                                                    ..default()
+                                                })
+                                                .with_children(|left| {
+                                                    left.spawn((
+                                                        ImageNode::new(
+                                                            ui_assets.icon_trophy.clone(),
+                                                        ),
+                                                        Node {
+                                                            width: Val::Px(24.0),
+                                                            height: Val::Px(24.0),
+                                                            ..default()
+                                                        },
+                                                    ));
+                                                    left.spawn((
+                                                        TrophySummaryText,
+                                                        Text::new("TROPHY HALL: 0 / 21 UNLOCKED"),
+                                                        TextFont {
+                                                            font_size: FontSize::Px(15.0),
+                                                            ..default()
+                                                        },
+                                                        TextColor(Color::srgb(1.0, 0.92, 0.50)),
+                                                    ));
+                                                });
+                                                top.spawn((
+                                                    PlayGamesUiButton,
+                                                    Node {
+                                                        padding: UiRect::axes(
+                                                            Val::Px(12.0),
+                                                            Val::Px(7.0),
+                                                        ),
+                                                        border_radius: BorderRadius::all(Val::Px(
+                                                            8.0,
+                                                        )),
+                                                        display: Display::None,
+                                                        ..default()
+                                                    },
+                                                    BackgroundColor(Color::srgb(0.12, 0.62, 0.34)),
+                                                ))
+                                                .observe(|_click: On<PointerClick>| {
+                                                    open_platform_achievements_ui();
+                                                })
+                                                .with_children(|btn| {
+                                                    btn.spawn((
+                                                        LocalizedLabel(UiKey::OpenPlayGames),
+                                                        Text::new("GOOGLE PLAY"),
+                                                        TextFont {
+                                                            font_size: FontSize::Px(12.0),
+                                                            ..default()
+                                                        },
+                                                        TextColor(Color::WHITE),
+                                                    ));
+                                                });
+                                            });
+                                        // Overall golden progress bar
+                                        banner
+                                            .spawn((
+                                                Node {
+                                                    width: Val::Percent(100.0),
+                                                    height: Val::Px(11.0),
+                                                    border_radius: BorderRadius::all(Val::Px(6.0)),
+                                                    overflow: Overflow::clip(),
+                                                    ..default()
+                                                },
+                                                BackgroundColor(Color::srgb(0.08, 0.08, 0.12)),
+                                            ))
+                                            .with_children(|track| {
+                                                track.spawn((
+                                                    TrophyOverallBarFill,
+                                                    Node {
+                                                        width: Val::Percent(4.0),
+                                                        height: Val::Percent(100.0),
+                                                        border_radius: BorderRadius::all(Val::Px(
+                                                            6.0,
+                                                        )),
+                                                        ..default()
+                                                    },
+                                                    BackgroundColor(Color::srgb(1.0, 0.82, 0.22)),
+                                                ));
+                                            });
+                                    });
+
+                                    // 21 Visual Achievement Cards Grid
+                                    ach.spawn(Node {
+                                        width: Val::Percent(100.0),
+                                        flex_wrap: FlexWrap::Wrap,
+                                        column_gap: Val::Px(8.0),
+                                        row_gap: Val::Px(8.0),
+                                        ..default()
+                                    })
+                                    .with_children(|grid| {
+                                        for (idx, def) in ACHIEVEMENT_CATALOG.iter().enumerate() {
+                                            grid.spawn((
+                                                AchievementCard(idx),
+                                                Node {
+                                                    flex_grow: 1.0,
+                                                    flex_basis: Val::Px(295.0),
+                                                    min_width: Val::Px(235.0),
+                                                    padding: UiRect::all(Val::Px(11.0)),
+                                                    flex_direction: FlexDirection::Column,
+                                                    row_gap: Val::Px(6.0),
+                                                    border: UiRect::all(Val::Px(1.8)),
+                                                    border_radius: BorderRadius::all(Val::Px(13.0)),
+                                                    ..default()
+                                                },
+                                                BorderColor::all(Color::srgba(
+                                                    0.30, 0.42, 0.62, 0.60,
+                                                )),
+                                                BackgroundColor(Color::srgb(0.09, 0.13, 0.22)),
+                                            ))
+                                            .with_children(|card| {
+                                                // Top row: Trophy Icon + Title + Reward/Done Badge
+                                                card.spawn(Node {
+                                                    width: Val::Percent(100.0),
+                                                    justify_content: JustifyContent::SpaceBetween,
+                                                    align_items: AlignItems::Center,
+                                                    column_gap: Val::Px(6.0),
+                                                    ..default()
+                                                })
+                                                .with_children(|top| {
+                                                    top.spawn(Node {
+                                                        align_items: AlignItems::Center,
+                                                        column_gap: Val::Px(7.0),
+                                                        ..default()
+                                                    })
+                                                    .with_children(|left| {
+                                                        left.spawn((
+                                                            ImageNode::new(
+                                                                ui_assets.icon_trophy.clone(),
+                                                            ),
+                                                            Node {
+                                                                width: Val::Px(18.0),
+                                                                height: Val::Px(18.0),
+                                                                ..default()
+                                                            },
+                                                        ));
+                                                        left.spawn((
+                                                            Text::new(def.title),
+                                                            TextFont {
+                                                                font_size: FontSize::Px(13.5),
+                                                                ..default()
+                                                            },
+                                                            TextColor(Color::WHITE),
+                                                        ));
+                                                    });
+                                                    top.spawn((
+                                                        AchievementCardBadge(idx),
+                                                        Text::new(format!(
+                                                            "+{}c",
+                                                            def.reward_commits
+                                                        )),
+                                                        TextFont {
+                                                            font_size: FontSize::Px(12.0),
+                                                            ..default()
+                                                        },
+                                                        TextColor(Color::srgb(1.0, 0.86, 0.32)),
+                                                    ));
+                                                });
+
+                                                // Description
+                                                card.spawn((
+                                                    AchievementCardDescText(idx),
+                                                    Text::new(tr_achievement_desc(
+                                                        ResolvedLang::En,
+                                                        def.id,
+                                                    )),
+                                                    TextFont {
+                                                        font_size: FontSize::Px(11.5),
+                                                        ..default()
+                                                    },
+                                                    TextColor(Color::srgb(0.78, 0.86, 0.96)),
+                                                ));
+
+                                                // Graphical Progress Bar + Counter
+                                                card.spawn(Node {
+                                                    width: Val::Percent(100.0),
+                                                    align_items: AlignItems::Center,
+                                                    column_gap: Val::Px(8.0),
+                                                    ..default()
+                                                })
+                                                .with_children(|prog| {
+                                                    prog.spawn((
+                                                        Node {
+                                                            flex_grow: 1.0,
+                                                            height: Val::Px(8.0),
+                                                            border_radius: BorderRadius::all(
+                                                                Val::Px(4.0),
+                                                            ),
+                                                            overflow: Overflow::clip(),
+                                                            ..default()
+                                                        },
+                                                        BackgroundColor(Color::srgb(
+                                                            0.05, 0.08, 0.14,
+                                                        )),
+                                                    ))
+                                                    .with_children(|track| {
+                                                        track.spawn((
+                                                            AchievementCardBarFill(idx),
+                                                            Node {
+                                                                width: Val::Percent(0.0),
+                                                                height: Val::Percent(100.0),
+                                                                border_radius: BorderRadius::all(
+                                                                    Val::Px(4.0),
+                                                                ),
+                                                                ..default()
+                                                            },
+                                                            BackgroundColor(Color::srgb(
+                                                                0.26, 0.82, 1.0,
+                                                            )),
+                                                        ));
+                                                    });
+                                                    prog.spawn((
+                                                        AchievementCardProgText(idx),
+                                                        Text::new(format!("0/{}", def.target)),
+                                                        TextFont {
+                                                            font_size: FontSize::Px(11.0),
+                                                            ..default()
+                                                        },
+                                                        TextColor(Color::srgb(0.74, 0.86, 0.98)),
+                                                    ));
+                                                });
+                                            });
+                                        }
+                                    });
+                                });
+
+                            // TAB 6: VISUAL SETTINGS TILES (Each tile displays its own live value pill!)
+                            scroll
+                                .spawn((
+                                    RepoTabPanel(RepoTab::Settings),
+                                    Node {
+                                        width: Val::Percent(100.0),
+                                        flex_wrap: FlexWrap::Wrap,
+                                        column_gap: Val::Px(8.0),
+                                        row_gap: Val::Px(8.0),
+                                        display: Display::None,
+                                        ..default()
+                                    },
+                                ))
+                                .with_children(|row| {
+                                    spawn_setting_tile(
+                                        row,
+                                        0,
+                                        UiKey::CycleLanguage,
+                                        Color::srgb(0.24, 0.56, 0.88),
+                                        |_click: On<PointerClick>,
+                                         mut settings: ResMut<AppSettings>,
+                                         mut active_lang: ResMut<ActiveLanguage>,
+                                         mut profile: ResMut<SaveProfile>| {
+                                            settings.language = settings.language.next();
+                                            active_lang.apply_preference(settings.language);
+                                            profile.settings = settings.clone();
+                                            save_profile(&profile);
+                                        },
+                                    );
+                                    spawn_setting_tile(
+                                        row,
+                                        1,
+                                        UiKey::CycleDifficulty,
+                                        Color::srgb(0.92, 0.56, 0.16),
+                                        |_click: On<PointerClick>,
+                                         mut upgrades: ResMut<RepositoryUpgrades>,
+                                         mut profile: ResMut<SaveProfile>| {
+                                            upgrades.difficulty = upgrades.difficulty.next();
+                                            profile.upgrades.difficulty = upgrades.difficulty;
+                                            save_profile(&profile);
+                                        },
+                                    );
+                                    spawn_setting_tile(
+                                        row,
+                                        2,
+                                        UiKey::CycleSeason,
+                                        Color::srgb(0.88, 0.36, 0.48),
+                                        |_click: On<PointerClick>,
+                                         mut settings: ResMut<AppSettings>,
+                                         mut season: ResMut<ActiveSeason>,
+                                         mut profile: ResMut<SaveProfile>| {
+                                            settings.season_preference =
+                                                settings.season_preference.next();
+                                            season.apply_preference(settings.season_preference);
+                                            profile.settings = settings.clone();
+                                            save_profile(&profile);
+                                        },
+                                    );
+                                    spawn_setting_tile(
+                                        row,
+                                        3,
+                                        UiKey::CycleQuality,
+                                        Color::srgb(0.36, 0.54, 0.90),
+                                        |_click: On<PointerClick>,
+                                         mut settings: ResMut<AppSettings>,
+                                         mut profile: ResMut<SaveProfile>| {
+                                            settings.quality = match settings.quality {
+                                                GraphicsQuality::Low => GraphicsQuality::Medium,
+                                                GraphicsQuality::Medium => GraphicsQuality::High,
+                                                GraphicsQuality::High => GraphicsQuality::Ultra,
+                                                GraphicsQuality::Ultra => GraphicsQuality::Low,
+                                            };
+                                            profile.settings = settings.clone();
+                                            save_profile(&profile);
+                                        },
+                                    );
+                                    spawn_setting_tile(
+                                        row,
+                                        4,
+                                        UiKey::CycleFps,
+                                        Color::srgb(0.24, 0.74, 0.48),
+                                        |_click: On<PointerClick>,
+                                         mut settings: ResMut<AppSettings>,
+                                         mut profile: ResMut<SaveProfile>| {
+                                            settings.frame_rate_mode =
+                                                settings.frame_rate_mode.next();
+                                            profile.settings = settings.clone();
+                                            save_profile(&profile);
+                                        },
+                                    );
+                                    spawn_setting_tile(
+                                        row,
+                                        5,
+                                        UiKey::ToggleShowFps,
+                                        Color::srgb(0.32, 0.54, 0.74),
+                                        |_click: On<PointerClick>,
+                                         mut settings: ResMut<AppSettings>,
+                                         mut profile: ResMut<SaveProfile>| {
+                                            settings.show_fps = !settings.show_fps;
+                                            profile.settings = settings.clone();
+                                            save_profile(&profile);
+                                        },
+                                    );
+                                    spawn_setting_tile(
+                                        row,
+                                        6,
+                                        UiKey::ToggleTerminology,
+                                        Color::srgb(0.18, 0.74, 0.84),
+                                        |_click: On<PointerClick>,
+                                         mut settings: ResMut<AppSettings>,
+                                         mut profile: ResMut<SaveProfile>| {
+                                            settings.terminology = settings.terminology.toggle();
+                                            profile.settings = settings.clone();
+                                            save_profile(&profile);
+                                        },
+                                    );
+                                    spawn_setting_tile(
+                                        row,
+                                        7,
+                                        UiKey::CycleScreenShake,
+                                        Color::srgb(0.56, 0.48, 0.86),
+                                        |_click: On<PointerClick>,
+                                         mut settings: ResMut<AppSettings>,
+                                         mut profile: ResMut<SaveProfile>| {
+                                            settings.screen_shake = if settings.screen_shake > 0.75
+                                            {
+                                                0.5
+                                            } else if settings.screen_shake > 0.25 {
+                                                0.0
+                                            } else {
+                                                1.0
+                                            };
+                                            profile.settings = settings.clone();
+                                            save_profile(&profile);
+                                        },
+                                    );
+                                    spawn_setting_tile(
+                                        row,
+                                        8,
+                                        UiKey::ToggleAudio,
+                                        Color::srgb(0.82, 0.42, 0.62),
+                                        |_click: On<PointerClick>,
+                                         mut settings: ResMut<AppSettings>,
+                                         mut profile: ResMut<SaveProfile>| {
+                                            settings.master_volume =
+                                                if settings.master_volume > 0.01 {
+                                                    0.0
+                                                } else {
+                                                    0.8
+                                                };
+                                            profile.settings = settings.clone();
+                                            save_profile(&profile);
+                                        },
+                                    );
+                                    spawn_setting_tile(
+                                        row,
+                                        9,
+                                        UiKey::ToggleMusic,
+                                        Color::srgb(0.42, 0.64, 0.94),
+                                        |_click: On<PointerClick>,
+                                         mut settings: ResMut<AppSettings>,
+                                         mut profile: ResMut<SaveProfile>| {
+                                            settings.music_enabled = !settings.music_enabled;
+                                            profile.settings = settings.clone();
+                                            save_profile(&profile);
+                                        },
+                                    );
+                                    spawn_setting_tile(
+                                        row,
+                                        10,
+                                        UiKey::ToggleHaptics,
+                                        Color::srgb(0.64, 0.52, 0.88),
+                                        |_click: On<PointerClick>,
+                                         mut settings: ResMut<AppSettings>,
+                                         mut profile: ResMut<SaveProfile>| {
+                                            settings.haptics_enabled = !settings.haptics_enabled;
+                                            profile.settings = settings.clone();
+                                            save_profile(&profile);
+                                        },
+                                    );
+                                });
                         });
                 });
+        });
+}
+
+fn spawn_setting_tile<M>(
+    parent: &mut ChildSpawnerCommands,
+    slot: u8,
+    key: UiKey,
+    accent: Color,
+    handler: impl bevy::ecs::observer::IntoEntityObserver<M>,
+) {
+    parent
+        .spawn((
+            Node {
+                flex_grow: 1.0,
+                flex_basis: Val::Px(195.0),
+                min_width: Val::Px(165.0),
+                padding: UiRect::axes(Val::Px(12.0), Val::Px(10.0)),
+                justify_content: JustifyContent::SpaceBetween,
+                align_items: AlignItems::Center,
+                column_gap: Val::Px(8.0),
+                border: UiRect::all(Val::Px(1.8)),
+                border_radius: BorderRadius::all(Val::Px(12.0)),
+                ..default()
+            },
+            BorderColor::all(accent),
+            BackgroundColor(Color::srgb(0.09, 0.14, 0.24)),
+        ))
+        .observe(handler)
+        .with_children(|tile| {
+            tile.spawn((
+                LocalizedLabel(key),
+                Text::new(tr(ResolvedLang::En, key)),
+                TextFont {
+                    font_size: FontSize::Px(12.5),
+                    ..default()
+                },
+                TextColor(Color::WHITE),
+            ));
+            tile.spawn((
+                Node {
+                    padding: UiRect::axes(Val::Px(8.0), Val::Px(4.0)),
+                    border_radius: BorderRadius::all(Val::Px(7.0)),
+                    ..default()
+                },
+                BackgroundColor(accent),
+            ))
+            .with_children(|pill| {
+                pill.spawn((
+                    SettingValueText(slot),
+                    Text::new("..."),
+                    TextFont {
+                        font_size: FontSize::Px(11.5),
+                        ..default()
+                    },
+                    TextColor(Color::WHITE),
+                ));
+            });
         });
 }
 
@@ -2283,34 +3491,6 @@ fn spawn_localized_btn<M>(
             btn.spawn((
                 LocalizedLabel(key),
                 Text::new(tr(ResolvedLang::En, key)),
-                TextFont {
-                    font_size: FontSize::Px(13.0),
-                    ..default()
-                },
-                TextColor(Color::WHITE),
-            ));
-        });
-}
-
-fn spawn_plain_btn<M>(
-    parent: &mut ChildSpawnerCommands,
-    label: &str,
-    bg: Color,
-    observer: impl bevy::ecs::observer::IntoEntityObserver<M>,
-) {
-    parent
-        .spawn((
-            Node {
-                padding: UiRect::axes(Val::Px(13.0), Val::Px(9.0)),
-                border_radius: BorderRadius::all(Val::Px(10.0)),
-                ..default()
-            },
-            BackgroundColor(bg),
-        ))
-        .observe(observer)
-        .with_children(|btn| {
-            btn.spawn((
-                Text::new(label.to_string()),
                 TextFont {
                     font_size: FontSize::Px(13.0),
                     ..default()
@@ -2669,10 +3849,6 @@ pub fn update_ultimate_button(
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_repository_drawer(
     profile: Res<SaveProfile>,
-    upgrades: Res<RepositoryUpgrades>,
-    loadout: Res<HeroLoadout>,
-    settings: Res<AppSettings>,
-    season: Res<ActiveSeason>,
     active_lang: Res<ActiveLanguage>,
     repo_open: Res<RepositoryMenuOpen>,
     active_tab: Res<RepositoryActiveTab>,
@@ -2688,7 +3864,7 @@ pub fn update_repository_drawer(
         (&RepoTabPanel, &mut Node),
         (Without<RepositoryDrawer>, Without<PlayGamesUiButton>),
     >,
-    mut tab_btns_q: Query<(&RepoTabButton, &mut BackgroundColor)>,
+    mut tab_btns_q: Query<(&RepoTabButton, &mut BackgroundColor, &mut BorderColor)>,
     mut play_btn_q: Query<
         &mut Node,
         (
@@ -2697,28 +3873,28 @@ pub fn update_repository_drawer(
             Without<RepoTabPanel>,
         ),
     >,
-    mut hdr_text_q: Query<
+    mut commits_text_q: Query<
         &mut Text,
         (
-            With<RepositoryHeaderText>,
+            With<RepoCommitsText>,
+            Without<RepoStarsText>,
             Without<RepositoryTabInfoText>,
-            Without<RepositoryAchievementsText>,
+        ),
+    >,
+    mut stars_text_q: Query<
+        &mut Text,
+        (
+            With<RepoStarsText>,
+            Without<RepoCommitsText>,
+            Without<RepositoryTabInfoText>,
         ),
     >,
     mut info_text_q: Query<
         &mut Text,
         (
             With<RepositoryTabInfoText>,
-            Without<RepositoryHeaderText>,
-            Without<RepositoryAchievementsText>,
-        ),
-    >,
-    mut ach_text_q: Query<
-        &mut Text,
-        (
-            With<RepositoryAchievementsText>,
-            Without<RepositoryHeaderText>,
-            Without<RepositoryTabInfoText>,
+            Without<RepoCommitsText>,
+            Without<RepoStarsText>,
         ),
     >,
 ) {
@@ -2733,7 +3909,6 @@ pub fn update_repository_drawer(
         return;
     }
 
-    let lang = active_lang.lang;
     let is_de = active_lang.is_de();
     let current = active_tab.0;
 
@@ -2744,12 +3919,14 @@ pub fn update_repository_drawer(
             Display::None
         };
     }
-    for (btn, mut bg) in &mut tab_btns_q {
-        bg.0 = if btn.0 == current {
-            Color::srgb(0.18, 0.56, 0.92)
+    for (btn, mut bg, mut border) in &mut tab_btns_q {
+        if btn.0 == current {
+            bg.0 = Color::srgb(0.16, 0.54, 0.92);
+            *border = BorderColor::all(Color::srgb(0.58, 0.94, 1.0));
         } else {
-            Color::srgb(0.13, 0.19, 0.30)
-        };
+            bg.0 = Color::srgb(0.11, 0.17, 0.28);
+            *border = BorderColor::all(Color::srgba(0.32, 0.46, 0.70, 0.40));
+        }
     }
     if let Ok(mut pg_node) = play_btn_q.single_mut() {
         pg_node.display = if current == RepoTab::Trophies && platform_achievements_available() {
@@ -2759,129 +3936,66 @@ pub fn update_repository_drawer(
         };
     }
 
-    if let Ok(mut text) = hdr_text_q.single_mut() {
-        **text = format!("THE REPOSITORY  ·  {} Commits", profile.total_commits);
+    if let Ok(mut text) = commits_text_q.single_mut() {
+        **text = format!("{}c", profile.total_commits);
+    }
+    if let Ok(mut text) = stars_text_q.single_mut() {
+        **text = format!("{}/30", profile.total_stars());
     }
 
     if let Ok(mut text) = info_text_q.single_mut() {
-        **text = match current {
-            RepoTab::Upgrades => {
-                let weapon_hint = if is_de {
-                    "Waffen: Blaue GET:-Crates auf der Bahn abschießen oder berühren!"
-                } else {
-                    "Weapons: Shoot or touch glowing blue GET: crates in the lane!"
-                };
-                format!(
-                    "Fire Lv.{} ({}c)  ·  HP Lv.{} ({}c)  ·  Power-Ups Lv.{} ({}c)  ·  Start-Tux {} ({}c)\n{weapon_hint}",
-                    upgrades.fire_rate_level,
-                    RepositoryUpgrades::upgrade_cost(upgrades.fire_rate_level),
-                    upgrades.unit_hp_level,
-                    RepositoryUpgrades::upgrade_cost(upgrades.unit_hp_level),
-                    upgrades.powerup_duration_level,
-                    RepositoryUpgrades::upgrade_cost(upgrades.powerup_duration_level),
-                    upgrades.starting_defenders(),
-                    RepositoryUpgrades::upgrade_cost(upgrades.garrison_level),
-                )
+        **text = match (current, is_de) {
+            (RepoTab::Upgrades, true) => {
+                "Tippe auf eine Karte zum Upgraden! Blaue GET:-Crates im Spiel schalten neue Waffen frei."
+                    .to_string()
             }
-            RepoTab::Heroes => {
-                let partner = loadout.partner.map(HeroId::display_name).unwrap_or("None");
-                let combo = TeamUpKind::for_pair(loadout.primary, loadout.partner)
-                    .map(TeamUpKind::display_name)
-                    .unwrap_or("Solo");
-                format!(
-                    "{} + {}  ·  Team-Up: {}  ·  Scarf: {} ({} Stars)",
-                    loadout.primary.display_name(),
-                    partner,
-                    combo,
-                    profile.active_scarf.display_name(),
-                    profile.total_stars(),
-                )
+            (RepoTab::Upgrades, false) => {
+                "Tap any card to upgrade! Shoot glowing blue GET: crates in battle for stronger weapons."
+                    .to_string()
             }
-            RepoTab::Stages => {
-                if is_de {
-                    format!(
-                        "Aktuell: Stage {:02}  ·  Sterne: {}/30  ·  Endless: S{:02}",
-                        profile.current_stage + 1,
-                        profile.total_stars(),
-                        profile.highest_endless_stage.max(10),
-                    )
-                } else {
-                    format!(
-                        "Current: Stage {:02}  ·  Stars: {}/30  ·  Best Endless: S{:02}",
-                        profile.current_stage + 1,
-                        profile.total_stars(),
-                        profile.highest_endless_stage.max(10),
-                    )
-                }
+            (RepoTab::Heroes, true) => {
+                "Wähle deinen FOSS-Helden, deinen Team-Up-Partner sowie 3D-Tux-Hüte & Schals!"
+                    .to_string()
             }
-            RepoTab::Codex => {
-                let unlocked = profile.highest_unlocked_stage.min(10);
-                if is_de {
-                    format!("Security Field Guide: {unlocked}/10 Einträge freigeschaltet")
-                } else {
-                    format!("Security Field Guide: {unlocked}/10 Entries Unlocked")
-                }
+            (RepoTab::Heroes, false) => {
+                "Pick your FOSS Hero, Team-Up Partner, 3D Tux Hats, and Scarf colors!"
+                    .to_string()
             }
-            RepoTab::Trophies => format!(
-                "Achievements: {}/{}",
-                profile.achievements.unlocked_count(),
-                AchievementProgress::total_count(),
+            (RepoTab::Stages, true) => format!(
+                "Aktuell: Stage {:02}  ·  Sterne: {}/30  ·  Bestes Endless: S{:02}",
+                profile.current_stage + 1,
+                profile.total_stars(),
+                profile.highest_endless_stage.max(10),
             ),
-            RepoTab::Settings => {
-                let audio = if settings.master_volume > 0.01 {
-                    if is_de { "AN" } else { "ON" }
-                } else if is_de {
-                    "AUS"
-                } else {
-                    "OFF"
-                };
-                let fps_vis = if settings.show_fps {
-                    if is_de { "AN" } else { "ON" }
-                } else if is_de {
-                    "AUS"
-                } else {
-                    "OFF"
-                };
-                let shake_pct = (settings.screen_shake * 100.0).round() as u32;
-                format!(
-                    "{}  ·  {}  ·  {}  ·  Shake: {shake_pct}%  ·  {:?}  ·  FPS: {fps_vis}  ·  Audio: {audio}  ·  Season: {} ({})",
-                    lang.code(),
-                    upgrades.difficulty.display_name(is_de),
-                    settings.terminology.display_name(is_de),
-                    settings.quality,
-                    tr_season_pref(lang, settings.season_preference),
-                    tr_season_short(lang, season.season),
-                )
+            (RepoTab::Stages, false) => format!(
+                "Current: Stage {:02}  ·  Stars: {}/30  ·  Best Endless: S{:02}",
+                profile.current_stage + 1,
+                profile.total_stars(),
+                profile.highest_endless_stage.max(10),
+            ),
+            (RepoTab::Codex, true) => format!(
+                "Security Field Guide: {}/10 Einträge freigeschaltet",
+                profile.highest_unlocked_stage.clamp(1, 10)
+            ),
+            (RepoTab::Codex, false) => format!(
+                "Security Field Guide: {}/10 Entries Unlocked",
+                profile.highest_unlocked_stage.clamp(1, 10)
+            ),
+            (RepoTab::Trophies, true) => {
+                "Sammle Trophäen für extra Commits & schalte neue 3D-Hüte für Tux frei!"
+                    .to_string()
+            }
+            (RepoTab::Trophies, false) => {
+                "Unlock Trophies to earn bonus Commits and show off your Open-Source mastery!"
+                    .to_string()
+            }
+            (RepoTab::Settings, true) => {
+                "Tippe auf eine Kachel, um die Einstellung sofort zu ändern.".to_string()
+            }
+            (RepoTab::Settings, false) => {
+                "Tap any tile below to change settings immediately.".to_string()
             }
         };
-    }
-
-    if current == RepoTab::Trophies
-        && let Ok(mut text) = ach_text_q.single_mut()
-    {
-        let mut lines = Vec::with_capacity(ACHIEVEMENT_CATALOG.len());
-        for def in ACHIEVEMENT_CATALOG {
-            let done = profile.achievements.is_unlocked(def.id);
-            let count = profile.achievements.count(def.id);
-            let badge = if done {
-                if is_de {
-                    "[FERTIG]".to_string()
-                } else {
-                    "[DONE]".to_string()
-                }
-            } else if def.target > 1 {
-                format!("[{count}/{}]", def.target)
-            } else {
-                "[ - ]".to_string()
-            };
-            lines.push(format!(
-                "{badge} {} — {} (+{}c)",
-                def.title,
-                tr_achievement_desc(lang, def.id),
-                def.reward_commits
-            ));
-        }
-        **text = lines.join("\n");
     }
 }
 
@@ -3583,40 +4697,664 @@ pub fn sync_world_map_stars(profile: Res<SaveProfile>, mut q: Query<(&StageStarL
     }
 }
 
-/// Populates the collectible Security Field Guide (Codex) with plain-language Linux/CVE stories
-/// unlocked as the player clears Stages 1-10!
+/// Populates the 10 collectible Security Field Guide (Codex) visual cards with plain-language
+/// Linux/CVE stories unlocked as the player clears Stages 1-10!
+#[allow(clippy::type_complexity)]
 pub fn sync_codex_panel(
     repo_open: Res<RepositoryMenuOpen>,
     active_tab: Res<RepositoryActiveTab>,
     profile: Res<SaveProfile>,
     active_lang: Res<ActiveLanguage>,
-    mut codex_q: Query<&mut Text, With<RepositoryCodexText>>,
+    mut card_q: Query<(&CodexCard, &mut BackgroundColor, &mut BorderColor)>,
+    mut text_q: Query<(&CodexCardBodyText, &mut Text, &mut TextColor)>,
 ) {
     if !repo_open.0 || active_tab.0 != RepoTab::Codex {
         return;
     }
-    let Ok(mut text) = codex_q.single_mut() else {
-        return;
-    };
     let unlocked = profile.highest_unlocked_stage.min(10);
     let is_de = active_lang.is_de();
-    let mut lines = Vec::with_capacity(10);
-    for stage in 1..=10 {
-        if stage <= unlocked || stage == 1 {
-            // Stage 1's entry is always unlocked as a friendly starter sample!
+    for (card, mut bg, mut border) in &mut card_q {
+        let stage = card.0 + 1;
+        let is_open = stage <= unlocked || stage == 1;
+        if is_open {
+            bg.0 = Color::srgb(0.10, 0.17, 0.28);
+            *border = BorderColor::all(Color::srgb(0.32, 0.80, 1.0));
+        } else {
+            bg.0 = Color::srgb(0.07, 0.10, 0.16);
+            *border = BorderColor::all(Color::srgba(0.28, 0.34, 0.46, 0.55));
+        }
+    }
+    for (body, mut text, mut color) in &mut text_q {
+        let stage = body.0 + 1;
+        let is_open = stage <= unlocked || stage == 1;
+        if is_open {
             let note = tr_stage_debrief(active_lang.lang, stage);
             let first_line = note.lines().next().unwrap_or(note);
             let second_line = note.lines().nth(1).unwrap_or("");
-            lines.push(format!("S{stage:02}: {first_line} {second_line}"));
-        } else if is_de {
-            lines.push(format!(
-                "S{stage:02}: [GESPERRT — Schließe Stage {stage:02} ab]"
-            ));
+            **text = format!("STAGE {stage:02}\n{first_line}\n{second_line}");
+            color.0 = Color::srgb(0.92, 0.96, 1.0);
         } else {
-            lines.push(format!(
-                "S{stage:02}: [LOCKED — Clear Stage {stage:02} to unlock]"
-            ));
+            **text = if is_de {
+                format!("STAGE {stage:02}\n[GESPERRT] Schließe Stage {stage:02} ab.")
+            } else {
+                format!("STAGE {stage:02}\n[LOCKED] Clear Stage {stage:02} to unlock.")
+            };
+            color.0 = Color::srgb(0.54, 0.62, 0.74);
         }
     }
-    **text = lines.join("\n");
+}
+
+/// Keeps the 4 visual Upgrade Cards (level progress bars, stat text, cost pills) and the 11 visual
+/// Settings Tiles (live value pills) updated in real time!
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn sync_visual_upgrades_and_settings(
+    repo_open: Res<RepositoryMenuOpen>,
+    active_tab: Res<RepositoryActiveTab>,
+    profile: Res<SaveProfile>,
+    upgrades: Res<RepositoryUpgrades>,
+    settings: Res<AppSettings>,
+    season: Res<ActiveSeason>,
+    active_lang: Res<ActiveLanguage>,
+    mut upg_card_q: Query<(&UpgradeCard, &mut BackgroundColor)>,
+    mut upg_bar_q: Query<(&UpgradeBarFill, &mut Node)>,
+    mut upg_meta_q: Query<
+        (&UpgradeCardMetaText, &mut Text),
+        (Without<UpgradeCostText>, Without<SettingValueText>),
+    >,
+    mut upg_cost_q: Query<
+        (&UpgradeCostText, &mut Text),
+        (Without<UpgradeCardMetaText>, Without<SettingValueText>),
+    >,
+    mut set_val_q: Query<
+        (&SettingValueText, &mut Text),
+        (Without<UpgradeCardMetaText>, Without<UpgradeCostText>),
+    >,
+) {
+    if !repo_open.0 {
+        return;
+    }
+    let lang = active_lang.lang;
+    let is_de = active_lang.is_de();
+
+    if active_tab.0 == RepoTab::Upgrades {
+        let stats_for = |slot: u8| -> (u8, u8, u32, String) {
+            match slot {
+                0 => {
+                    let lv = upgrades.fire_rate_level;
+                    let cost = RepositoryUpgrades::upgrade_cost(lv);
+                    let pct = u32::from(lv) * 10;
+                    let desc = if is_de {
+                        format!("Lv. {lv}/10  ·  +{pct}% Feuerrate")
+                    } else {
+                        format!("Lv. {lv}/10  ·  +{pct}% Fire Rate")
+                    };
+                    (lv, 10, cost, desc)
+                }
+                1 => {
+                    let lv = upgrades.unit_hp_level;
+                    let cost = RepositoryUpgrades::upgrade_cost(lv);
+                    let pct = u32::from(lv) * 15;
+                    let desc = if is_de {
+                        format!("Lv. {lv}/10  ·  +{pct}% Tux-HP")
+                    } else {
+                        format!("Lv. {lv}/10  ·  +{pct}% Squad HP")
+                    };
+                    (lv, 10, cost, desc)
+                }
+                2 => {
+                    let lv = upgrades.powerup_duration_level;
+                    let cost = RepositoryUpgrades::upgrade_cost(lv);
+                    let secs = u32::from(lv) * 2;
+                    let desc = if is_de {
+                        format!("Lv. {lv}/10  ·  +{secs}s Power-Up Dauer")
+                    } else {
+                        format!("Lv. {lv}/10  ·  +{secs}s Power-Up Duration")
+                    };
+                    (lv, 10, cost, desc)
+                }
+                _ => {
+                    let lv = upgrades.garrison_level;
+                    let cost = RepositoryUpgrades::upgrade_cost(lv);
+                    let start = upgrades.starting_defenders();
+                    let desc = if is_de {
+                        format!("Lv. {lv}/5  ·  Start mit {start} Tux")
+                    } else {
+                        format!("Lv. {lv}/5  ·  Start with {start} Tux")
+                    };
+                    (lv, 5, cost, desc)
+                }
+            }
+        };
+
+        for (card, mut bg) in &mut upg_card_q {
+            let (lv, max_lv, cost, _) = stats_for(card.0);
+            bg.0 = if lv >= max_lv {
+                Color::srgb(0.08, 0.24, 0.16)
+            } else if profile.total_commits >= cost {
+                Color::srgb(0.11, 0.19, 0.32)
+            } else {
+                Color::srgb(0.07, 0.10, 0.17)
+            };
+        }
+        for (bar, mut node) in &mut upg_bar_q {
+            let (lv, max_lv, _, _) = stats_for(bar.0);
+            let pct = ((lv as f32 / max_lv as f32) * 100.0).clamp(4.0, 100.0);
+            node.width = Val::Percent(pct);
+        }
+        for (meta, mut text) in &mut upg_meta_q {
+            let (_, _, _, desc) = stats_for(meta.0);
+            **text = desc;
+        }
+        for (cost_lbl, mut text) in &mut upg_cost_q {
+            let (lv, max_lv, cost, _) = stats_for(cost_lbl.0);
+            **text = if lv >= max_lv {
+                "MAX".to_string()
+            } else {
+                format!("{cost}c")
+            };
+        }
+    }
+
+    if active_tab.0 == RepoTab::Settings {
+        let on_off = |v: bool| {
+            if v {
+                if is_de { "AN" } else { "ON" }
+            } else if is_de {
+                "AUS"
+            } else {
+                "OFF"
+            }
+        };
+        for (slot, mut text) in &mut set_val_q {
+            **text = match slot.0 {
+                0 => lang.code().to_string(),
+                1 => upgrades.difficulty.display_name(is_de).to_string(),
+                2 => format!(
+                    "{} ({})",
+                    tr_season_pref(lang, settings.season_preference),
+                    tr_season_short(lang, season.season)
+                ),
+                3 => format!("{:?}", settings.quality),
+                4 => format!("{:?}", settings.frame_rate_mode),
+                5 => on_off(settings.show_fps).to_string(),
+                6 => settings.terminology.display_name(is_de).to_string(),
+                7 => format!("{}%", (settings.screen_shake * 100.0).round() as u32),
+                8 => on_off(settings.master_volume > 0.01).to_string(),
+                9 => on_off(settings.music_enabled).to_string(),
+                _ => on_off(settings.haptics_enabled).to_string(),
+            };
+        }
+    }
+}
+
+/// Keeps the Heroes Roster cards, active Team-Up Synergy Banner, 3D Tux Hat selector cards, and
+/// Tux Scarf swatches visually synchronized!
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn sync_visual_heroes_and_cosmetics(
+    repo_open: Res<RepositoryMenuOpen>,
+    active_tab: Res<RepositoryActiveTab>,
+    profile: Res<SaveProfile>,
+    loadout: Res<HeroLoadout>,
+    active_lang: Res<ActiveLanguage>,
+    mut synergy_q: Query<
+        &mut Text,
+        (
+            With<HeroSynergyBannerText>,
+            Without<HeroRosterBadgeText>,
+            Without<HatCardStatusText>,
+            Without<ScarfCardStatusText>,
+        ),
+    >,
+    mut hero_card_q: Query<
+        (&HeroRosterCard, &mut BackgroundColor),
+        (Without<HatCard>, Without<ScarfCard>),
+    >,
+    mut hero_badge_q: Query<
+        (&HeroRosterBadgeText, &mut Text, &mut TextColor),
+        (
+            Without<HeroSynergyBannerText>,
+            Without<HatCardStatusText>,
+            Without<ScarfCardStatusText>,
+        ),
+    >,
+    mut hat_card_q: Query<
+        (&HatCard, &mut BackgroundColor),
+        (Without<HeroRosterCard>, Without<ScarfCard>),
+    >,
+    mut hat_text_q: Query<
+        (&HatCardStatusText, &mut Text, &mut TextColor),
+        (
+            Without<HeroSynergyBannerText>,
+            Without<HeroRosterBadgeText>,
+            Without<ScarfCardStatusText>,
+        ),
+    >,
+    mut scarf_card_q: Query<
+        (&ScarfCard, &mut BackgroundColor),
+        (Without<HeroRosterCard>, Without<HatCard>),
+    >,
+    mut scarf_text_q: Query<
+        (&ScarfCardStatusText, &mut Text, &mut TextColor),
+        (
+            Without<HeroSynergyBannerText>,
+            Without<HeroRosterBadgeText>,
+            Without<HatCardStatusText>,
+        ),
+    >,
+) {
+    if !repo_open.0 || active_tab.0 != RepoTab::Heroes {
+        return;
+    }
+    let is_de = active_lang.is_de();
+    let stars = profile.total_stars();
+
+    if let Ok(mut text) = synergy_q.single_mut() {
+        let partner = loadout.partner.map(HeroId::display_name).unwrap_or("Solo");
+        let combo = TeamUpKind::for_pair(loadout.primary, loadout.partner)
+            .map(TeamUpKind::display_name)
+            .unwrap_or("Solo");
+        **text = format!(
+            "TEAM-UP: {} + {}  ->  {}",
+            loadout.primary.display_name(),
+            partner,
+            combo
+        );
+    }
+
+    for (card, mut bg) in &mut hero_card_q {
+        let hero = card.0;
+        bg.0 = if loadout.primary == hero {
+            Color::srgb(0.14, 0.34, 0.52)
+        } else if loadout.partner == Some(hero) {
+            Color::srgb(0.34, 0.20, 0.10)
+        } else if loadout.unlocked_heroes.contains(&hero) {
+            Color::srgb(0.10, 0.18, 0.28)
+        } else {
+            Color::srgb(0.07, 0.09, 0.15)
+        };
+    }
+    for (badge, mut text, mut color) in &mut hero_badge_q {
+        let hero = badge.0;
+        if loadout.primary == hero {
+            **text = if is_de {
+                "[AKTIV - HELD]".to_string()
+            } else {
+                "[ACTIVE HERO]".to_string()
+            };
+            color.0 = Color::srgb(0.45, 0.96, 1.0);
+        } else if loadout.partner == Some(hero) {
+            **text = "[TEAM-UP PARTNER]".to_string();
+            color.0 = Color::srgb(1.0, 0.78, 0.32);
+        } else if loadout.unlocked_heroes.contains(&hero) {
+            **text = if is_de {
+                "Tippen zum Wählen".to_string()
+            } else {
+                "Tap to Equip".to_string()
+            };
+            color.0 = Color::srgb(0.56, 0.96, 0.68);
+        } else {
+            let cost = hero.unlock_cost();
+            **text = if is_de {
+                format!("Freischalten: {cost}c")
+            } else {
+                format!("Unlock: {cost}c")
+            };
+            color.0 = if profile.total_commits >= cost {
+                Color::srgb(1.0, 0.88, 0.34)
+            } else {
+                Color::srgb(0.58, 0.64, 0.76)
+            };
+        }
+    }
+
+    for (card, mut bg) in &mut hat_card_q {
+        let hat = card.0;
+        let unlocked = hat.is_unlocked(&profile);
+        bg.0 = if profile.active_hat == hat {
+            Color::srgb(0.24, 0.34, 0.14)
+        } else if unlocked {
+            Color::srgb(0.10, 0.16, 0.26)
+        } else {
+            Color::srgb(0.06, 0.09, 0.14)
+        };
+    }
+    for (lbl, mut text, mut color) in &mut hat_text_q {
+        let hat = lbl.0;
+        let name = hat.display_name(is_de);
+        if profile.active_hat == hat {
+            **text = format!("{name}\n[EQUIPPED]");
+            color.0 = Color::srgb(0.60, 1.0, 0.52);
+        } else if hat.is_unlocked(&profile) {
+            **text = if is_de {
+                format!("{name}\nTippen zum Tragen")
+            } else {
+                format!("{name}\nTap to Wear")
+            };
+            color.0 = Color::WHITE;
+        } else {
+            let req = match hat {
+                TuxHatStyle::None => "".to_string(),
+                TuxHatStyle::Sunglasses => {
+                    format!("{}/15 Kills", profile.lifetime_enemies_defeated)
+                }
+                TuxHatStyle::WizardHat => format!("{stars}/1 Star"),
+                TuxHatStyle::VikingHelmet => {
+                    format!("{}/50 Kills", profile.lifetime_enemies_defeated)
+                }
+                TuxHatStyle::Jetpack => format!("{stars}/3 Stars"),
+                TuxHatStyle::Crown => format!("{stars}/6 Stars"),
+            };
+            **text = format!("{name}\n[{req}]");
+            color.0 = Color::srgb(0.58, 0.64, 0.76);
+        }
+    }
+
+    for (card, mut bg) in &mut scarf_card_q {
+        let scarf = card.0;
+        bg.0 = if profile.active_scarf == scarf {
+            Color::srgb(0.16, 0.30, 0.44)
+        } else if stars >= scarf.required_stars() {
+            Color::srgb(0.10, 0.15, 0.24)
+        } else {
+            Color::srgb(0.06, 0.08, 0.13)
+        };
+    }
+    for (lbl, mut text, mut color) in &mut scarf_text_q {
+        let scarf = lbl.0;
+        let req = scarf.required_stars();
+        if profile.active_scarf == scarf {
+            **text = format!("{} [ON]", scarf.display_name());
+            color.0 = Color::srgb(0.58, 1.0, 0.72);
+        } else if stars >= req {
+            **text = scarf.display_name().to_string();
+            color.0 = Color::WHITE;
+        } else {
+            **text = format!("{} ({req}*)", scarf.display_name());
+            color.0 = Color::srgb(0.58, 0.64, 0.76);
+        }
+    }
+}
+
+/// Keeps the Visual Achievements Trophy Hall banner, overall golden progress bar, and all 21
+/// visual Trophy Cards (glowing gold/emerald when unlocked, graphical progress bars when active)
+/// live-synced!
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn sync_visual_achievements_hall(
+    repo_open: Res<RepositoryMenuOpen>,
+    active_tab: Res<RepositoryActiveTab>,
+    profile: Res<SaveProfile>,
+    active_lang: Res<ActiveLanguage>,
+    mut summary_q: Query<
+        &mut Text,
+        (
+            With<TrophySummaryText>,
+            Without<AchievementCardBadge>,
+            Without<AchievementCardDescText>,
+            Without<AchievementCardProgText>,
+        ),
+    >,
+    mut overall_bar_q: Query<
+        &mut Node,
+        (With<TrophyOverallBarFill>, Without<AchievementCardBarFill>),
+    >,
+    mut card_q: Query<(&AchievementCard, &mut BackgroundColor, &mut BorderColor)>,
+    mut badge_q: Query<
+        (&AchievementCardBadge, &mut Text, &mut TextColor),
+        (
+            Without<TrophySummaryText>,
+            Without<AchievementCardDescText>,
+            Without<AchievementCardProgText>,
+        ),
+    >,
+    mut desc_q: Query<
+        (&AchievementCardDescText, &mut Text),
+        (
+            Without<TrophySummaryText>,
+            Without<AchievementCardBadge>,
+            Without<AchievementCardProgText>,
+        ),
+    >,
+    mut bar_q: Query<
+        (&AchievementCardBarFill, &mut Node, &mut BackgroundColor),
+        (Without<TrophyOverallBarFill>, Without<AchievementCard>),
+    >,
+    mut prog_q: Query<
+        (&AchievementCardProgText, &mut Text),
+        (
+            Without<TrophySummaryText>,
+            Without<AchievementCardBadge>,
+            Without<AchievementCardDescText>,
+        ),
+    >,
+) {
+    if !repo_open.0 || active_tab.0 != RepoTab::Trophies {
+        return;
+    }
+    let lang = active_lang.lang;
+    let is_de = active_lang.is_de();
+    let unlocked = profile.achievements.unlocked_count();
+    let total = AchievementProgress::total_count().max(1);
+
+    if let Ok(mut text) = summary_q.single_mut() {
+        **text = if is_de {
+            format!("TROPHÄEN-HALLE: {unlocked} / {total} FREIGESCHALTET")
+        } else {
+            format!("TROPHY HALL: {unlocked} / {total} UNLOCKED")
+        };
+    }
+    if let Ok(mut bar) = overall_bar_q.single_mut() {
+        let pct = ((unlocked as f32 / total as f32) * 100.0).clamp(3.0, 100.0);
+        bar.width = Val::Percent(pct);
+    }
+
+    for (card, mut bg, mut border) in &mut card_q {
+        if let Some(def) = ACHIEVEMENT_CATALOG.get(card.0) {
+            let done = profile.achievements.is_unlocked(def.id);
+            if done {
+                bg.0 = Color::srgb(0.14, 0.24, 0.14);
+                *border = BorderColor::all(Color::srgb(1.0, 0.84, 0.28));
+            } else {
+                bg.0 = Color::srgb(0.09, 0.13, 0.22);
+                *border = BorderColor::all(Color::srgba(0.30, 0.44, 0.66, 0.58));
+            }
+        }
+    }
+
+    for (badge, mut text, mut color) in &mut badge_q {
+        if let Some(def) = ACHIEVEMENT_CATALOG.get(badge.0) {
+            let done = profile.achievements.is_unlocked(def.id);
+            if done {
+                **text = if is_de {
+                    "FERTIG!".to_string()
+                } else {
+                    "UNLOCKED!".to_string()
+                };
+                color.0 = Color::srgb(0.45, 1.0, 0.58);
+            } else {
+                **text = format!("+{}c", def.reward_commits);
+                color.0 = Color::srgb(1.0, 0.86, 0.30);
+            }
+        }
+    }
+
+    for (desc, mut text) in &mut desc_q {
+        if let Some(def) = ACHIEVEMENT_CATALOG.get(desc.0) {
+            **text = tr_achievement_desc(lang, def.id).to_string();
+        }
+    }
+
+    for (bar, mut node, mut bg) in &mut bar_q {
+        if let Some(def) = ACHIEVEMENT_CATALOG.get(bar.0) {
+            let done = profile.achievements.is_unlocked(def.id);
+            let count = profile.achievements.count(def.id).min(def.target);
+            let pct = if done {
+                100.0
+            } else {
+                ((count as f32 / def.target.max(1) as f32) * 100.0).clamp(0.0, 100.0)
+            };
+            node.width = Val::Percent(pct);
+            bg.0 = if done {
+                Color::srgb(0.32, 0.96, 0.54)
+            } else {
+                Color::srgb(0.28, 0.82, 1.0)
+            };
+        }
+    }
+
+    for (prog, mut text) in &mut prog_q {
+        if let Some(def) = ACHIEVEMENT_CATALOG.get(prog.0) {
+            let done = profile.achievements.is_unlocked(def.id);
+            let count = if done {
+                def.target
+            } else {
+                profile.achievements.count(def.id).min(def.target)
+            };
+            **text = format!("{count}/{}", def.target);
+        }
+    }
+}
+
+/// Syncs the between-wave 3-card Perk Draft modal (clickable + keys 1/2/3), updates the Title
+/// screen's live Next-Unlock Reward Goal pill, and auto-unlocks/equips 3D Tux Hats on milestones!
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn update_perk_draft_and_fun_ui(
+    keys: Res<ButtonInput<KeyCode>>,
+    active_lang: Res<ActiveLanguage>,
+    stats: Res<MatchStats>,
+    mut profile: ResMut<SaveProfile>,
+    mut draft: ResMut<tuxfighter_sim::components::WavePerkDraft>,
+    mut perks: ResMut<tuxfighter_sim::components::RunPerks>,
+    mut garrison: ResMut<DefenseGarrison>,
+    mut toasts: ResMut<AchievementToastQueue>,
+    mut feedback: MessageWriter<SimFeedback>,
+    mut last_match_kills: Local<u32>,
+    mut overlay_q: Query<&mut Node, With<PerkDraftOverlay>>,
+    mut header_q: Query<
+        &mut Text,
+        (
+            With<PerkDraftHeaderText>,
+            Without<TitleNextGoalText>,
+            Without<PerkCardTitleText>,
+            Without<PerkCardDescText>,
+        ),
+    >,
+    mut goal_q: Query<
+        &mut Text,
+        (
+            With<TitleNextGoalText>,
+            Without<PerkDraftHeaderText>,
+            Without<PerkCardTitleText>,
+            Without<PerkCardDescText>,
+        ),
+    >,
+    mut card_bg_q: Query<(&PerkCardSlot, &mut BackgroundColor)>,
+    mut card_title_q: Query<
+        (&PerkCardTitleText, &mut Text),
+        (
+            Without<PerkDraftHeaderText>,
+            Without<TitleNextGoalText>,
+            Without<PerkCardDescText>,
+        ),
+    >,
+    mut card_desc_q: Query<
+        (&PerkCardDescText, &mut Text),
+        (
+            Without<PerkDraftHeaderText>,
+            Without<TitleNextGoalText>,
+            Without<PerkCardTitleText>,
+        ),
+    >,
+) {
+    let is_de = active_lang.is_de();
+
+    // 1. Track live enemy defeats into persistent lifetime_enemies_defeated & auto-unlock Tux Hats!
+    if stats.enemies_defeated < *last_match_kills {
+        *last_match_kills = stats.enemies_defeated;
+    } else if stats.enemies_defeated > *last_match_kills {
+        let delta = stats.enemies_defeated - *last_match_kills;
+        *last_match_kills = stats.enemies_defeated;
+        profile.lifetime_enemies_defeated = profile.lifetime_enemies_defeated.saturating_add(delta);
+        let newly = profile.sync_hat_unlocks();
+        if !newly.is_empty() {
+            save_profile(&profile);
+            for hat in newly {
+                let title = if is_de {
+                    format!("NEUER TUX-HUT: {}!", hat.display_name(true))
+                } else {
+                    format!("NEW TUX HAT: {}!", hat.display_name(false))
+                };
+                toasts.pending.push_back((title, 0));
+                toasts.chime_requested = true;
+            }
+        }
+    }
+
+    // 2. Sync the motivating Next-Unlock Goal pill on the Title screen!
+    if let Ok(mut goal_text) = goal_q.single_mut() {
+        **goal_text = profile.next_unlock_goal(is_de);
+    }
+
+    // 3. Sync & handle the between-wave 3-card Perk Draft modal!
+    if let Ok(mut node) = overlay_q.single_mut() {
+        node.display = if draft.active {
+            Display::Flex
+        } else {
+            Display::None
+        };
+    }
+    if !draft.active {
+        return;
+    }
+
+    // Keyboard shortcuts 1 / 2 / 3 for instant desktop/Steam Deck selection!
+    let key_pick = if keys.just_pressed(KeyCode::Digit1) {
+        Some(0)
+    } else if keys.just_pressed(KeyCode::Digit2) {
+        Some(1)
+    } else if keys.just_pressed(KeyCode::Digit3) {
+        Some(2)
+    } else {
+        None
+    };
+    if let Some(slot) = key_pick {
+        let kind = draft.choices[slot];
+        perks.picked.push(kind);
+        if kind == tuxfighter_sim::components::RunPerkKind::GiantTuxSquad {
+            garrison.active_count = (garrison.active_count + 2).min(garrison.max_slots);
+        }
+        feedback.write(SimFeedback::PerkPicked { kind });
+        draft.close();
+        return;
+    }
+
+    if let Ok(mut hdr) = header_q.single_mut() {
+        **hdr = if is_de {
+            format!(
+                "WELLE {} GESCHAFFT! WÄHLE EIN SUPER-PERK! (1 / 2 / 3)",
+                draft.wave_completed
+            )
+        } else {
+            format!(
+                "WAVE {} CLEARED! PICK A SUPER PERK! (1 / 2 / 3)",
+                draft.wave_completed
+            )
+        };
+    }
+
+    for (slot, mut bg) in &mut card_bg_q {
+        let (r, g, b) = draft.choices[slot.0].card_rgb();
+        bg.0 = Color::srgb(r, g, b);
+    }
+    for (slot, mut title) in &mut card_title_q {
+        let kind = draft.choices[slot.0];
+        let stacks = perks.count(kind);
+        **title = if stacks > 0 {
+            format!("[{}] {} (Lv.{})", slot.0 + 1, kind.title(is_de), stacks + 1)
+        } else {
+            format!("[{}] {}", slot.0 + 1, kind.title(is_de))
+        };
+    }
+    for (slot, mut desc) in &mut card_desc_q {
+        **desc = draft.choices[slot.0].desc(is_de).to_string();
+    }
 }

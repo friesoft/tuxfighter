@@ -71,6 +71,57 @@ impl TuxScarfStyle {
     }
 }
 
+/// Fun unlockable 3D Tux Hats & Gear earned quickly through gameplay milestones!
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum TuxHatStyle {
+    #[default]
+    None,
+    Sunglasses,
+    WizardHat,
+    VikingHelmet,
+    Jetpack,
+    Crown,
+}
+
+impl TuxHatStyle {
+    pub const ALL: [TuxHatStyle; 6] = [
+        TuxHatStyle::None,
+        TuxHatStyle::Sunglasses,
+        TuxHatStyle::WizardHat,
+        TuxHatStyle::VikingHelmet,
+        TuxHatStyle::Jetpack,
+        TuxHatStyle::Crown,
+    ];
+
+    pub fn display_name(self, is_de: bool) -> &'static str {
+        match (self, is_de) {
+            (TuxHatStyle::None, true) => "Kein Hut",
+            (TuxHatStyle::None, false) => "No Hat",
+            (TuxHatStyle::Sunglasses, true) => "Coole Sonnenbrille",
+            (TuxHatStyle::Sunglasses, false) => "Cool Shades",
+            (TuxHatStyle::WizardHat, true) => "Zauberer-Hut",
+            (TuxHatStyle::WizardHat, false) => "Wizard Hat",
+            (TuxHatStyle::VikingHelmet, true) => "Wikinger-Helm",
+            (TuxHatStyle::VikingHelmet, false) => "Viking Helmet",
+            (TuxHatStyle::Jetpack, true) => "Turbo-Jetpack",
+            (TuxHatStyle::Jetpack, false) => "Turbo Jetpack",
+            (TuxHatStyle::Crown, true) => "Königs-Krone",
+            (TuxHatStyle::Crown, false) => "Royal Crown",
+        }
+    }
+
+    pub fn is_unlocked(self, profile: &SaveProfile) -> bool {
+        match self {
+            TuxHatStyle::None => true,
+            TuxHatStyle::Sunglasses => profile.lifetime_enemies_defeated >= 15,
+            TuxHatStyle::WizardHat => profile.total_stars() >= 1,
+            TuxHatStyle::VikingHelmet => profile.lifetime_enemies_defeated >= 50,
+            TuxHatStyle::Jetpack => profile.total_stars() >= 3,
+            TuxHatStyle::Crown => profile.total_stars() >= 6,
+        }
+    }
+}
+
 #[derive(Resource, Debug, Clone, Serialize, Deserialize)]
 pub struct SaveProfile {
     pub schema_version: u32,
@@ -95,6 +146,12 @@ pub struct SaveProfile {
     #[serde(default)]
     pub active_scarf: TuxScarfStyle,
     #[serde(default)]
+    pub active_hat: TuxHatStyle,
+    #[serde(default)]
+    pub unlocked_hats: Vec<TuxHatStyle>,
+    #[serde(default)]
+    pub lifetime_enemies_defeated: u32,
+    #[serde(default)]
     pub intro_seen: bool,
     pub settings: AppSettings,
 }
@@ -117,6 +174,63 @@ impl SaveProfile {
             self.stage_stars[stage_idx] = clamped;
         }
     }
+
+    /// Checks all unlockable Tux Hats and auto-equips the newest unlocked hat!
+    pub fn sync_hat_unlocks(&mut self) -> Vec<TuxHatStyle> {
+        let mut newly = Vec::new();
+        for &hat in &TuxHatStyle::ALL {
+            if hat == TuxHatStyle::None {
+                continue;
+            }
+            if hat.is_unlocked(self) && !self.unlocked_hats.contains(&hat) {
+                self.unlocked_hats.push(hat);
+                self.active_hat = hat;
+                newly.push(hat);
+            }
+        }
+        newly
+    }
+
+    /// Returns a crisp, motivating "Next Reward" goal string for the Title screen!
+    pub fn next_unlock_goal(&self, is_de: bool) -> String {
+        let kills = self.lifetime_enemies_defeated;
+        let stars = self.total_stars();
+        if kills < 15 {
+            if is_de {
+                format!("NÄCHSTE BELOHNUNG: Coole Sonnenbrille ({kills}/15 Gegner)")
+            } else {
+                format!("NEXT UNLOCK: Cool Shades Tux ({kills}/15 enemies)")
+            }
+        } else if stars < 1 {
+            if is_de {
+                "NÄCHSTE BELOHNUNG: Zauberer-Hut (Schaffe Stage 01!)".to_string()
+            } else {
+                "NEXT UNLOCK: Wizard Hat Tux (Clear Stage 01!)".to_string()
+            }
+        } else if kills < 50 {
+            if is_de {
+                format!("NÄCHSTE BELOHNUNG: Wikinger-Helm ({kills}/50 Gegner)")
+            } else {
+                format!("NEXT UNLOCK: Viking Helmet Tux ({kills}/50 enemies)")
+            }
+        } else if stars < 3 {
+            if is_de {
+                format!("NÄCHSTE BELOHNUNG: Turbo-Jetpack ({stars}/3 Sterne)")
+            } else {
+                format!("NEXT UNLOCK: Turbo Jetpack Tux ({stars}/3 Stars)")
+            }
+        } else if stars < 6 {
+            if is_de {
+                format!("NÄCHSTE BELOHNUNG: Königs-Krone ({stars}/6 Sterne)")
+            } else {
+                format!("NEXT UNLOCK: Royal Crown Tux ({stars}/6 Stars)")
+            }
+        } else if is_de {
+            format!("ALLE HÜTE FREIGESCHALTET! ({stars} Sterne · {kills} Gegner)")
+        } else {
+            format!("ALL HATS UNLOCKED! ({stars} Stars · {kills} Enemies)")
+        }
+    }
 }
 
 impl Default for SaveProfile {
@@ -136,6 +250,9 @@ impl Default for SaveProfile {
             achievements: AchievementProgress::default(),
             stage_stars: Vec::new(),
             active_scarf: TuxScarfStyle::CyberCyan,
+            active_hat: TuxHatStyle::None,
+            unlocked_hats: Vec::new(),
+            lifetime_enemies_defeated: 0,
             intro_seen: false,
             settings: AppSettings::default(),
         }

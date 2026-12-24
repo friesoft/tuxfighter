@@ -250,6 +250,7 @@ pub fn spawn_level(
         boss_defeated: false,
         boss_hp: 0.0,
         boss_max_hp: 1.0,
+        ..Default::default()
     };
 
     commands.spawn(PlayerLauncher::default());

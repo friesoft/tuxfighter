@@ -17,7 +17,7 @@ use bevy::prelude::*;
 
 use crate::components::{
     DefenseGarrison, ImpactJuice, MatchState, MatchStats, PlayerInputState, RepositoryUpgrades,
-    ShowcasePause, SimConfig, SimFeedback, TutorialState, WaveDirector,
+    RunPerks, ShowcasePause, SimConfig, SimFeedback, TutorialState, WaveDirector, WavePerkDraft,
 };
 use crate::endless::EndlessRunState;
 use crate::gates::SimRng;
@@ -27,8 +27,11 @@ use crate::powerups::ActivePowerUps;
 use crate::seasons::ActiveSeason;
 use crate::spatial_hash::SpatialHashGrid;
 
-fn showcase_not_active(showcase: Res<ShowcasePause>) -> bool {
-    !showcase.active
+fn showcase_and_draft_not_active(
+    showcase: Res<ShowcasePause>,
+    perk_draft: Res<WavePerkDraft>,
+) -> bool {
+    !showcase.active && !perk_draft.active
 }
 
 /// Headless simulation plugin. Can be tested with `MinimalPlugins` without any window or GPU.
@@ -52,6 +55,8 @@ impl Plugin for TuxFighterSimPlugin {
             .init_resource::<DefenseGarrison>()
             .init_resource::<WaveDirector>()
             .init_resource::<ShowcasePause>()
+            .init_resource::<RunPerks>()
+            .init_resource::<WavePerkDraft>()
             .init_resource::<TutorialState>()
             .init_resource::<ImpactJuice>()
             .init_resource::<SpatialHashGrid>()
@@ -67,6 +72,7 @@ impl Plugin for TuxFighterSimPlugin {
                     tutorial::run_tutorial_director,
                     gates::update_gates,
                     crowd::update_obstacles,
+                    crowd::update_arena_hazards_and_drones,
                     waves::spawn_enemy_waves,
                     waves::tick_boss_hazard_zones,
                     crowd::step_crowd_physics,
@@ -74,11 +80,12 @@ impl Plugin for TuxFighterSimPlugin {
                     powerups::resolve_powerup_crates,
                     powerups::resolve_weapon_and_cursed_crates,
                     cve::run_cve_behaviors,
+                    combat::resolve_barrels_bugs_and_bombs,
                     combat::resolve_combat_and_victory,
                 )
                     .chain()
                     .run_if(in_state(MatchState::Playing))
-                    .run_if(showcase_not_active),
+                    .run_if(showcase_and_draft_not_active),
             );
     }
 }
@@ -650,6 +657,10 @@ mod tests {
                 hit_entities: Vec::new(),
                 lifetime: 1.0,
                 from_teamup: false,
+                bounces_left: 0,
+                cryo: false,
+                chain_lightning: false,
+                overdrive_rainbow: false,
             },
             SimPosition::new(Vec2::new(-3.0, 2.5)),
             SimVelocity(Vec2::new(0.0, -42.0)),
@@ -692,6 +703,10 @@ mod tests {
                 hit_entities: Vec::new(),
                 lifetime: 1.0,
                 from_teamup: false,
+                bounces_left: 0,
+                cryo: false,
+                chain_lightning: false,
+                overdrive_rainbow: false,
             },
             SimPosition::new(Vec2::new(3.0, 2.4)),
             SimVelocity(Vec2::new(0.0, -26.0)),
@@ -751,6 +766,10 @@ mod tests {
                 hit_entities: Vec::new(),
                 lifetime: 1.0,
                 from_teamup: false,
+                bounces_left: 0,
+                cryo: false,
+                chain_lightning: false,
+                overdrive_rainbow: false,
             },
             SimPosition::new(Vec2::new(0.0, 2.6)),
             SimVelocity(Vec2::new(0.0, -32.0)),
@@ -779,6 +798,10 @@ mod tests {
                 hit_entities: Vec::new(),
                 lifetime: 1.0,
                 from_teamup: false,
+                bounces_left: 0,
+                cryo: false,
+                chain_lightning: false,
+                overdrive_rainbow: false,
             },
             SimPosition::new(Vec2::new(0.0, 2.6)),
             SimVelocity(Vec2::new(0.0, -32.0)),
@@ -922,6 +945,10 @@ mod tests {
                 hit_entities: Vec::new(),
                 lifetime: 1.0,
                 from_teamup: false,
+                bounces_left: 0,
+                cryo: false,
+                chain_lightning: false,
+                overdrive_rainbow: false,
             },
             SimPosition::new(Vec2::new(-4.0, 2.3)),
             SimVelocity(Vec2::new(0.0, -32.0)),
@@ -1186,6 +1213,10 @@ mod tests {
                 hit_entities: Vec::new(),
                 lifetime: 1.0,
                 from_teamup: false,
+                bounces_left: 0,
+                cryo: false,
+                chain_lightning: false,
+                overdrive_rainbow: false,
             },
             SimPosition::new(Vec2::new(0.0, 2.5)),
             SimVelocity(Vec2::new(0.0, -32.0)),
@@ -1338,6 +1369,144 @@ mod tests {
         assert!(
             enemy_hp < 145.0,
             "Enemy should have taken damage from Team-Up mate (hp={enemy_hp})"
+        );
+    }
+
+    #[test]
+    fn barrels_loot_bug_and_upgrading_gates_work() {
+        let mut app = test_app();
+
+        // 1. Explosive Barrel chain reaction blasts nearby enemies & neighboring barrel!
+        let enemy = app
+            .world_mut()
+            .spawn((
+                SwarmUnit::spawn_stats(Team::Enemy, UnitKind::BloatwareCube, false, 0.0),
+                SimPosition::new(Vec2::new(0.8, 0.0)),
+                SimVelocity(Vec2::ZERO),
+            ))
+            .id();
+        app.world_mut().spawn((
+            crate::components::ExplosiveBarrel::default(),
+            SimPosition::new(Vec2::new(0.0, 0.0)),
+        ));
+        app.world_mut().spawn((
+            Projectile {
+                weapon: WeaponKind::RmRfPlasma,
+                damage: 60.0,
+                radius: 0.4,
+                speed: 26.0,
+                hardened: false,
+                memory_safe: false,
+                giant: false,
+                ferris_bolt: false,
+                pierce_left: 0,
+                splash_radius: 0.0,
+                hit_entities: Vec::new(),
+                lifetime: 1.0,
+                from_teamup: false,
+                bounces_left: 0,
+                cryo: false,
+                chain_lightning: false,
+                overdrive_rainbow: false,
+            },
+            SimPosition::new(Vec2::new(0.0, 0.2)),
+            SimVelocity(Vec2::new(0.0, -26.0)),
+        ));
+        step_fixed(&mut app);
+        assert!(
+            app.world().get::<SwarmUnit>(enemy).is_none(),
+            "Explosive barrel blast (220 dmg) should wipe out nearby BloatwareCube (145 hp)"
+        );
+
+        // 2. Catching Golden Loot Bug awards bonus Commits and upgrades weapon 1 tier!
+        app.world_mut().resource_mut::<DefenseGarrison>().weapon = WeaponKind::PingPistol;
+        app.world_mut().spawn((
+            crate::components::GoldenLootBug {
+                hp: 20.0,
+                ..Default::default()
+            },
+            SimPosition::new(Vec2::new(2.0, 2.0)),
+        ));
+        app.world_mut().spawn((
+            Projectile {
+                weapon: WeaponKind::PingPistol,
+                damage: 30.0,
+                radius: 0.3,
+                speed: 32.0,
+                hardened: false,
+                memory_safe: false,
+                giant: false,
+                ferris_bolt: false,
+                pierce_left: 0,
+                splash_radius: 0.0,
+                hit_entities: Vec::new(),
+                lifetime: 1.0,
+                from_teamup: false,
+                bounces_left: 0,
+                cryo: false,
+                chain_lightning: false,
+                overdrive_rainbow: false,
+            },
+            SimPosition::new(Vec2::new(2.0, 2.2)),
+            SimVelocity(Vec2::new(0.0, -32.0)),
+        ));
+        step_fixed(&mut app);
+        assert_eq!(
+            app.world().resource::<DefenseGarrison>().weapon,
+            WeaponKind::ShPeaShooter
+        );
+        assert!(app.world().resource::<MatchStats>().commits_earned >= 85);
+
+        // 3. Shootable +4 Gate upgrades straight into a x2 Multiplier Gate!
+        let gate_ent = app
+            .world_mut()
+            .spawn((
+                Gate {
+                    id: 99,
+                    row_group: 99,
+                    kind: GateKind::Add(4),
+                    half_width: 1.5,
+                    depth: 0.5,
+                    origin_x: -2.0,
+                    sway_amplitude: 0.0,
+                    sway_speed: 0.0,
+                    phase: 0.0,
+                    scroll_speed: 0.0,
+                    pulse_timer: 0.0,
+                    repainted_timer: 0.0,
+                    hit_accumulator: 0.0,
+                    trigger_count: 0,
+                },
+                SimPosition::new(Vec2::new(-2.0, 4.0)),
+            ))
+            .id();
+        app.world_mut().spawn((
+            Projectile {
+                weapon: WeaponKind::ShPeaShooter,
+                damage: 35.0,
+                radius: 0.3,
+                speed: 32.0,
+                hardened: false,
+                memory_safe: false,
+                giant: false,
+                ferris_bolt: false,
+                pierce_left: 0,
+                splash_radius: 0.0,
+                hit_entities: Vec::new(),
+                lifetime: 1.0,
+                from_teamup: false,
+                bounces_left: 0,
+                cryo: false,
+                chain_lightning: false,
+                overdrive_rainbow: false,
+            },
+            SimPosition::new(Vec2::new(-2.0, 4.2)),
+            SimVelocity(Vec2::new(0.0, -32.0)),
+        ));
+        step_fixed(&mut app);
+        assert_eq!(
+            app.world().get::<Gate>(gate_ent).unwrap().kind,
+            GateKind::Multiply(2)
         );
     }
 }

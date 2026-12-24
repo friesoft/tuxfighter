@@ -98,6 +98,8 @@ impl Plugin for TuxFighterAppPlugin {
                     render::attach_sim_visuals,
                     render::attach_projectile_visuals,
                     render::attach_pickup_visuals,
+                    render::attach_and_sync_fun_visuals,
+                    render::sync_tux_commander_and_hats,
                     render::animate_scrolling_world,
                     render::sync_dynamic_materials,
                     render::sync_unit_hp_bars,
@@ -132,9 +134,18 @@ impl Plugin for TuxFighterAppPlugin {
                     ui::update_weapon_and_title_ui,
                     ui::update_intro_and_distro_wheel,
                     ui::update_tutorial_banner,
+                ),
+            )
+            .add_systems(
+                Update,
+                (
                     ui::update_showcase_popup,
+                    ui::update_perk_draft_and_fun_ui,
                     ui::update_ultimate_button,
                     ui::update_repository_drawer,
+                    ui::sync_visual_upgrades_and_settings,
+                    ui::sync_visual_heroes_and_cosmetics,
+                    ui::sync_visual_achievements_hall,
                     ui::sync_world_map_stars,
                     ui::sync_codex_panel,
                     ui::update_overlay_and_toasts,
@@ -233,6 +244,8 @@ struct StageSpawnRes<'w> {
     showcase: ResMut<'w, ShowcasePause>,
     tutorial: ResMut<'w, TutorialState>,
     juice: ResMut<'w, ImpactJuice>,
+    perks: ResMut<'w, tuxfighter_sim::components::RunPerks>,
+    perk_draft: ResMut<'w, tuxfighter_sim::components::WavePerkDraft>,
     endless: ResMut<'w, EndlessRunState>,
     stats: ResMut<'w, MatchStats>,
     powerups: ResMut<'w, ActivePowerUps>,
@@ -254,20 +267,27 @@ fn handle_stage_and_menu_actions(
     cleanup_q: Query<
         Entity,
         Or<(
-            With<SwarmUnit>,
-            With<DefenderSentinel>,
-            With<Projectile>,
-            With<Gate>,
-            With<LaneObstacle>,
-            With<PowerUpCrate>,
-            With<WeaponCrate>,
-            With<CursedCrate>,
-            With<CronGear>,
-            With<SpeedPad>,
-            With<CaptureRelay>,
-            With<EnemyBase>,
-            With<BossHazardZone>,
-            With<PlayerLauncher>,
+            Or<(
+                With<SwarmUnit>,
+                With<DefenderSentinel>,
+                With<Projectile>,
+                With<Gate>,
+                With<LaneObstacle>,
+                With<PowerUpCrate>,
+                With<WeaponCrate>,
+                With<CursedCrate>,
+                With<CronGear>,
+            )>,
+            Or<(
+                With<SpeedPad>,
+                With<CaptureRelay>,
+                With<EnemyBase>,
+                With<BossHazardZone>,
+                With<PlayerLauncher>,
+                With<tuxfighter_sim::components::ExplosiveBarrel>,
+                With<tuxfighter_sim::components::GoldenLootBug>,
+                With<tuxfighter_sim::components::RollingBomb>,
+            )>,
         )>,
     >,
 ) {
@@ -280,9 +300,22 @@ fn handle_stage_and_menu_actions(
     let showcase = &mut spawn_res.showcase;
     let tutorial = &mut spawn_res.tutorial;
     let juice = &mut spawn_res.juice;
+    let perks = &mut spawn_res.perks;
+    let perk_draft = &mut spawn_res.perk_draft;
     let endless = &mut spawn_res.endless;
     let stats = &mut spawn_res.stats;
     let powerups = &mut spawn_res.powerups;
+
+    if queue.return_to_title
+        || queue.restart_current
+        || queue.load_stage.is_some()
+        || queue.start_endless
+        || queue.start_daily
+        || queue.start_tutorial
+    {
+        perks.reset();
+        perk_draft.close();
+    }
 
     // Tutorial completion or SKIP -> mark intro_seen and launch Stage 1 cleanly!
     if tutorial.active && (tutorial.completed || queue.skip_tutorial) {

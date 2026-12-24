@@ -602,6 +602,8 @@ pub struct SwarmUnit {
     pub attack_anim_timer: f32,
     /// Optional active duration in seconds (> 0.0 for Team-Up Mates; 0.0 = unlimited).
     pub lifetime: f32,
+    /// > 0.0 while chilled by Cryo Rounds perk (-50% movement speed).
+    pub chill_timer: f32,
 }
 
 impl SwarmUnit {
@@ -646,6 +648,7 @@ impl SwarmUnit {
             } else {
                 0.0
             },
+            chill_timer: 0.0,
         }
     }
 
@@ -953,6 +956,10 @@ pub struct Projectile {
     pub hit_entities: Vec<Entity>,
     pub lifetime: f32,
     pub from_teamup: bool,
+    pub bounces_left: u8,
+    pub cryo: bool,
+    pub chain_lightning: bool,
+    pub overdrive_rainbow: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -1030,6 +1037,12 @@ pub struct WaveDirector {
     pub boss_defeated: bool,
     pub boss_hp: f32,
     pub boss_max_hp: f32,
+    pub boss_shield_hp: f32,
+    pub boss_shield_max: f32,
+    pub boss_shield_timer: f32,
+    pub boss_split_done: bool,
+    pub loot_bug_spawned: bool,
+    pub barrel_timer: f32,
 }
 
 impl Default for WaveDirector {
@@ -1057,6 +1070,12 @@ impl Default for WaveDirector {
             boss_defeated: false,
             boss_hp: 0.0,
             boss_max_hp: 1.0,
+            boss_shield_hp: 0.0,
+            boss_shield_max: 0.0,
+            boss_shield_timer: 7.0,
+            boss_split_done: false,
+            loot_bug_spawned: false,
+            barrel_timer: 6.5,
         }
     }
 }
@@ -1439,6 +1458,257 @@ pub enum SimFeedback {
     BossDefeatedSlowMo {
         pos: Vec2,
     },
+    BarrelExploded {
+        pos: Vec2,
+        radius: f32,
+    },
+    LootBugCaught {
+        pos: Vec2,
+        commits: u32,
+    },
+    OverdriveTriggered,
+    BossShieldBroken {
+        pos: Vec2,
+    },
+    GateUpgraded {
+        pos: Vec2,
+        label: String,
+    },
+    PerkPicked {
+        kind: RunPerkKind,
+    },
+}
+
+/// Explosive red barrel placed near enemy waves — shooting it triggers a massive chain-reaction blast!
+#[derive(Component, Debug, Clone)]
+pub struct ExplosiveBarrel {
+    pub hp: f32,
+    pub max_hp: f32,
+    pub radius: f32,
+    pub blast_radius: f32,
+    pub hit_timer: f32,
+}
+
+impl Default for ExplosiveBarrel {
+    fn default() -> Self {
+        Self {
+            hp: 42.0,
+            max_hp: 42.0,
+            radius: 0.85,
+            blast_radius: 4.8,
+            hit_timer: 0.0,
+        }
+    }
+}
+
+/// Fast golden loot bug that zig-zags across the lane mid-stage — chase & blast it for bonus Commits + Weapon Upgrade!
+#[derive(Component, Debug, Clone)]
+pub struct GoldenLootBug {
+    pub hp: f32,
+    pub max_hp: f32,
+    pub radius: f32,
+    pub ttl: f32,
+    pub dir_x: f32,
+    pub hit_timer: f32,
+}
+
+impl Default for GoldenLootBug {
+    fn default() -> Self {
+        Self {
+            hp: 115.0,
+            max_hp: 115.0,
+            radius: 0.72,
+            ttl: 8.5,
+            dir_x: 1.0,
+            hit_timer: 0.0,
+        }
+    }
+}
+
+/// Rolling spiked Boss bowling-ball bomb — dodge through the gaps or shoot it down for bonus Commits!
+#[derive(Component, Debug, Clone)]
+pub struct RollingBomb {
+    pub hp: f32,
+    pub max_hp: f32,
+    pub radius: f32,
+    pub speed: f32,
+}
+
+impl Default for RollingBomb {
+    fn default() -> Self {
+        Self {
+            hp: 55.0,
+            max_hp: 55.0,
+            radius: 0.82,
+            speed: 7.4,
+        }
+    }
+}
+
+/// Stackable between-wave visual perk cards ("Pick 1 of 3") so every run feels wildly different!
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum RunPerkKind {
+    RicochetShots,
+    CryoRounds,
+    OrbitDrones,
+    ExplosiveCrits,
+    GiantTuxSquad,
+    ChainLightning,
+    RapidOverclock,
+    VampireShield,
+}
+
+impl RunPerkKind {
+    pub const ALL: [RunPerkKind; 8] = [
+        RunPerkKind::RicochetShots,
+        RunPerkKind::CryoRounds,
+        RunPerkKind::OrbitDrones,
+        RunPerkKind::ExplosiveCrits,
+        RunPerkKind::GiantTuxSquad,
+        RunPerkKind::ChainLightning,
+        RunPerkKind::RapidOverclock,
+        RunPerkKind::VampireShield,
+    ];
+
+    pub fn title(self, is_de: bool) -> &'static str {
+        match (self, is_de) {
+            (RunPerkKind::RicochetShots, true) => "QUERSCHLÄGER",
+            (RunPerkKind::RicochetShots, false) => "BOUNCING SHOTS",
+            (RunPerkKind::CryoRounds, true) => "EIS-KUGELN",
+            (RunPerkKind::CryoRounds, false) => "FREEZE BULLETS",
+            (RunPerkKind::OrbitDrones, true) => "MINI-DROHNEN",
+            (RunPerkKind::OrbitDrones, false) => "ORBIT DRONES",
+            (RunPerkKind::ExplosiveCrits, true) => "BOOM-KRITS",
+            (RunPerkKind::ExplosiveCrits, false) => "EXPLOSIVE CRITS",
+            (RunPerkKind::GiantTuxSquad, true) => "MEGA-TUXE",
+            (RunPerkKind::GiantTuxSquad, false) => "GIANT TUXES",
+            (RunPerkKind::ChainLightning, true) => "KETTENBLITZ",
+            (RunPerkKind::ChainLightning, false) => "TESLA ARC",
+            (RunPerkKind::RapidOverclock, true) => "TURBO-FEUER",
+            (RunPerkKind::RapidOverclock, false) => "TURBO TRIGGER",
+            (RunPerkKind::VampireShield, true) => "SCHILD-VAMPIR",
+            (RunPerkKind::VampireShield, false) => "VAMPIRE SHIELD",
+        }
+    }
+
+    pub fn desc(self, is_de: bool) -> &'static str {
+        match (self, is_de) {
+            (RunPerkKind::RicochetShots, true) => "Schüsse prallen zum nächsten Gegner ab!",
+            (RunPerkKind::RicochetShots, false) => "Shots bounce straight to another enemy!",
+            (RunPerkKind::CryoRounds, true) => "Gegner werden 50% langsamer!",
+            (RunPerkKind::CryoRounds, false) => "Chills & slows hit enemies by 50%!",
+            (RunPerkKind::OrbitDrones, true) => "+2 kreisende Drohnen zappen Gegner!",
+            (RunPerkKind::OrbitDrones, false) => "+2 orbiting mini-drones zap nearby foes!",
+            (RunPerkKind::ExplosiveCrits, true) => "Jeder 4. Schuss explodiert riesig!",
+            (RunPerkKind::ExplosiveCrits, false) => "Every 4th shot explodes in a big blast!",
+            (RunPerkKind::GiantTuxSquad, true) => "+2 Tuxe, +25% Größe & +30% Schaden!",
+            (RunPerkKind::GiantTuxSquad, false) => "+2 Tuxes, +25% size & +30% damage!",
+            (RunPerkKind::ChainLightning, true) => "Blitze springen auf Nachbar-Gegner!",
+            (RunPerkKind::ChainLightning, false) => "Hits arc lightning to a nearby foe!",
+            (RunPerkKind::RapidOverclock, true) => "+32% schnelleres Dauerfeuer!",
+            (RunPerkKind::RapidOverclock, false) => "+32% faster rapid-fire speed!",
+            (RunPerkKind::VampireShield, true) => "Alle 6 Kills: +1 Tux & 4s Schild!",
+            (RunPerkKind::VampireShield, false) => "Every 6 kills: +1 Tux & 4s shield!",
+        }
+    }
+
+    pub fn card_rgb(self) -> (f32, f32, f32) {
+        match self {
+            RunPerkKind::RicochetShots => (0.14, 0.56, 0.88),
+            RunPerkKind::CryoRounds => (0.12, 0.72, 0.86),
+            RunPerkKind::OrbitDrones => (0.48, 0.28, 0.86),
+            RunPerkKind::ExplosiveCrits => (0.88, 0.28, 0.16),
+            RunPerkKind::GiantTuxSquad => (0.16, 0.68, 0.36),
+            RunPerkKind::ChainLightning => (0.86, 0.64, 0.10),
+            RunPerkKind::RapidOverclock => (0.82, 0.20, 0.56),
+            RunPerkKind::VampireShield => (0.18, 0.54, 0.64),
+        }
+    }
+}
+
+/// Active stackable perks picked between waves during the current stage run.
+#[derive(Resource, Debug, Clone)]
+pub struct RunPerks {
+    pub picked: Vec<RunPerkKind>,
+    pub shot_counter: u32,
+    pub orbit_angle: f32,
+    pub drone_zap_timer: f32,
+    pub vampire_kill_counter: u32,
+    pub next_overdrive_streak: u32,
+}
+
+impl Default for RunPerks {
+    fn default() -> Self {
+        Self {
+            picked: Vec::new(),
+            shot_counter: 0,
+            orbit_angle: 0.0,
+            drone_zap_timer: 0.0,
+            vampire_kill_counter: 0,
+            next_overdrive_streak: 20,
+        }
+    }
+}
+
+impl RunPerks {
+    pub fn reset(&mut self) {
+        self.picked.clear();
+        self.shot_counter = 0;
+        self.orbit_angle = 0.0;
+        self.drone_zap_timer = 0.0;
+        self.vampire_kill_counter = 0;
+        self.next_overdrive_streak = 20;
+    }
+
+    pub fn count(&self, kind: RunPerkKind) -> usize {
+        self.picked.iter().filter(|&&k| k == kind).count()
+    }
+
+    pub fn fire_rate_mult(&self) -> f32 {
+        1.0 + (self.count(RunPerkKind::RapidOverclock) as f32) * 0.32
+    }
+
+    pub fn damage_mult(&self) -> f32 {
+        1.0 + (self.count(RunPerkKind::GiantTuxSquad) as f32) * 0.30
+    }
+
+    pub fn drone_count(&self) -> usize {
+        (self.count(RunPerkKind::OrbitDrones) * 2).min(6)
+    }
+}
+
+/// Pauses the simulation between waves to present 3 big visual perk cards!
+#[derive(Resource, Debug, Clone)]
+pub struct WavePerkDraft {
+    pub active: bool,
+    pub choices: [RunPerkKind; 3],
+    pub wave_completed: u16,
+}
+
+impl Default for WavePerkDraft {
+    fn default() -> Self {
+        Self {
+            active: false,
+            choices: [
+                RunPerkKind::RicochetShots,
+                RunPerkKind::OrbitDrones,
+                RunPerkKind::ExplosiveCrits,
+            ],
+            wave_completed: 0,
+        }
+    }
+}
+
+impl WavePerkDraft {
+    pub fn open(&mut self, wave_completed: u16, choices: [RunPerkKind; 3]) {
+        self.active = true;
+        self.wave_completed = wave_completed;
+        self.choices = choices;
+    }
+
+    pub fn close(&mut self) {
+        self.active = false;
+    }
 }
 
 /// Interactive 45-second playable warm-up lane (Stage 0: First Boot) so new players learn

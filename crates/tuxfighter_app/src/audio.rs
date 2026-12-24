@@ -169,6 +169,7 @@ pub fn update_adaptive_music_and_wheel_audio(
     state: Res<State<MatchState>>,
     director: Res<WaveDirector>,
     showcase: Res<ShowcasePause>,
+    powerups: Res<tuxfighter_sim::powerups::ActivePowerUps>,
     settings: Res<AppSettings>,
     wheel: Res<DistroWheelModal>,
     mut sfx: ResMut<ProceduralSfx>,
@@ -189,7 +190,7 @@ pub fn update_adaptive_music_and_wheel_audio(
         sfx.last_wheel_slice = slice_idx;
     }
 
-    // 2. Adaptive looping background music mood selection + smooth ducking.
+    // 2. Adaptive looping background music mood selection + smooth ducking + Overdrive tempo boost!
     let should_play_music = can_play
         && settings.music_enabled
         && !matches!(*state.get(), MatchState::Victory | MatchState::KernelPanic);
@@ -213,6 +214,7 @@ pub fn update_adaptive_music_and_wheel_audio(
         1.0
     };
     let target_vol = settings.master_volume.clamp(0.0, 1.0) * 0.26 * duck_mult;
+    let target_speed = if powerups.is_overdrive() { 1.16 } else { 1.0 };
 
     let mut matched = false;
     for (ent, track, sink) in &mut music_q {
@@ -220,6 +222,7 @@ pub fn update_adaptive_music_and_wheel_audio(
             matched = true;
             if let Some(mut sink) = sink {
                 sink.set_volume(Volume::Linear(target_vol));
+                sink.set_speed(target_speed);
             }
         } else {
             commands.entity(ent).despawn();
@@ -332,9 +335,22 @@ pub fn play_sim_feedback_audio(
                 spawn_sfx_pitched(&mut commands, handle, vol * 0.78, jitter);
                 trigger_haptic(HapticKind::MediumThump, haptics);
             }
-            SimFeedback::ObstacleDestroyed { .. } => {
-                spawn_sfx_pitched(&mut commands, sfx.wall_shatter.clone(), vol * 0.92, jitter);
-                trigger_haptic(HapticKind::MediumThump, haptics);
+            SimFeedback::ObstacleDestroyed { .. } | SimFeedback::BarrelExploded { .. } => {
+                spawn_sfx_pitched(&mut commands, sfx.wall_shatter.clone(), vol * 0.95, jitter);
+                trigger_haptic(HapticKind::HeavyImpact, haptics);
+            }
+            SimFeedback::LootBugCaught { .. }
+            | SimFeedback::OverdriveTriggered
+            | SimFeedback::BossShieldBroken { .. }
+            | SimFeedback::PerkPicked { .. } => {
+                spawn_sfx_pitched(&mut commands, sfx.powerup_chime.clone(), vol * 0.95, 1.12);
+                spawn_sfx_pitched(&mut commands, sfx.tux_chirp.clone(), vol * 0.65, 1.18);
+                trigger_haptic(HapticKind::HeavyImpact, haptics);
+            }
+            SimFeedback::GateUpgraded { .. } => {
+                let pitch = 1.05 + ((sfx.pitch_seq % 5) as f32) * 0.08;
+                spawn_sfx_pitched(&mut commands, sfx.gate_good.clone(), vol * 0.72, pitch);
+                trigger_haptic(HapticKind::LightTick, haptics);
             }
             SimFeedback::TeamUpUnleashed { .. } | SimFeedback::BossDefeatedSlowMo { .. } => {
                 spawn_sfx_pitched(&mut commands, sfx.teamup_boom.clone(), vol, 1.0);

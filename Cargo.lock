@@ -5516,7 +5516,7 @@ checksum = "d2df906b07856748fa3f6e0ad0cbaa047052d4a7dd609e231c4f72cee8c36f31"
 
 [[package]]
 name = "tuxfighter_android"
-version = "0.2.0"
+version = "0.2.3"
 dependencies = [
  "bevy",
  "jni 0.21.1",
@@ -5525,7 +5525,7 @@ dependencies = [
 
 [[package]]
 name = "tuxfighter_app"
-version = "0.2.0"
+version = "0.2.3"
 dependencies = [
  "bevy",
  "console_error_panic_hook",
@@ -5540,7 +5540,7 @@ dependencies = [
 
 [[package]]
 name = "tuxfighter_desktop"
-version = "0.2.0"
+version = "0.2.3"
 dependencies = [
  "bevy",
  "tuxfighter_app",
@@ -5548,7 +5548,7 @@ dependencies = [
 
 [[package]]
 name = "tuxfighter_sim"
-version = "0.2.0"
+version = "0.2.3"
 dependencies = [
  "bevy",
  "getrandom 0.3.4",
@@ -5560,7 +5560,7 @@ dependencies = [
 
 [[package]]
 name = "tuxfighter_web"
-version = "0.2.0"
+version = "0.2.3"
 dependencies = [
  "bevy",
  "console_error_panic_hook",

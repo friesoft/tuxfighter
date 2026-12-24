@@ -2,14 +2,16 @@ use bevy::prelude::*;
 use rand::Rng;
 
 use crate::components::{
-    CaptureRelay, DefenderSentinel, DefenseGarrison, EnemyBase, Gate, GateKind, LaneObstacle,
-    MatchState, MatchStats, PlayerLauncher, Projectile, SimConfig, SimFeedback, SimPosition,
-    SimVelocity, SwarmUnit, Team, UnitKind, WaveDirector,
+    CaptureRelay, DefenderSentinel, DefenseGarrison, EnemyBase, ExplosiveBarrel, Gate, GateKind,
+    GoldenLootBug, LaneObstacle, MatchState, MatchStats, PlayerLauncher, Projectile, RollingBomb,
+    RunPerkKind, RunPerks, SimConfig, SimFeedback, SimPosition, SimVelocity, SwarmUnit, Team,
+    UnitKind, WaveDirector, WeaponKind,
 };
 use crate::cve::escalate_dirty_wrap;
 use crate::endless::{EndlessRunState, StageMutator};
 use crate::gates::SimRng;
 use crate::heroes::HeroLoadout;
+use crate::powerups::ActivePowerUps;
 use crate::seasons::ActiveSeason;
 use crate::spatial_hash::SpatialHashGrid;
 
@@ -56,6 +58,227 @@ fn segment_aabb_hit(p0: Vec2, p1: Vec2, center: Vec2, half: Vec2, pad: f32) -> b
     true
 }
 
+/// Resolves projectile hits on Explosive Red Barrels (chain-reaction explosions!), Golden Loot Bug
+/// chases, and Boss Rolling Bombs (shootable or dodgeable!).
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn resolve_barrels_bugs_and_bombs(
+    mut commands: Commands,
+    config: Res<SimConfig>,
+    mut garrison: ResMut<DefenseGarrison>,
+    mut stats: ResMut<MatchStats>,
+    launcher_q: Query<&PlayerLauncher>,
+    projectiles_q: Query<(Entity, &Projectile, &SimPosition)>,
+    mut barrels_q: Query<
+        (Entity, &mut ExplosiveBarrel, &SimPosition),
+        (
+            Without<Projectile>,
+            Without<GoldenLootBug>,
+            Without<RollingBomb>,
+            Without<SwarmUnit>,
+        ),
+    >,
+    mut bugs_q: Query<
+        (Entity, &mut GoldenLootBug, &SimPosition),
+        (
+            Without<Projectile>,
+            Without<ExplosiveBarrel>,
+            Without<RollingBomb>,
+            Without<SwarmUnit>,
+        ),
+    >,
+    mut bombs_q: Query<
+        (Entity, &mut RollingBomb, &SimPosition),
+        (
+            Without<Projectile>,
+            Without<ExplosiveBarrel>,
+            Without<GoldenLootBug>,
+            Without<SwarmUnit>,
+        ),
+    >,
+    mut units_q: Query<
+        (&mut SwarmUnit, &SimPosition),
+        (
+            Without<Projectile>,
+            Without<ExplosiveBarrel>,
+            Without<GoldenLootBug>,
+            Without<RollingBomb>,
+        ),
+    >,
+    mut feedback: MessageWriter<SimFeedback>,
+) {
+    let mut exploded_barrels: Vec<(Entity, Vec2, f32)> = Vec::new();
+    let mut consumed_bolts: Vec<Entity> = Vec::new();
+
+    for (bolt_ent, bolt, bpos) in &projectiles_q {
+        let p0 = bpos.previous;
+        let p1 = bpos.current;
+        let mut hit = false;
+
+        // 1. Explosive Red Barrels
+        for (ent, mut barrel, pos) in &mut barrels_q {
+            if barrel.hp <= 0.0 {
+                continue;
+            }
+            if segment_circle_hit(p0, p1, pos.current, barrel.radius + bolt.radius + 0.25) {
+                barrel.hp -= bolt.damage;
+                barrel.hit_timer = 0.14;
+                feedback.write(SimFeedback::ProjectileHit {
+                    pos: pos.current,
+                    positive: false,
+                });
+                if barrel.hp <= 0.0 {
+                    exploded_barrels.push((ent, pos.current, barrel.blast_radius));
+                }
+                hit = true;
+                break;
+            }
+        }
+
+        // 2. Golden Loot Bug
+        if !hit {
+            for (ent, mut bug, pos) in &mut bugs_q {
+                if bug.hp <= 0.0 {
+                    continue;
+                }
+                if segment_circle_hit(p0, p1, pos.current, bug.radius + bolt.radius + 0.30) {
+                    bug.hp -= bolt.damage;
+                    bug.hit_timer = 0.12;
+                    feedback.write(SimFeedback::ProjectileHit {
+                        pos: pos.current,
+                        positive: true,
+                    });
+                    if bug.hp <= 0.0 {
+                        let bonus = 85 * stats.flow_mult().min(2);
+                        stats.commits_earned += bonus;
+                        // Upgrade weapon 1 tier if below top tier!
+                        garrison.weapon = match garrison.weapon {
+                            WeaponKind::PingPistol => WeaponKind::ShPeaShooter,
+                            WeaponKind::ShPeaShooter => WeaponKind::GrepTriSpread,
+                            WeaponKind::GrepTriSpread => WeaponKind::GccRailgun,
+                            WeaponKind::GccRailgun => WeaponKind::SystemdMinigun,
+                            WeaponKind::SystemdMinigun | WeaponKind::RmRfPlasma => {
+                                WeaponKind::RmRfPlasma
+                            }
+                        };
+                        stats.last_advisory = Some(format!(
+                            "GOLDEN BUG CAUGHT! +{bonus}c & {}!",
+                            garrison.weapon.hud_label()
+                        ));
+                        stats.advisory_timer = 3.2;
+                        feedback.write(SimFeedback::LootBugCaught {
+                            pos: pos.current,
+                            commits: bonus,
+                        });
+                        commands.entity(ent).despawn();
+                    }
+                    hit = true;
+                    break;
+                }
+            }
+        }
+
+        // 3. Shootable Boss Rolling Bombs
+        if !hit {
+            for (ent, mut bomb, pos) in &mut bombs_q {
+                if bomb.hp <= 0.0 {
+                    continue;
+                }
+                if segment_circle_hit(p0, p1, pos.current, bomb.radius + bolt.radius + 0.25) {
+                    bomb.hp -= bolt.damage;
+                    feedback.write(SimFeedback::ProjectileHit {
+                        pos: pos.current,
+                        positive: true,
+                    });
+                    if bomb.hp <= 0.0 {
+                        stats.commits_earned += 15;
+                        feedback.write(SimFeedback::BarrelExploded {
+                            pos: pos.current,
+                            radius: 2.2,
+                        });
+                        commands.entity(ent).despawn();
+                    }
+                    hit = true;
+                    break;
+                }
+            }
+        }
+
+        if hit {
+            consumed_bolts.push(bolt_ent);
+        }
+    }
+
+    for bolt_ent in consumed_bolts {
+        commands.entity(bolt_ent).despawn();
+    }
+
+    // Chain-reaction Barrel Explosions!
+    let mut chain_queue = exploded_barrels;
+    let mut processed = 0_usize;
+    while processed < chain_queue.len() {
+        let (barrel_ent, blast_pos, blast_radius) = chain_queue[processed];
+        processed += 1;
+        let r_sq = blast_radius * blast_radius;
+
+        for (mut unit, upos) in &mut units_q {
+            if unit.team == Team::Enemy
+                && unit.hp > 0.0
+                && upos.current.distance_squared(blast_pos) <= r_sq
+            {
+                unit.hp -= 220.0;
+            }
+        }
+        // Trigger neighboring barrels in blast radius for epic chain reactions!
+        for (other_ent, mut other_barrel, opos) in &mut barrels_q {
+            if other_ent != barrel_ent
+                && other_barrel.hp > 0.0
+                && opos.current.distance_squared(blast_pos) <= r_sq
+            {
+                other_barrel.hp = 0.0;
+                chain_queue.push((other_ent, opos.current, other_barrel.blast_radius));
+            }
+        }
+
+        stats.commits_earned += 25;
+        feedback.write(SimFeedback::BarrelExploded {
+            pos: blast_pos,
+            radius: blast_radius,
+        });
+        commands.entity(barrel_ent).despawn();
+    }
+
+    // Rolling Bomb vs Tux Squad collision
+    let squad_center = launcher_q
+        .single()
+        .ok()
+        .map(|l| Vec2::new(l.x, config.player_z - 0.85))
+        .unwrap_or(Vec2::new(0.0, config.player_z - 0.85));
+    let squad_r = garrison.squad_collision_radius();
+    for (ent, bomb, pos) in &bombs_q {
+        if bomb.hp <= 0.0 {
+            continue;
+        }
+        let hit_r = squad_r + bomb.radius;
+        if pos.current.distance_squared(squad_center) <= hit_r * hit_r {
+            if garrison.active_count > 0 {
+                let loss = if garrison.hardened_timer > 0.0 { 1 } else { 2 };
+                garrison.active_count = garrison.active_count.saturating_sub(loss).max(1);
+                stats.flow_streak = 0;
+                feedback.write(SimFeedback::DefenderClash {
+                    defender_pos: squad_center,
+                    enemy_pos: pos.current,
+                    defender_fell: true,
+                });
+            }
+            feedback.write(SimFeedback::BarrelExploded {
+                pos: pos.current,
+                radius: 2.5,
+            });
+            commands.entity(ent).despawn();
+        }
+    }
+}
+
 #[derive(bevy::ecs::system::SystemParam)]
 pub struct CombatRes<'w> {
     time: Res<'w, Time<Fixed>>,
@@ -68,18 +291,21 @@ pub struct CombatRes<'w> {
     rng: ResMut<'w, SimRng>,
     garrison: ResMut<'w, DefenseGarrison>,
     director: ResMut<'w, WaveDirector>,
+    perks: ResMut<'w, RunPerks>,
+    powerups: ResMut<'w, ActivePowerUps>,
     stats: ResMut<'w, MatchStats>,
     next_state: ResMut<'w, NextState<MatchState>>,
 }
 
 /// Resolves swept plasma bolt hits (including solid destructible walls, piercing `gcc -O3` rail
-/// slugs & explosive `rm -rf` splash shells), Champion clashes, Squad takedowns, and Victory/Loss.
+/// slugs, Ricochet bouncing shots, Cryo slowing, Chain Lightning, explosive `rm -rf` splash shells),
+/// Champion clashes, Squad takedowns, Overdrive Fever, and Victory/Loss.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn resolve_combat_and_victory(
     mut commands: Commands,
     mut res: CombatRes,
     launcher_q: Query<&PlayerLauncher>,
-    mut projectiles_q: Query<(Entity, &mut Projectile, &SimPosition)>,
+    mut projectiles_q: Query<(Entity, &mut Projectile, &SimPosition, &mut SimVelocity)>,
     mut units_q: Query<
         (Entity, &mut SwarmUnit, &mut SimPosition),
         (Without<Projectile>, Without<LaneObstacle>),
@@ -149,6 +375,8 @@ pub fn resolve_combat_and_victory(
     let rng = &mut res.rng;
     let garrison = &mut res.garrison;
     let director = &mut res.director;
+    let perks = &mut res.perks;
+    let powerups = &mut res.powerups;
     let stats = &mut res.stats;
     let next_state = &mut res.next_state;
 
@@ -162,13 +390,13 @@ pub fn resolve_combat_and_victory(
         5.5
     };
 
-    // 1. Swept Plasma Munition Bolt collisions -> Solid Destructible Walls, Enemies (pierce & splash),
-    //    Relays, Gates, & Legacy Base!
+    // 1. Swept Plasma Munition Bolt collisions -> Solid Destructible Walls, Enemies (Boss Shield,
+    //    Cryo, Chain Lightning, Ricochet, Pierce & Splash), Relays, Gates, & Legacy Base!
     let mut memory_safe_killed: Vec<Entity> = Vec::new();
     let mut destroyed_walls: Vec<(Entity, Vec2, Vec2)> = Vec::new();
     let mut damaged_base = false;
 
-    for (bolt_ent, mut bolt, bolt_pos) in &mut projectiles_q {
+    for (bolt_ent, mut bolt, bolt_pos, mut bolt_vel) in &mut projectiles_q {
         let p0 = bolt_pos.previous;
         let p1 = bolt_pos.current;
         let mut consumed = false;
@@ -193,7 +421,7 @@ pub fn resolve_combat_and_victory(
             }
         }
 
-        // 1a. Check ALL Enemy units with generous swept collision (skip already-pierced enemies!).
+        // 1a. Check ALL Enemy units with generous swept collision (skip already-pierced/bounced enemies!).
         if !consumed {
             let mut best_enemy: Option<(Entity, f32, Vec2)> = None;
             for (enemy_ent, unit, epos) in &units_q {
@@ -213,8 +441,25 @@ pub fn resolve_combat_and_victory(
             }
             if let Some((enemy_ent, _, hit_pos)) = best_enemy {
                 if let Ok((_, mut unit, _)) = units_q.get_mut(enemy_ent) {
-                    let applied = unit.hp.min(bolt.damage).max(0.0);
-                    unit.hp -= bolt.damage;
+                    let mut effective_dmg = bolt.damage;
+                    if matches!(unit.kind, UnitKind::Boss(_)) && director.boss_shield_hp > 0.0 {
+                        let shield_hit = bolt.damage * 0.65;
+                        director.boss_shield_hp = (director.boss_shield_hp - shield_hit).max(0.0);
+                        effective_dmg = bolt.damage * 0.35;
+                        if director.boss_shield_hp <= 0.0 {
+                            effective_dmg += 160.0;
+                            stats.last_advisory =
+                                Some("BOSS SHIELD SHATTERED! +160 STAGGER DMG!".to_string());
+                            stats.advisory_timer = 2.6;
+                            feedback.write(SimFeedback::BossShieldBroken { pos: hit_pos });
+                        }
+                    }
+
+                    let applied = unit.hp.min(effective_dmg).max(0.0);
+                    unit.hp -= effective_dmg;
+                    if bolt.cryo {
+                        unit.chill_timer = unit.chill_timer.max(2.6);
+                    }
                     if bolt.from_teamup {
                         stats.teamup_damage_dealt += applied;
                         if applied > 0.0 && unit.hp <= 0.0 {
@@ -226,7 +471,36 @@ pub fn resolve_combat_and_victory(
                     }
                 }
 
-                // Explosive `rm -rf` Plasma Cannon AoE splash damage!
+                // Chain Lightning (`Tesla Arc` perk): arc 60% damage to the nearest adjacent foe!
+                if bolt.chain_lightning {
+                    let mut arc_target: Option<(Entity, f32, Vec2)> = None;
+                    for (other_ent, other_unit, other_pos) in &units_q {
+                        if other_ent == enemy_ent
+                            || other_unit.team != Team::Enemy
+                            || other_unit.hp <= 0.0
+                        {
+                            continue;
+                        }
+                        let d_sq = other_pos.current.distance_squared(hit_pos);
+                        if d_sq <= 4.4 * 4.4 && arc_target.is_none_or(|(_, bd, _)| d_sq < bd) {
+                            arc_target = Some((other_ent, d_sq, other_pos.current));
+                        }
+                    }
+                    if let Some((arc_ent, _, arc_pos)) = arc_target
+                        && let Ok((_, mut arc_unit, _)) = units_q.get_mut(arc_ent)
+                    {
+                        arc_unit.hp -= bolt.damage * 0.60;
+                        if bolt.cryo {
+                            arc_unit.chill_timer = arc_unit.chill_timer.max(1.8);
+                        }
+                        feedback.write(SimFeedback::ProjectileHit {
+                            pos: arc_pos,
+                            positive: true,
+                        });
+                    }
+                }
+
+                // Explosive `rm -rf` Plasma Cannon / `ExplosiveCrits` AoE splash damage!
                 if bolt.splash_radius > 0.0 {
                     let r_sq = bolt.splash_radius * bolt.splash_radius;
                     let splash_dmg = bolt.damage * 0.65;
@@ -240,6 +514,9 @@ pub fn resolve_combat_and_victory(
                         if other_pos.current.distance_squared(hit_pos) <= r_sq {
                             let applied = other_unit.hp.min(splash_dmg).max(0.0);
                             other_unit.hp -= splash_dmg;
+                            if bolt.cryo {
+                                other_unit.chill_timer = other_unit.chill_timer.max(2.0);
+                            }
                             if bolt.from_teamup {
                                 stats.teamup_damage_dealt += applied;
                                 if applied > 0.0 && other_unit.hp <= 0.0 {
@@ -262,6 +539,34 @@ pub fn resolve_combat_and_victory(
                     bolt.pierce_left -= 1;
                     bolt.hit_entities.push(enemy_ent);
                     bolt.damage *= 0.85;
+                } else if bolt.bounces_left > 0 {
+                    bolt.bounces_left -= 1;
+                    bolt.hit_entities.push(enemy_ent);
+                    bolt.damage *= 0.82;
+                    let mut next_target: Option<(f32, Vec2)> = None;
+                    for (other_ent, other_unit, other_pos) in &units_q {
+                        if other_unit.team != Team::Enemy
+                            || other_unit.hp <= 0.0
+                            || bolt.hit_entities.contains(&other_ent)
+                        {
+                            continue;
+                        }
+                        let d_sq = other_pos.current.distance_squared(hit_pos);
+                        if d_sq <= 9.0 * 9.0 && next_target.is_none_or(|(bd, _)| d_sq < bd) {
+                            next_target = Some((d_sq, other_pos.current));
+                        }
+                    }
+                    if let Some((_, target_pos)) = next_target {
+                        let dir = (target_pos - hit_pos).normalize_or_zero();
+                        if dir.length_squared() > 0.1 {
+                            bolt_vel.0 = dir * bolt.speed;
+                            bolt.lifetime = bolt.lifetime.max(0.65);
+                        } else {
+                            consumed = true;
+                        }
+                    } else {
+                        consumed = true;
+                    }
                 } else {
                     consumed = true;
                 }
@@ -286,7 +591,8 @@ pub fn resolve_combat_and_victory(
             }
         }
 
-        // 1c. Check upgradeable / cleanseable Gates (requires deliberate focus fire!).
+        // 1c. Shootable Upgrading Gates! Focusing fire levels gates up (- -> +1..+4 -> x2 -> x3!)
+        //     with rising pitch chimes & floating upgrade popups!
         if !consumed {
             for (mut gate, gpos) in &mut gates_q {
                 let in_x = (p1.x - gpos.current.x).abs() <= gate.half_width;
@@ -298,6 +604,7 @@ pub fn resolve_combat_and_victory(
                         GateKind::Subtract(_)
                             | GateKind::Divide(_)
                             | GateKind::Add(_)
+                            | GateKind::Multiply(2)
                             | GateKind::TrojanXz {
                                 cleansed: false,
                                 ..
@@ -305,18 +612,36 @@ pub fn resolve_combat_and_victory(
                     );
                     if upgradeable {
                         gate.hit_accumulator += bolt.damage;
-                        gate.pulse_timer = 0.14;
-                        if gate.hit_accumulator >= 45.0 {
-                            gate.hit_accumulator -= 45.0;
+                        gate.pulse_timer = 0.22;
+                        if gate.hit_accumulator >= 30.0 {
+                            gate.hit_accumulator -= 30.0;
+                            let mut upgraded_label: Option<String> = None;
                             match gate.kind {
-                                GateKind::Subtract(n) if n > 1 => {
-                                    gate.kind = GateKind::Subtract(n - 1);
+                                GateKind::Divide(_) => {
+                                    gate.kind = GateKind::Subtract(2);
+                                    upgraded_label = Some("-2!".to_string());
                                 }
-                                GateKind::Subtract(_) | GateKind::Divide(_) => {
+                                GateKind::Subtract(n) if n > 1 => {
+                                    let next = n - 1;
+                                    gate.kind = GateKind::Subtract(next);
+                                    upgraded_label = Some(format!("-{next}!"));
+                                }
+                                GateKind::Subtract(_) => {
                                     gate.kind = GateKind::Add(1);
+                                    upgraded_label = Some("+1!".to_string());
+                                }
+                                GateKind::Add(4) => {
+                                    gate.kind = GateKind::Multiply(2);
+                                    upgraded_label = Some("x2 UP!".to_string());
                                 }
                                 GateKind::Add(n) if n < 10 => {
-                                    gate.kind = GateKind::Add(n + 1);
+                                    let next = n + 1;
+                                    gate.kind = GateKind::Add(next);
+                                    upgraded_label = Some(format!("+{next}!"));
+                                }
+                                GateKind::Multiply(2) => {
+                                    gate.kind = GateKind::Multiply(3);
+                                    upgraded_label = Some("x3 MAX!".to_string());
                                 }
                                 GateKind::TrojanXz {
                                     disguised_mult,
@@ -327,10 +652,17 @@ pub fn resolve_combat_and_victory(
                                         cleansed: true,
                                     };
                                     stats.cves_neutralized += 1;
+                                    upgraded_label = Some("CLEANSED!".to_string());
                                     feedback
                                         .write(SimFeedback::CveNeutralized { pos: gpos.current });
                                 }
                                 _ => {}
+                            }
+                            if let Some(label) = upgraded_label {
+                                feedback.write(SimFeedback::GateUpgraded {
+                                    pos: gpos.current,
+                                    label,
+                                });
                             }
                         }
                         feedback.write(SimFeedback::ProjectileHit {
@@ -442,6 +774,10 @@ pub fn resolve_combat_and_victory(
                         hit_entities: Vec::new(),
                         lifetime: 1.2,
                         from_teamup: true,
+                        bounces_left: 0,
+                        cryo: false,
+                        chain_lightning: false,
+                        overdrive_rainbow: false,
                     },
                     SimPosition::new(bolt_pos),
                     SimVelocity(dir * bolt_speed),
@@ -688,6 +1024,29 @@ pub fn resolve_combat_and_victory(
                 stats.flow_streak = stats.flow_streak.saturating_add(1);
                 stats.commits_earned += 2 * stats.flow_mult();
                 garrison.reinforce_progress = garrison.reinforce_progress.saturating_add(1);
+
+                // Vampire Shield perk: every 6 kills adds +1 Tux & 4s golden shield!
+                if perks.count(RunPerkKind::VampireShield) > 0 {
+                    perks.vampire_kill_counter += 1;
+                    if perks.vampire_kill_counter >= 6 {
+                        perks.vampire_kill_counter = 0;
+                        garrison.hardened_timer = garrison.hardened_timer.max(4.0);
+                        if garrison.active_count > 0 && garrison.active_count < garrison.max_slots {
+                            garrison.active_count += 1;
+                            feedback.write(SimFeedback::DefenderDeployed { pos: squad_center });
+                        }
+                    }
+                }
+
+                // OVERDRIVE FEVER mode when Flow Streak hits 20 (then +25 each time)!
+                if stats.flow_streak >= perks.next_overdrive_streak.max(20) {
+                    perks.next_overdrive_streak = stats.flow_streak + 25;
+                    powerups.overdrive_secs = powerups.overdrive_secs.max(6.0);
+                    stats.last_advisory =
+                        Some("OVERDRIVE FEVER! 1.6x RAPID RAINBOW FIRE!".to_string());
+                    stats.advisory_timer = 3.2;
+                    feedback.write(SimFeedback::OverdriveTriggered);
+                }
                 if matches!(unit.kind, UnitKind::Boss(_)) {
                     director.boss_defeated = true;
                     director.boss_hp = 0.0;

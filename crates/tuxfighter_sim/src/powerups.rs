@@ -21,11 +21,16 @@ pub struct ActivePowerUps {
     pub memory_leak_secs: f32,
     /// Power-Down debuff: `-38%` horizontal squad move speed (`KernelLag`).
     pub kernel_lag_secs: f32,
+    /// Flow-Streak OVERDRIVE FEVER mode (+60% fire rate, rainbow shots, hype music!).
+    pub overdrive_secs: f32,
 }
 
 impl ActivePowerUps {
     pub fn fire_rate_multiplier(&self) -> f32 {
         let mut mult = if self.overclock_secs > 0.0 { 2.0 } else { 1.0 };
+        if self.overdrive_secs > 0.0 {
+            mult *= 1.60;
+        }
         if self.memory_leak_secs > 0.0 {
             mult *= 0.60;
         }
@@ -33,11 +38,19 @@ impl ActivePowerUps {
     }
 
     pub fn move_speed_multiplier(&self) -> f32 {
-        if self.kernel_lag_secs > 0.0 {
+        let mut mult = if self.kernel_lag_secs > 0.0 {
             0.62
         } else {
             1.0
+        };
+        if self.overdrive_secs > 0.0 {
+            mult *= 1.18;
         }
+        mult
+    }
+
+    pub fn is_overdrive(&self) -> bool {
+        self.overdrive_secs > 0.0
     }
 
     pub fn has_debuff(&self) -> bool {
@@ -65,6 +78,7 @@ pub fn tick_powerups(time: Res<Time<Fixed>>, mut active: ResMut<ActivePowerUps>)
     active.enemy_freeze_secs = (active.enemy_freeze_secs - dt).max(0.0);
     active.memory_leak_secs = (active.memory_leak_secs - dt).max(0.0);
     active.kernel_lag_secs = (active.kernel_lag_secs - dt).max(0.0);
+    active.overdrive_secs = (active.overdrive_secs - dt).max(0.0);
 }
 
 /// Scrolls rare Package Crates down the vertical highway and immediately smashes & VANISHES them

@@ -680,3 +680,84 @@ pub fn make_contact_shadow_texture() -> Image {
         }
     })
 }
+
+/// Crisp 64x64 golden Trophy Cup icon for the Achievements tab and Trophy cards.
+pub fn make_ui_icon_trophy() -> Image {
+    make_rgba_icon(64, |u, v| {
+        let dx = (u - 0.5).abs();
+        // Cup bowl (tapered U-shape from v=0.14..0.56).
+        let cup_w = 0.25 - ((v - 0.14).max(0.0) * 0.28);
+        let in_cup = (0.14..=0.56).contains(&v) && dx <= cup_w;
+        // Side handles (rings on left & right of cup).
+        let handle_dx = (dx - 0.27).abs();
+        let handle_dy = (v - 0.30).abs();
+        let handle_r = (handle_dx * handle_dx + handle_dy * handle_dy).sqrt();
+        let in_handle = (0.07..=0.13).contains(&handle_r) && dx >= 0.20;
+        // Stem & pedestal base.
+        let in_stem = (0.56..=0.74).contains(&v) && dx <= 0.065;
+        let in_base = (0.74..=0.86).contains(&v) && dx <= 0.22;
+        if in_cup {
+            if (u - 0.42).abs() < 0.05 && (0.20..=0.46).contains(&v) {
+                [255, 250, 205, 255]
+            } else {
+                [255, 204, 52, 255]
+            }
+        } else if in_handle || in_stem {
+            [236, 172, 34, 255]
+        } else if in_base {
+            [210, 142, 26, 255]
+        } else {
+            [0, 0, 0, 0]
+        }
+    })
+}
+
+/// Crisp 64x64 5-point golden Star icon for Stage ratings, Heroes, and Achievements.
+pub fn make_ui_icon_star() -> Image {
+    make_rgba_icon(64, |u, v| {
+        let dx = u - 0.5;
+        let dy = v - 0.52;
+        let r = (dx * dx + dy * dy).sqrt();
+        let ang = dy.atan2(dx) + std::f32::consts::FRAC_PI_2;
+        let sector = std::f32::consts::TAU / 5.0;
+        let a = (ang.rem_euclid(sector) - sector * 0.5).abs();
+        // Classic 5-point star radius envelope.
+        let outer = 0.42;
+        let inner = 0.18;
+        let t = (a / (sector * 0.5)).clamp(0.0, 1.0);
+        let star_r = inner + (outer - inner) * (1.0 - t).powf(1.35);
+        if r <= star_r {
+            if r < star_r * 0.55 {
+                [255, 244, 155, 255]
+            } else {
+                [255, 202, 46, 255]
+            }
+        } else {
+            [0, 0, 0, 0]
+        }
+    })
+}
+
+/// Crisp 64x64 8-tooth metallic Gear icon for the Settings tab.
+pub fn make_ui_icon_gear() -> Image {
+    make_rgba_icon(64, |u, v| {
+        let dx = u - 0.5;
+        let dy = v - 0.5;
+        let r = (dx * dx + dy * dy).sqrt();
+        if r < 0.15 {
+            return [0, 0, 0, 0];
+        }
+        let ang = dy.atan2(dx).rem_euclid(std::f32::consts::TAU);
+        let tooth = ((ang / (std::f32::consts::TAU / 8.0)).fract() - 0.5).abs() < 0.24;
+        let outer = if tooth { 0.44 } else { 0.34 };
+        if r <= outer {
+            if r < 0.23 {
+                [150, 224, 255, 255]
+            } else {
+                [195, 218, 240, 255]
+            }
+        } else {
+            [0, 0, 0, 0]
+        }
+    })
+}

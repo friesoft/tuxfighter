@@ -422,6 +422,147 @@ pub fn spawn_feedback_vfx(
                 };
                 spawn_burst(&mut commands, mesh, mat, *pos, 3, 4.8, &mut budget);
             }
+            SimFeedback::BarrelExploded { pos, radius } => {
+                shake.add_trauma(0.55);
+                spawn_ring(
+                    &mut commands,
+                    &assets.ring_mesh,
+                    assets.mat_red.clone(),
+                    *pos,
+                    0.55,
+                    radius * 1.45,
+                    0.5,
+                );
+                spawn_burst(
+                    &mut commands,
+                    &assets.spark_mesh,
+                    assets.mat_gold.clone(),
+                    *pos,
+                    18,
+                    9.5,
+                    &mut budget,
+                );
+                spawn_burst(
+                    &mut commands,
+                    &assets.shard_mesh,
+                    assets.mat_red.clone(),
+                    *pos,
+                    12,
+                    8.2,
+                    &mut budget,
+                );
+                spawn_floating_popup(
+                    &mut commands,
+                    *pos,
+                    "BOOM!",
+                    Color::srgb(1.0, 0.56, 0.16),
+                    &mut popup_budget,
+                );
+            }
+            SimFeedback::LootBugCaught { pos, commits } => {
+                shake.add_trauma(0.38);
+                spawn_ring(
+                    &mut commands,
+                    &assets.ring_mesh,
+                    assets.mat_gold.clone(),
+                    *pos,
+                    0.58,
+                    4.6,
+                    0.5,
+                );
+                spawn_burst(
+                    &mut commands,
+                    &assets.spark_mesh,
+                    assets.mat_gold.clone(),
+                    *pos,
+                    22,
+                    9.8,
+                    &mut budget,
+                );
+                spawn_floating_popup(
+                    &mut commands,
+                    *pos,
+                    &format!("+{commits}c WEAPON UP!"),
+                    Color::srgb(1.0, 0.88, 0.24),
+                    &mut popup_budget,
+                );
+            }
+            SimFeedback::OverdriveTriggered => {
+                shake.add_trauma(0.45);
+                spawn_ring(
+                    &mut commands,
+                    &assets.ring_mesh,
+                    assets.mat_gold.clone(),
+                    Vec2::new(0.0, 10.0),
+                    0.65,
+                    6.8,
+                    0.8,
+                );
+                spawn_burst(
+                    &mut commands,
+                    &assets.spark_mesh,
+                    assets.mat_cyan.clone(),
+                    Vec2::new(0.0, 10.0),
+                    20,
+                    9.2,
+                    &mut budget,
+                );
+                spawn_floating_popup(
+                    &mut commands,
+                    Vec2::new(0.0, 8.5),
+                    "OVERDRIVE FEVER!",
+                    Color::srgb(1.0, 0.84, 0.22),
+                    &mut popup_budget,
+                );
+            }
+            SimFeedback::BossShieldBroken { pos } => {
+                shake.add_trauma(0.50);
+                spawn_ring(
+                    &mut commands,
+                    &assets.ring_mesh,
+                    assets.mat_cyan.clone(),
+                    *pos,
+                    0.55,
+                    5.4,
+                    0.6,
+                );
+                spawn_floating_popup(
+                    &mut commands,
+                    *pos,
+                    "SHIELD BROKEN! +160",
+                    Color::srgb(0.36, 0.96, 1.0),
+                    &mut popup_budget,
+                );
+            }
+            SimFeedback::GateUpgraded { pos, label } => {
+                spawn_burst(
+                    &mut commands,
+                    &assets.spark_mesh,
+                    assets.mat_gold.clone(),
+                    *pos,
+                    6,
+                    5.2,
+                    &mut budget,
+                );
+                spawn_floating_popup(
+                    &mut commands,
+                    *pos,
+                    label,
+                    Color::srgb(0.48, 1.0, 0.62),
+                    &mut popup_budget,
+                );
+            }
+            SimFeedback::PerkPicked { .. } => {
+                spawn_ring(
+                    &mut commands,
+                    &assets.ring_mesh,
+                    assets.mat_gold.clone(),
+                    Vec2::new(0.0, 10.5),
+                    0.55,
+                    5.0,
+                    0.6,
+                );
+            }
             SimFeedback::ObstacleDestroyed { pos, half_extents } => {
                 // Dramatic armored wall shatter explosion + punchy 30ms hitstop + BREACH! popup!
                 shake.add_trauma(0.52 * shake_mult);

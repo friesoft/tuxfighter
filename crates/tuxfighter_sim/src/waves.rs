@@ -2,24 +2,26 @@ use bevy::prelude::*;
 use rand::Rng;
 
 use crate::components::{
-    BossHazardZone, BossModifier, DefenseGarrison, EnemyBase, MatchStats, PlayerLauncher,
-    SimConfig, SimFeedback, SimPosition, SimVelocity, SwarmUnit, Team, UnitKind, WaveDirector,
+    BossHazardZone, BossModifier, DefenseGarrison, EnemyBase, ExplosiveBarrel, GoldenLootBug,
+    MatchStats, PlayerLauncher, RollingBomb, RunPerkKind, SimConfig, SimFeedback, SimPosition,
+    SimVelocity, SwarmUnit, Team, TutorialState, UnitKind, WaveDirector, WavePerkDraft,
 };
 use crate::gates::SimRng;
 use crate::powerups::ActivePowerUps;
 
 /// Drives multi-wave stage escalation, heavy mid-wave Juggernauts (`KernelOgre` / `BloatwareCube`),
-/// CVE elites (`Root2Shell` / `Dirty Wrap`), `regreSSHion` surges, and spawns an animated mobile
-/// 3D Boss (`SpiderMech` / `DrmTitan` / `Root2ShellOverlord`) on the final wave!
-/// Also preserves legacy `EnemyBase` spawning for standalone headless unit tests.
+/// CVE elites (`Root2Shell` / `Dirty Wrap`), `regreSSHion` surges, Explosive Barrels, Golden Loot
+/// Bug chases, between-wave Perk Card drafts, and mobile 3D Stage Bosses!
 #[allow(clippy::too_many_arguments)]
 pub fn spawn_enemy_waves(
     mut commands: Commands,
     time: Res<Time<Fixed>>,
     config: Res<SimConfig>,
     powerups: Res<ActivePowerUps>,
+    tutorial: Res<TutorialState>,
     mut rng: ResMut<SimRng>,
     mut director: ResMut<WaveDirector>,
+    mut perk_draft: ResMut<WavePerkDraft>,
     mut base_q: Query<(&mut EnemyBase, &SimPosition)>,
     mut units_q: Query<(&mut SwarmUnit, &mut SimPosition), Without<EnemyBase>>,
     mut stats: ResMut<MatchStats>,
@@ -41,9 +43,44 @@ pub fn spawn_enemy_waves(
             director.enemy_hp_scale * (1.0 + director.current_wave.saturating_sub(1) as f32 * 0.14);
 
         if !director.boss_spawned {
+            // Spawn Explosive Red Barrels periodically near enemy waves for chain-reaction fun!
+            director.barrel_timer -= dt;
+            if director.barrel_timer <= 0.0 {
+                director.barrel_timer = rng.0.random_range(7.5..11.0);
+                let bx = rng
+                    .0
+                    .random_range(-(config.lane_half_width - 1.5)..(config.lane_half_width - 1.5));
+                commands.spawn((
+                    ExplosiveBarrel::default(),
+                    SimPosition::new(Vec2::new(bx, config.enemy_base_z + 2.2)),
+                ));
+            }
+
+            // Spawn the Golden Loot Bug once during Wave 2 for a frantic chase mini-event!
+            if !director.loot_bug_spawned
+                && director.current_wave >= 2
+                && director.wave_elapsed >= 3.0
+                && !tutorial.active
+            {
+                director.loot_bug_spawned = true;
+                let dir_x = if rng.0.random_bool(0.5) { 1.0 } else { -1.0 };
+                let start_x = -dir_x * (config.lane_half_width - 1.4);
+                commands.spawn((
+                    GoldenLootBug {
+                        dir_x,
+                        ..Default::default()
+                    },
+                    SimPosition::new(Vec2::new(start_x, config.enemy_base_z + 4.5)),
+                ));
+                stats.last_advisory =
+                    Some("GOLDEN LOOT BUG! Blast it for +85c & Weapon Up!".to_string());
+                stats.advisory_timer = 3.0;
+            }
+
             director.wave_elapsed += dt;
             if director.wave_elapsed >= director.wave_duration {
                 if director.current_wave < director.total_waves {
+                    let completed_wave = director.current_wave;
                     director.current_wave += 1;
                     director.wave_elapsed = 0.0;
 
@@ -52,6 +89,21 @@ pub fn spawn_enemy_waves(
                     let headline = format!("WAVE {wave_num}/{total} — Heavy Hostiles Pushing!");
                     stats.last_advisory = Some(headline);
                     stats.advisory_timer = 2.6;
+
+                    // Between Wave 1->2 and Wave 2->3, pop up 3 crazy stackable Perk Cards!
+                    if !tutorial.active && (completed_wave == 1 || completed_wave == 2) {
+                        let mut pool = RunPerkKind::ALL.to_vec();
+                        let mut picks = [
+                            RunPerkKind::RicochetShots,
+                            RunPerkKind::OrbitDrones,
+                            RunPerkKind::ExplosiveCrits,
+                        ];
+                        for slot in &mut picks {
+                            let idx = rng.0.random_range(0..pool.len());
+                            *slot = pool.swap_remove(idx);
+                        }
+                        perk_draft.open(completed_wave, picks);
+                    }
 
                     // Send a guaranteed big heavy enemy pushing down the lane between waves!
                     if enemy_count < config.max_units_per_team {
@@ -79,6 +131,10 @@ pub fn spawn_enemy_waves(
                         (1650.0 + (director.stage_index as f32) * 480.0) * director.enemy_hp_scale;
                     director.boss_hp = boss_hp;
                     director.boss_max_hp = boss_hp;
+                    director.boss_shield_hp = 0.0;
+                    director.boss_shield_max = 0.0;
+                    director.boss_shield_timer = 5.0;
+                    director.boss_split_done = false;
 
                     let mut boss_unit =
                         SwarmUnit::spawn_stats(Team::Enemy, UnitKind::Boss(boss_kind), false, 0.0);
@@ -506,8 +562,62 @@ pub fn tick_boss_hazard_zones(
     let player_x = launcher_q.single().map(|l| l.x).unwrap_or(0.0);
     let squad_pos = Vec2::new(player_x, config.player_z - 0.85);
 
-    // 1. Spawn a telegraphed crimson strike ring every ~5.2s while the Stage Boss is alive!
+    // 1. Distinct Stage Boss mechanics + telegraphed crimson strike ring while Boss is alive!
     if director.active && director.boss_spawned && !director.boss_defeated {
+        let boss_style = director.stage_index % 3;
+        director.boss_shield_timer -= dt;
+
+        // Style 1 (Stage 1, 4, 7, 10): Boss Shield Core — burst through to trigger stagger damage!
+        if boss_style == 1 && director.boss_shield_hp <= 0.0 && director.boss_shield_timer <= 0.0 {
+            director.boss_shield_timer = 11.5;
+            let shield = (240.0 + director.stage_index as f32 * 45.0) * director.enemy_hp_scale;
+            director.boss_shield_hp = shield;
+            director.boss_shield_max = shield;
+            stats.last_advisory =
+                Some("BOSS SHIELD UP! Focus fire to shatter its core!".to_string());
+            stats.advisory_timer = 2.6;
+        }
+
+        // Style 2 (Stage 2, 5, 8): Rolling Bowling Bombs with clear dodge lanes!
+        if boss_style == 2 && director.boss_shield_timer <= 0.0 {
+            director.boss_shield_timer = 5.4;
+            let gap_x = player_x.clamp(-config.lane_half_width + 2.5, config.lane_half_width - 2.5);
+            for offset in [-3.4_f32, 3.4] {
+                let bx = (gap_x + offset)
+                    .clamp(-config.lane_half_width + 1.1, config.lane_half_width - 1.1);
+                commands.spawn((
+                    RollingBomb::default(),
+                    SimPosition::new(Vec2::new(bx, config.enemy_base_z + 2.6)),
+                ));
+            }
+            stats.last_advisory = Some("BOSS BOMBS! Dodge the gaps or shoot them!".to_string());
+            stats.advisory_timer = 2.2;
+        }
+
+        // Style 0 (Stage 3, 6, 9): Splitter Surge at <= 50% Boss HP!
+        if boss_style == 0
+            && !director.boss_split_done
+            && director.boss_max_hp > 1.0
+            && director.boss_hp > 0.0
+            && director.boss_hp <= director.boss_max_hp * 0.50
+        {
+            director.boss_split_done = true;
+            for sx in [-2.6_f32, 2.6] {
+                let mut clone =
+                    SwarmUnit::spawn_stats(Team::Enemy, UnitKind::KernelOgre, false, sx);
+                clone.hp *= 0.85 * director.enemy_hp_scale;
+                clone.max_hp = clone.hp;
+                let spd = clone.speed;
+                commands.spawn((
+                    clone,
+                    SimPosition::new(Vec2::new(sx, -2.0)),
+                    SimVelocity(Vec2::new(0.0, spd)),
+                ));
+            }
+            stats.last_advisory = Some("BOSS SPLIT! 2 Mini-Bosses joined the fight!".to_string());
+            stats.advisory_timer = 3.0;
+        }
+
         director.juggernaut_timer -= dt;
         if director.juggernaut_timer <= 0.0 && zones_q.iter().len() < 2 {
             director.juggernaut_timer = 5.2;

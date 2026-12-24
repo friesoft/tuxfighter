@@ -1,9 +1,10 @@
 use bevy::prelude::*;
 
 use crate::components::{
-    CronGear, DefenderSentinel, DefenseGarrison, LaneObstacle, MatchStats, PlayerInputState,
-    PlayerLauncher, Projectile, RepositoryUpgrades, SimConfig, SimFeedback, SimPosition,
-    SimVelocity, SpeedPad, SwarmUnit, Team,
+    CronGear, DefenderSentinel, DefenseGarrison, ExplosiveBarrel, GoldenLootBug, LaneObstacle,
+    MatchStats, PlayerInputState, PlayerLauncher, Projectile, RepositoryUpgrades, RollingBomb,
+    RunPerkKind, RunPerks, SimConfig, SimFeedback, SimPosition, SimVelocity, SpeedPad, SwarmUnit,
+    Team,
 };
 use crate::endless::{EndlessRunState, KernelModule, StageMutator};
 use crate::heroes::HeroLoadout;
@@ -25,6 +26,7 @@ pub fn update_launcher(
     powerups: Res<ActivePowerUps>,
     endless: Res<EndlessRunState>,
     season: Res<ActiveSeason>,
+    mut perks: ResMut<RunPerks>,
     mut garrison: ResMut<DefenseGarrison>,
     mut launcher_q: Query<&mut PlayerLauncher>,
     mut squad_q: Query<(Entity, &mut DefenderSentinel, &mut SimPosition)>,
@@ -129,6 +131,7 @@ pub fn update_launcher(
         * upgrades.fire_rate_mult()
         * mods.fire_rate_mult
         * powerups.fire_rate_multiplier()
+        * perks.fire_rate_mult()
         * endless.fire_rate_mult();
     launcher.fire_cooldown = 1.0 / effective_rate.max(0.6);
     launcher.recoil = 0.35;
@@ -165,15 +168,29 @@ pub fn update_launcher(
         spawn_offsets.push(sign * (0.62 + (i as f32) * 0.28));
     }
 
-    // Bolt damage scales with equipped mid-run WeaponKind + squad size!
+    // Bolt damage scales with equipped mid-run WeaponKind, squad size, and RunPerks!
+    perks.shot_counter = perks.shot_counter.wrapping_add(1);
+    let crit_stacks = perks.count(RunPerkKind::ExplosiveCrits);
+    let is_explosive_crit = crit_stacks > 0 && perks.shot_counter.is_multiple_of(4);
+    let bounces_left = (perks.count(RunPerkKind::RicochetShots) as u8).min(3);
+    let cryo = perks.count(RunPerkKind::CryoRounds) > 0;
+    let chain_lightning = perks.count(RunPerkKind::ChainLightning) > 0;
+    let overdrive_rainbow = powerups.is_overdrive();
+
     let squad_dmg_mult = 0.68 + (garrison.active_count as f32).powf(0.72) * 0.24;
-    let giant = powerups.is_giant_swarm();
+    let giant = powerups.is_giant_swarm() || perks.count(RunPerkKind::GiantTuxSquad) > 0;
     let bolt_damage = 11.5
         * weapon.damage_mult()
         * squad_dmg_mult
         * upgrades.unit_hp_mult()
+        * perks.damage_mult()
         * endless.dps_mult()
-        * if giant { 1.42 } else { 1.0 };
+        * if giant { 1.35 } else { 1.0 }
+        * if is_explosive_crit {
+            1.45 + (crit_stacks as f32 - 1.0) * 0.25
+        } else {
+            1.0
+        };
     let bolt_speed = match weapon {
         crate::components::WeaponKind::GccRailgun => 42.0,
         crate::components::WeaponKind::RmRfPlasma => 26.0,
@@ -185,7 +202,7 @@ pub fn update_launcher(
         crate::components::WeaponKind::GccRailgun => 0.34,
         crate::components::WeaponKind::PingPistol => 0.22,
         _ => 0.28,
-    } * if giant { 1.35 } else { 1.0 };
+    } * if giant { 1.32 } else { 1.0 };
     let hot_livepatch = endless.module_count(KernelModule::LivepatchKernel) > 0;
     let hardened = mods.spawn_hardened
         || garrison.hardened_timer > 0.0
@@ -193,7 +210,10 @@ pub fn update_launcher(
     let ferris_bolt = matches!(loadout.primary, crate::components::HeroId::Ferris);
     let spread_vxs = weapon.spread_vx();
     let pierce_left = weapon.pierce_count() + upgrades.extra_pierce();
-    let splash_radius = weapon.splash_radius();
+    let mut splash_radius = weapon.splash_radius();
+    if is_explosive_crit {
+        splash_radius = splash_radius.max(2.65);
+    }
 
     let mut fired_any = false;
     for ox in spawn_offsets {
@@ -218,6 +238,10 @@ pub fn update_launcher(
                     hit_entities: Vec::new(),
                     lifetime: 1.5,
                     from_teamup: false,
+                    bounces_left,
+                    cryo,
+                    chain_lightning,
+                    overdrive_rainbow,
                 },
                 SimPosition::new(spawn_pos),
                 SimVelocity(Vec2::new(vx, -bolt_speed)),
@@ -255,6 +279,115 @@ pub fn update_obstacles(
     }
     for mut gear in &mut gears_q {
         gear.angle = (gear.angle + gear.spin_speed * dt) % std::f32::consts::TAU;
+    }
+}
+
+/// Scrolls Explosive Barrels, zig-zags the Golden Loot Bug, rolls Boss Bombs, and ticks Orbiting
+/// Mini-Drone zaps for the `OrbitDrones` perk!
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn update_arena_hazards_and_drones(
+    mut commands: Commands,
+    time: Res<Time<Fixed>>,
+    config: Res<SimConfig>,
+    mut perks: ResMut<RunPerks>,
+    launcher_q: Query<&PlayerLauncher>,
+    mut barrels_q: Query<
+        (Entity, &mut ExplosiveBarrel, &mut SimPosition),
+        (
+            Without<GoldenLootBug>,
+            Without<RollingBomb>,
+            Without<SwarmUnit>,
+        ),
+    >,
+    mut bugs_q: Query<
+        (Entity, &mut GoldenLootBug, &mut SimPosition),
+        (
+            Without<ExplosiveBarrel>,
+            Without<RollingBomb>,
+            Without<SwarmUnit>,
+        ),
+    >,
+    mut bombs_q: Query<
+        (Entity, &RollingBomb, &mut SimPosition),
+        (
+            Without<ExplosiveBarrel>,
+            Without<GoldenLootBug>,
+            Without<SwarmUnit>,
+        ),
+    >,
+    mut units_q: Query<
+        (&mut SwarmUnit, &SimPosition),
+        (
+            Without<ExplosiveBarrel>,
+            Without<GoldenLootBug>,
+            Without<RollingBomb>,
+        ),
+    >,
+    mut feedback: MessageWriter<SimFeedback>,
+) {
+    let dt = time.delta_secs();
+    let max_x = config.lane_half_width - 0.9;
+
+    for (ent, mut barrel, mut pos) in &mut barrels_q {
+        pos.snapshot();
+        barrel.hit_timer = (barrel.hit_timer - dt).max(0.0);
+        pos.current.y += 1.65 * dt;
+        if pos.current.y > config.player_z + 2.0 {
+            commands.entity(ent).despawn();
+        }
+    }
+
+    for (ent, mut bug, mut pos) in &mut bugs_q {
+        pos.snapshot();
+        bug.hit_timer = (bug.hit_timer - dt).max(0.0);
+        bug.ttl -= dt;
+        pos.current.x += bug.dir_x * 4.8 * dt;
+        if pos.current.x.abs() >= max_x {
+            pos.current.x = pos.current.x.clamp(-max_x, max_x);
+            bug.dir_x = -bug.dir_x;
+        }
+        pos.current.y += 1.25 * dt;
+        if bug.ttl <= 0.0 || pos.current.y > config.player_z + 1.5 {
+            commands.entity(ent).despawn();
+        }
+    }
+
+    for (ent, bomb, mut pos) in &mut bombs_q {
+        pos.snapshot();
+        pos.current.y += bomb.speed * dt;
+        if pos.current.y > config.player_z + 2.5 {
+            commands.entity(ent).despawn();
+        }
+    }
+
+    let drone_count = perks.drone_count();
+    if drone_count > 0 {
+        perks.orbit_angle = (perks.orbit_angle + dt * 3.1) % std::f32::consts::TAU;
+        perks.drone_zap_timer -= dt;
+        if perks.drone_zap_timer <= 0.0 {
+            perks.drone_zap_timer = 0.62;
+            let squad_pos = launcher_q
+                .single()
+                .map(|l| Vec2::new(l.x, config.player_z - 0.9))
+                .unwrap_or(Vec2::new(0.0, config.player_z - 0.9));
+            let mut zapped = 0_usize;
+            for (mut unit, upos) in &mut units_q {
+                if unit.team != Team::Enemy || unit.hp <= 0.0 {
+                    continue;
+                }
+                if upos.current.distance_squared(squad_pos) <= 12.5 * 12.5 {
+                    unit.hp -= 16.0;
+                    feedback.write(SimFeedback::ProjectileHit {
+                        pos: upos.current,
+                        positive: true,
+                    });
+                    zapped += 1;
+                    if zapped >= drone_count.min(3) {
+                        break;
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -326,6 +459,7 @@ pub fn step_crowd_physics(
         pos.snapshot();
         unit.speed_boost_timer = (unit.speed_boost_timer - dt).max(0.0);
         unit.attack_anim_timer = (unit.attack_anim_timer - dt).max(0.0);
+        unit.chill_timer = (unit.chill_timer - dt).max(0.0);
         if unit.lifetime > 0.0 {
             unit.lifetime -= dt;
             if unit.lifetime <= 0.0 {
@@ -384,6 +518,9 @@ pub fn step_crowd_physics(
         } else {
             1.0
         };
+        if unit.team == Team::Enemy && unit.chill_timer > 0.0 {
+            speed_mult *= 0.50;
+        }
         if unit.team == Team::Friendly {
             for &(pad_center, pad_half, boost) in &pads {
                 if (pos.current.x - pad_center.x).abs() <= pad_half.x
@@ -430,14 +567,14 @@ pub fn step_crowd_physics(
             } else if is_boss {
                 // Mobile Boss cruises down to upper-mid lane then steadily pressures closer!
                 if pos.current.y < -3.5 {
-                    unit.speed * 2.1
+                    unit.speed * 2.1 * speed_mult
                 } else if pos.current.y < 3.5 {
-                    unit.speed * 0.45
+                    unit.speed * 0.45 * speed_mult
                 } else {
-                    unit.speed * 0.85
+                    unit.speed * 0.85 * speed_mult
                 }
             } else {
-                unit.speed * enemy_overclock_mult
+                unit.speed * enemy_overclock_mult * speed_mult
             };
 
             // Friendly units funnel up-lane; mobile Bosses strafe dramatically across the lane;
