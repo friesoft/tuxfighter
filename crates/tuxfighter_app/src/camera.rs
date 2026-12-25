@@ -92,17 +92,24 @@ pub fn spawn_battle_camera(mut commands: Commands) {
         bevy::core_pipeline::tonemapping::Tonemapping::AcesFitted,
     ));
 
-    // Warm sunlit key light casting crisp 2-cascade shadows along the vertical viaduct.
+    const IS_PURE_WEBGL2: bool = cfg!(all(
+        target_arch = "wasm32",
+        feature = "webgl2",
+        not(feature = "webgpu")
+    ));
+
+    // Warm sunlit key light casting crisp shadows along the vertical viaduct
+    // (disabled by default on pure WebGL2 for smooth SwiftShader/Safari/Mesa performance).
     commands.spawn((
         KeyDirectionalLight,
         DirectionalLight {
             color: Color::srgb(1.0, 0.97, 0.92),
             illuminance: 16_500.0,
-            shadow_maps_enabled: true,
+            shadow_maps_enabled: !IS_PURE_WEBGL2,
             ..default()
         },
         CascadeShadowConfigBuilder {
-            num_cascades: 2,
+            num_cascades: if IS_PURE_WEBGL2 { 1 } else { 2 },
             minimum_distance: 1.0,
             first_cascade_far_bound: 26.0,
             maximum_distance: 78.0,

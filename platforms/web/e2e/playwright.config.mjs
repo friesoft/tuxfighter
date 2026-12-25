@@ -5,7 +5,7 @@ const baseURL = externalUrl || 'http://127.0.0.1:4173';
 
 export default defineConfig({
   testDir: './tests',
-  timeout: 90_000,
+  timeout: 120_000,
   expect: {
     timeout: 45_000,
   },

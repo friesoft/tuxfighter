@@ -109,6 +109,7 @@ test.describe('TuxFighter Web 3D E2E', () => {
     await page.waitForTimeout(2500);
     const titlePng = await canvas.screenshot({
       path: testInfo.outputPath('01-title-3d.png'),
+      animations: 'allow',
     });
     const titleMetrics = await analyzeCanvasScreenshot(page, titlePng);
 
@@ -118,17 +119,18 @@ test.describe('TuxFighter Web 3D E2E', () => {
     expect(titleMetrics.arena3dNonDarkSkyRatio).toBeGreaterThan(0.4);
 
     // 3. Click PLAY and sweep launcher input to verify active gameplay runs without errors.
-    await page.mouse.click(box.x + box.width * 0.45, box.y + box.height * 0.60);
+    await page.mouse.click(box.x + box.width * 0.50, box.y + box.height * 0.48);
     await page.waitForTimeout(1000);
 
     await page.mouse.move(box.x + box.width * 0.38, box.y + box.height * 0.78);
     await page.mouse.down();
-    await page.mouse.move(box.x + box.width * 0.62, box.y + box.height * 0.78, { steps: 10 });
+    await page.mouse.move(box.x + box.width * 0.62, box.y + box.height * 0.78, { steps: 4 });
     await page.mouse.up();
     await page.waitForTimeout(1500);
 
     await canvas.screenshot({
       path: testInfo.outputPath('02-after-interaction.png'),
+      animations: 'allow',
     });
 
     expect(failedResponses, `HTTP >= 400 responses: ${failedResponses.join(', ')}`).toEqual([]);

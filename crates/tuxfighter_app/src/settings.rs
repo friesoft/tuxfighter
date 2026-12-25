@@ -117,6 +117,9 @@ pub struct AppSettings {
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
+            #[cfg(all(target_arch = "wasm32", feature = "webgl2", not(feature = "webgpu")))]
+            quality: GraphicsQuality::Medium,
+            #[cfg(not(all(target_arch = "wasm32", feature = "webgl2", not(feature = "webgpu"))))]
             quality: GraphicsQuality::High,
             frame_rate_mode: FrameRateMode::AutoVsync,
             master_volume: 0.8,
