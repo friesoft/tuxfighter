@@ -1,0 +1,852 @@
+use bevy::light::NotShadowCaster;
+use bevy::prelude::*;
+use tuxfighter_sim::components::{
+    CaptureRelay, CronGear, CursedCrate, DefenderSentinel, EnemyBase, Gate, GateKind, HeroId,
+    LaneObstacle, PowerUpCrate, Projectile, SimPosition, SpeedPad, SwarmUnit, Team, UnitKind,
+    WeaponCrate, WeaponKind,
+};
+use tuxfighter_sim::heroes::HeroLoadout;
+use tuxfighter_sim::seasons::ActiveSeason;
+
+use super::assets::{
+    BaseVisualAttached, BattleRenderAssets, CrateVisualAttached, CursedCrateVisualAttached,
+    DefenderShieldVisual, DefenderVisualAttached, GatePaneVisual, GateSignVisual,
+    GateVisualAttached, GearVisualAttached, MonolithHpFillVisual, ObstacleHpFillVisual,
+    ObstacleVisualAttached, ProjectileVisualAttached, RelayCoreVisual, RelayVisualAttached,
+    RotatingOrnament, SpawnPopAnim, SpeedPadVisualAttached, UnitHpFillVisual, UnitVisualAttached,
+    WeaponCrateVisualAttached,
+};
+use super::models::{spawn_cute_ferris_parts, spawn_cute_tux_parts, spawn_enemy_model_parts};
+use crate::textures::make_gate_banner_texture;
+
+pub(crate) fn gate_banner_spec(gate: &Gate, reveal_trojans: bool) -> (String, [u8; 4], [u8; 4]) {
+    let repainted = gate.repainted_timer > 0.0;
+    let label = gate.kind.label(repainted);
+    let compact = label
+        .replace("| fork ", "")
+        .replace("--jobs ", "")
+        .replace("rm -rf ", "")
+        .replace("OOM ", "")
+        .replace("| xz ", "XZ ");
+
+    if repainted {
+        return (
+            format!("^ {compact}"),
+            [70, 230, 255, 255],
+            [10, 36, 58, 245],
+        );
+    }
+    match gate.kind {
+        GateKind::Multiply(_) | GateKind::Add(_) => (
+            format!("^ {compact}"),
+            [56, 212, 255, 255],
+            [10, 32, 56, 245],
+        ),
+        GateKind::Subtract(_) | GateKind::Divide(_) => (
+            format!("! {compact}"),
+            [255, 72, 90, 255],
+            [56, 12, 22, 245],
+        ),
+        GateKind::Livepatch => (
+            format!("+ {compact}"),
+            [255, 214, 64, 255],
+            [54, 40, 10, 245],
+        ),
+        GateKind::TrojanXz { cleansed, .. } => {
+            if cleansed {
+                (
+                    format!("^ {compact}"),
+                    [72, 245, 168, 255],
+                    [10, 46, 36, 245],
+                )
+            } else if reveal_trojans {
+                (
+                    format!("! {compact}"),
+                    [255, 72, 90, 255],
+                    [56, 12, 22, 245],
+                )
+            } else {
+                (compact, [68, 232, 138, 255], [12, 42, 30, 245])
+            }
+        }
+    }
+}
+
+pub(crate) fn get_or_create_gate_sign_material(
+    assets: &mut BattleRenderAssets,
+    images: &mut Assets<Image>,
+    materials: &mut Assets<StandardMaterial>,
+    label: &str,
+    accent: [u8; 4],
+    bg: [u8; 4],
+) -> (String, Handle<StandardMaterial>) {
+    let cache_key = format!(
+        "{label}|{:02x}{:02x}{:02x}",
+        accent[0], accent[1], accent[2]
+    );
+    if let Some(existing) = assets.gate_sign_cache.get(&cache_key) {
+        return (cache_key, existing.clone());
+    }
+    let tex = images.add(make_gate_banner_texture(label, accent, bg));
+    let mat = materials.add(StandardMaterial {
+        base_color: Color::WHITE,
+        base_color_texture: Some(tex),
+        unlit: true,
+        double_sided: true,
+        cull_mode: None,
+        ..default()
+    });
+    assets
+        .gate_sign_cache
+        .insert(cache_key.clone(), mat.clone());
+    (cache_key, mat)
+}
+
+/// Attaches sculpted smooth PBR 3D meshes, readable 3D gate signs, and fortress HP bars to newly
+/// spawned simulation entities.
+#[allow(clippy::too_many_arguments)]
+pub fn attach_sim_visuals(
+    mut commands: Commands,
+    mut assets: ResMut<BattleRenderAssets>,
+    loadout: Res<HeroLoadout>,
+    season: Res<ActiveSeason>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut images: ResMut<Assets<Image>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    new_units: Query<(Entity, &SwarmUnit, &SimPosition), Without<UnitVisualAttached>>,
+    new_gates: Query<(Entity, &Gate, &SimPosition), Without<GateVisualAttached>>,
+    new_obstacles: Query<(Entity, &LaneObstacle, &SimPosition), Without<ObstacleVisualAttached>>,
+    new_crates: Query<(Entity, &PowerUpCrate, &SimPosition), Without<CrateVisualAttached>>,
+    new_gears: Query<(Entity, &CronGear, &SimPosition), Without<GearVisualAttached>>,
+    new_pads: Query<(Entity, &SpeedPad, &SimPosition), Without<SpeedPadVisualAttached>>,
+    new_relays: Query<(Entity, &CaptureRelay, &SimPosition), Without<RelayVisualAttached>>,
+    new_bases: Query<(Entity, &EnemyBase, &SimPosition), Without<BaseVisualAttached>>,
+    new_defenders: Query<
+        (Entity, &DefenderSentinel, &SimPosition),
+        Without<DefenderVisualAttached>,
+    >,
+) {
+    let reveal_trojans = loadout.modifiers().reveal_trojans;
+
+    for (entity, unit, pos) in &new_units {
+        let mut ec = commands.entity(entity);
+        ec.insert((
+            UnitVisualAttached,
+            SpawnPopAnim {
+                age: 0.0,
+                duration: 0.24,
+            },
+            Transform::from_xyz(pos.current.x, 0.42, pos.current.y),
+            Visibility::default(),
+        ));
+
+        ec.with_children(|parent| {
+            if unit.team == Team::Friendly {
+                match unit.kind {
+                    UnitKind::MiniFerris | UnitKind::Champion(HeroId::Ferris) => {
+                        spawn_cute_ferris_parts(parent, &assets, Vec3::ZERO, 1.0);
+                        if unit.hardened {
+                            parent.spawn((
+                                NotShadowCaster,
+                                Mesh3d(assets.halo_torus_mesh.clone()),
+                                MeshMaterial3d(assets.mat_hardened_halo.clone()),
+                                Transform::from_xyz(0.0, 0.04, 0.0),
+                            ));
+                        }
+                    }
+                    _ => {
+                        spawn_cute_tux_parts(
+                            parent,
+                            &assets,
+                            Vec3::ZERO,
+                            1.0,
+                            unit.hardened,
+                            season.season,
+                            unit.anim_phase,
+                        );
+                    }
+                }
+            } else {
+                spawn_enemy_model_parts(parent, &assets, unit.kind, unit.anim_phase, true);
+            }
+        });
+    }
+
+    for (entity, gate, pos) in &new_gates {
+        let width = gate.half_width * 2.0;
+        let pane_mat = match gate.kind {
+            GateKind::Multiply(_) | GateKind::Add(_) => assets.mat_gate_positive.clone(),
+            GateKind::Subtract(_) | GateKind::Divide(_) => assets.mat_gate_negative.clone(),
+            GateKind::Livepatch => assets.mat_gate_livepatch.clone(),
+            GateKind::TrojanXz { cleansed, .. } => {
+                if cleansed {
+                    assets.mat_gate_positive.clone()
+                } else if reveal_trojans {
+                    assets.mat_gate_negative.clone()
+                } else {
+                    assets.mat_gate_trojan.clone()
+                }
+            }
+        };
+
+        let (label, accent, bg) = gate_banner_spec(gate, reveal_trojans);
+        let (sign_key, sign_mat) = get_or_create_gate_sign_material(
+            &mut assets,
+            &mut images,
+            &mut materials,
+            &label,
+            accent,
+            bg,
+        );
+
+        let pane_mesh = meshes.add(Cuboid::new(width, 2.0, 0.10));
+        let post_mesh = meshes.add(Cylinder::new(0.15, 2.35).mesh().resolution(20));
+        let cap_mesh = meshes.add(Sphere::new(0.22).mesh().uv(16, 12));
+        let sign_w = (width * 0.94).clamp(2.4, 4.6);
+        let sign_mesh = meshes.add(Rectangle::new(sign_w, sign_w * 0.32));
+
+        commands
+            .entity(entity)
+            .insert((
+                GateVisualAttached,
+                Transform::from_xyz(pos.current.x, 1.05, pos.current.y),
+                Visibility::default(),
+            ))
+            .with_children(|parent| {
+                parent.spawn((
+                    NotShadowCaster,
+                    GatePaneVisual,
+                    Mesh3d(pane_mesh),
+                    MeshMaterial3d(pane_mat.clone()),
+                ));
+                // Crisp high-contrast overhead signboard tilted toward the player camera!
+                parent.spawn((
+                    NotShadowCaster,
+                    GateSignVisual {
+                        cached_key: sign_key,
+                    },
+                    Mesh3d(sign_mesh),
+                    MeshMaterial3d(sign_mat),
+                    Transform::from_xyz(0.0, 1.38, 0.12)
+                        .with_rotation(Quat::from_rotation_x(-0.34)),
+                ));
+                for side in [-1.0_f32, 1.0] {
+                    parent.spawn((
+                        Mesh3d(post_mesh.clone()),
+                        MeshMaterial3d(assets.mat_gate_frame.clone()),
+                        Transform::from_xyz(side * gate.half_width, 0.0, 0.0),
+                    ));
+                    parent.spawn((
+                        Mesh3d(cap_mesh.clone()),
+                        MeshMaterial3d(pane_mat.clone()),
+                        Transform::from_xyz(side * gate.half_width, 1.24, 0.0),
+                    ));
+                }
+            });
+    }
+
+    // SOLID destructible armored barricade walls: chunky opaque dark-steel bunker block + hazard
+    // stripe core + heavy side steel buttresses + floating 3D HP bar (unmistakably SOLID vs
+    // translucent energy Gates!).
+    for (entity, obs, pos) in &new_obstacles {
+        let w = obs.half_extents.x * 2.0;
+        let d = obs.half_extents.y * 2.0;
+        let core_mesh = meshes.add(Cuboid::new(w, 1.48, d));
+        let cap_mesh = meshes.add(Cuboid::new(w + 0.24, 0.24, d + 0.22));
+        let buttress_mesh = meshes.add(Cuboid::new(0.32, 1.62, d + 0.26));
+        let hp_w = (w * 0.92).clamp(1.6, 3.2);
+        let hp_bg_mesh = meshes.add(Cuboid::new(hp_w + 0.12, 0.20, 0.08));
+        let hp_fill_mesh = meshes.add(Cuboid::new(hp_w, 0.14, 0.11));
+
+        commands
+            .entity(entity)
+            .insert((
+                ObstacleVisualAttached,
+                Transform::from_xyz(pos.current.x, 0.74, pos.current.y),
+                Visibility::default(),
+            ))
+            .with_children(|parent| {
+                // Solid hazard-striped armor core.
+                parent.spawn((
+                    Mesh3d(core_mesh),
+                    MeshMaterial3d(assets.mat_obstacle.clone()),
+                ));
+                // Heavy solid titanium top & bottom bunker armor caps.
+                parent.spawn((
+                    Mesh3d(cap_mesh.clone()),
+                    MeshMaterial3d(assets.mat_monolith.clone()),
+                    Transform::from_xyz(0.0, 0.76, 0.0),
+                ));
+                parent.spawn((
+                    Mesh3d(cap_mesh),
+                    MeshMaterial3d(assets.mat_monolith.clone()),
+                    Transform::from_xyz(0.0, -0.68, 0.0),
+                ));
+                // Heavy steel side pillars so it clearly reads as a solid shot-blocking barricade!
+                for side in [-1.0_f32, 1.0] {
+                    parent.spawn((
+                        Mesh3d(buttress_mesh.clone()),
+                        MeshMaterial3d(assets.mat_pillar_body.clone()),
+                        Transform::from_xyz(side * (obs.half_extents.x + 0.05), 0.02, 0.0),
+                    ));
+                }
+                // Floating 3D world-space Health Bar above the destructible wall!
+                parent.spawn((
+                    NotShadowCaster,
+                    Mesh3d(hp_bg_mesh),
+                    MeshMaterial3d(assets.mat_hp_bg.clone()),
+                    Transform::from_xyz(0.0, 1.38, 0.08),
+                ));
+                parent.spawn((
+                    NotShadowCaster,
+                    ObstacleHpFillVisual {
+                        half_width: hp_w * 0.5,
+                    },
+                    Mesh3d(hp_fill_mesh),
+                    MeshMaterial3d(assets.mat_hp_fill.clone()),
+                    Transform::from_xyz(0.0, 1.38, 0.12),
+                ));
+            });
+    }
+
+    for (entity, _, pos) in &new_crates {
+        commands
+            .entity(entity)
+            .insert((
+                CrateVisualAttached,
+                Transform::from_xyz(pos.current.x, 0.85, pos.current.y),
+                Visibility::default(),
+            ))
+            .with_children(|parent| {
+                parent.spawn((
+                    Mesh3d(assets.crate_box_mesh.clone()),
+                    MeshMaterial3d(assets.mat_crate.clone()),
+                ));
+                parent.spawn((
+                    RotatingOrnament { speed: -2.2 },
+                    Mesh3d(assets.crate_ring_mesh.clone()),
+                    MeshMaterial3d(assets.mat_hardened_halo.clone()),
+                    Transform::from_rotation(Quat::from_rotation_x(0.55)),
+                ));
+            });
+    }
+
+    for (entity, gear, pos) in &new_gears {
+        let hub = meshes.add(
+            Cylinder::new(gear.radius * 0.44, 0.85)
+                .mesh()
+                .resolution(24),
+        );
+        let ring = meshes.add(
+            Torus::new(gear.radius * 0.56, gear.radius * 0.72)
+                .mesh()
+                .minor_resolution(12)
+                .major_resolution(28),
+        );
+        let blade = meshes.add(Cuboid::new(gear.radius * 2.05, 0.48, 0.28));
+        commands
+            .entity(entity)
+            .insert((
+                GearVisualAttached,
+                Transform::from_xyz(pos.current.x, 0.50, pos.current.y),
+                Visibility::default(),
+            ))
+            .with_children(|parent| {
+                parent.spawn((Mesh3d(hub), MeshMaterial3d(assets.mat_cron_gear.clone())));
+                parent.spawn((Mesh3d(ring), MeshMaterial3d(assets.mat_rail.clone())));
+                parent.spawn((
+                    Mesh3d(blade.clone()),
+                    MeshMaterial3d(assets.mat_cron_gear.clone()),
+                ));
+                parent.spawn((
+                    Mesh3d(blade),
+                    MeshMaterial3d(assets.mat_cron_gear.clone()),
+                    Transform::from_rotation(Quat::from_rotation_y(std::f32::consts::FRAC_PI_2)),
+                ));
+            });
+    }
+
+    for (entity, pad, pos) in &new_pads {
+        let strip = meshes.add(Cuboid::new(
+            pad.half_extents.x * 2.0,
+            0.05,
+            pad.half_extents.y * 2.0,
+        ));
+        commands.entity(entity).insert((
+            SpeedPadVisualAttached,
+            Mesh3d(strip),
+            MeshMaterial3d(assets.mat_speed_pad.clone()),
+            Transform::from_xyz(pos.current.x, 0.04, pos.current.y),
+        ));
+    }
+
+    for (entity, relay, pos) in &new_relays {
+        let tower = meshes.add(
+            Cylinder::new(relay.radius * 0.76, 2.2)
+                .mesh()
+                .resolution(28),
+        );
+        let orb = meshes.add(Sphere::new(relay.radius * 0.52).mesh().uv(24, 16));
+        let core_mat = if relay.owner == Team::Friendly {
+            assets.mat_relay_friendly.clone()
+        } else {
+            assets.mat_relay_enemy.clone()
+        };
+        commands
+            .entity(entity)
+            .insert((
+                RelayVisualAttached,
+                Transform::from_xyz(pos.current.x, 0.0, pos.current.y),
+                Visibility::default(),
+            ))
+            .with_children(|parent| {
+                parent.spawn((
+                    Mesh3d(tower),
+                    MeshMaterial3d(assets.mat_monolith.clone()),
+                    Transform::from_xyz(0.0, 1.1, 0.0),
+                ));
+                parent.spawn((
+                    RelayCoreVisual,
+                    Mesh3d(orb),
+                    MeshMaterial3d(core_mat),
+                    Transform::from_xyz(0.0, 2.6, 0.0),
+                ));
+            });
+    }
+
+    for (entity, base, pos) in &new_bases {
+        let plinth_mesh = meshes.add(Cylinder::new(base.radius * 1.24, 1.1).mesh().resolution(32));
+        let tower_mesh = meshes.add(Cylinder::new(base.radius * 0.94, 4.4).mesh().resolution(32));
+        let fin_mesh = meshes.add(Cuboid::new(0.42, 3.8, base.radius * 2.45));
+        let core_mesh = meshes.add(Sphere::new(base.radius * 0.58).mesh().uv(28, 20));
+        let ring_mesh = meshes.add(
+            Torus::new(base.radius * 0.92, base.radius * 1.04)
+                .mesh()
+                .minor_resolution(14)
+                .major_resolution(36),
+        );
+        let hp_bg_mesh = meshes.add(Cuboid::new(4.8, 0.34, 0.10));
+        let hp_fill_mesh = meshes.add(Cuboid::new(4.64, 0.24, 0.14));
+
+        commands
+            .entity(entity)
+            .insert((
+                BaseVisualAttached,
+                Transform::from_xyz(pos.current.x, 0.0, pos.current.y),
+                Visibility::default(),
+            ))
+            .with_children(|parent| {
+                parent.spawn((
+                    Mesh3d(plinth_mesh),
+                    MeshMaterial3d(assets.mat_pillar_body.clone()),
+                    Transform::from_xyz(0.0, 0.55, 0.0),
+                ));
+                parent.spawn((
+                    Mesh3d(tower_mesh),
+                    MeshMaterial3d(assets.mat_monolith.clone()),
+                    Transform::from_xyz(0.0, 2.3, 0.0),
+                ));
+                parent.spawn((
+                    Mesh3d(fin_mesh.clone()),
+                    MeshMaterial3d(assets.mat_monolith.clone()),
+                    Transform::from_xyz(0.0, 2.1, 0.0),
+                ));
+                parent.spawn((
+                    Mesh3d(fin_mesh),
+                    MeshMaterial3d(assets.mat_monolith.clone()),
+                    Transform::from_xyz(0.0, 2.1, 0.0)
+                        .with_rotation(Quat::from_rotation_y(std::f32::consts::FRAC_PI_2)),
+                ));
+                parent.spawn((
+                    Mesh3d(core_mesh),
+                    MeshMaterial3d(assets.mat_monolith_core.clone()),
+                    Transform::from_xyz(0.0, 4.85, 0.0),
+                ));
+                parent.spawn((
+                    RotatingOrnament { speed: 1.4 },
+                    Mesh3d(ring_mesh),
+                    MeshMaterial3d(assets.mat_monolith_core.clone()),
+                    Transform::from_xyz(0.0, 4.85, 0.0).with_rotation(Quat::from_rotation_x(0.45)),
+                ));
+                // Floating 3D world-space Monolith Health Bar!
+                parent.spawn((
+                    Mesh3d(hp_bg_mesh),
+                    MeshMaterial3d(assets.mat_hp_bg.clone()),
+                    Transform::from_xyz(0.0, 6.75, 0.5),
+                ));
+                parent.spawn((
+                    MonolithHpFillVisual,
+                    Mesh3d(hp_fill_mesh),
+                    MeshMaterial3d(assets.mat_hp_fill.clone()),
+                    Transform::from_xyz(0.0, 6.75, 0.54),
+                ));
+            });
+    }
+
+    // Unified Cute Tux Squad members marching together at the bottom firing plasma bolts!
+    for (entity, defender, pos) in &new_defenders {
+        let phase = (defender.slot_index as f32) * 1.15;
+        let start_y = if defender.deploy_timer > 0.0 {
+            3.6
+        } else {
+            0.48
+        };
+        commands
+            .entity(entity)
+            .insert((
+                DefenderVisualAttached,
+                Transform::from_xyz(pos.current.x, start_y, pos.current.y),
+                Visibility::default(),
+            ))
+            .with_children(|parent| {
+                // Cute Tux turned 3/4 so players clearly see the adorable eyes, orange beak, white belly & feet!
+                parent
+                    .spawn((
+                        Transform::from_rotation(Quat::from_rotation_y(
+                            std::f32::consts::PI * 0.78,
+                        )),
+                        Visibility::default(),
+                    ))
+                    .with_children(|tux_p| {
+                        spawn_cute_tux_parts(
+                            tux_p,
+                            &assets,
+                            Vec3::ZERO,
+                            1.08,
+                            false,
+                            season.season,
+                            phase,
+                        );
+                    });
+                // Golden Livepatch Halo ring (only visible when Livepatch Shield is active!).
+                parent.spawn((
+                    DefenderShieldVisual,
+                    NotShadowCaster,
+                    Mesh3d(assets.halo_torus_mesh.clone()),
+                    MeshMaterial3d(assets.mat_hardened_halo.clone()),
+                    Transform::from_xyz(0.0, 0.08, 0.0).with_scale(Vec3::splat(1.15)),
+                    Visibility::Hidden,
+                ));
+            });
+    }
+}
+
+/// Attaches sleek, distinct 3D weapon shots for each mid-run weapon:
+/// - `ping`: glowing sonar pulse ring
+/// - `sh` / `grep` / `systemd`: tapered glowing plasma-spear dart with pointed nose & white-hot core
+/// - `gcc -O3 Railgun`: golden hypersonic rail beam with shockwave collar ring
+/// - `rm -rf Plasma`: blazing plasma core orb with fast-spinning energy ring
+pub fn attach_projectile_visuals(
+    mut commands: Commands,
+    assets: Res<BattleRenderAssets>,
+    new_bolts: Query<(Entity, &Projectile, &SimPosition), Without<ProjectileVisualAttached>>,
+) {
+    for (entity, bolt, pos) in &new_bolts {
+        let outer_mat = match bolt.weapon {
+            WeaponKind::PingPistol => assets.mat_bolt_ping.clone(),
+            WeaponKind::GrepTriSpread => assets.mat_bolt_grep.clone(),
+            WeaponKind::GccRailgun => assets.mat_bolt_gold.clone(),
+            WeaponKind::SystemdMinigun => assets.mat_bolt_systemd.clone(),
+            WeaponKind::RmRfPlasma => assets.mat_bolt_plasma.clone(),
+            WeaponKind::ShPeaShooter => {
+                if bolt.hardened {
+                    assets.mat_bolt_gold.clone()
+                } else if bolt.ferris_bolt {
+                    assets.mat_bolt_ferris.clone()
+                } else {
+                    assets.mat_bolt_cyan.clone()
+                }
+            }
+        };
+        commands
+            .entity(entity)
+            .insert((
+                ProjectileVisualAttached,
+                Transform::from_xyz(pos.current.x, 0.88, pos.current.y),
+                Visibility::default(),
+            ))
+            .with_children(|parent| match bolt.weapon {
+                WeaponKind::PingPistol => {
+                    // Crisp horizontal sonar ping ring + glowing center dot!
+                    parent.spawn((
+                        NotShadowCaster,
+                        Mesh3d(assets.halo_torus_mesh.clone()),
+                        MeshMaterial3d(outer_mat),
+                        Transform::from_scale(Vec3::new(0.52, 0.32, 0.52)),
+                    ));
+                    parent.spawn((
+                        NotShadowCaster,
+                        Mesh3d(assets.unit_pupil_mesh.clone()),
+                        MeshMaterial3d(assets.mat_bolt_core.clone()),
+                        Transform::from_scale(Vec3::splat(2.1)),
+                    ));
+                }
+                WeaponKind::RmRfPlasma => {
+                    // Blazing explosive plasma orb + fast-spinning outer energy ring!
+                    parent.spawn((
+                        NotShadowCaster,
+                        Mesh3d(assets.plasma_orb_mesh.clone()),
+                        MeshMaterial3d(outer_mat.clone()),
+                    ));
+                    parent.spawn((
+                        NotShadowCaster,
+                        Mesh3d(assets.unit_beak_mesh.clone()),
+                        MeshMaterial3d(assets.mat_bolt_core.clone()),
+                        Transform::from_scale(Vec3::splat(1.35)),
+                    ));
+                    parent.spawn((
+                        NotShadowCaster,
+                        RotatingOrnament { speed: 14.0 },
+                        Mesh3d(assets.halo_torus_mesh.clone()),
+                        MeshMaterial3d(outer_mat),
+                        Transform::from_rotation(Quat::from_rotation_x(0.75))
+                            .with_scale(Vec3::splat(0.78)),
+                    ));
+                }
+                WeaponKind::GccRailgun => {
+                    // Sleek hypersonic golden rail beam + pointed cone tip + shock-ring collar!
+                    parent.spawn((
+                        NotShadowCaster,
+                        Mesh3d(assets.bolt_mesh.clone()),
+                        MeshMaterial3d(outer_mat.clone()),
+                        Transform::from_rotation(Quat::from_rotation_x(
+                            std::f32::consts::FRAC_PI_2,
+                        ))
+                        .with_scale(Vec3::new(1.15, 1.55, 1.15)),
+                    ));
+                    parent.spawn((
+                        NotShadowCaster,
+                        Mesh3d(assets.bolt_core_mesh.clone()),
+                        MeshMaterial3d(assets.mat_bolt_core.clone()),
+                        Transform::from_rotation(Quat::from_rotation_x(
+                            std::f32::consts::FRAC_PI_2,
+                        ))
+                        .with_scale(Vec3::new(1.1, 1.65, 1.1)),
+                    ));
+                    parent.spawn((
+                        NotShadowCaster,
+                        Mesh3d(assets.halo_torus_mesh.clone()),
+                        MeshMaterial3d(outer_mat),
+                        Transform::from_xyz(0.0, 0.0, -0.35)
+                            .with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2))
+                            .with_scale(Vec3::splat(0.42)),
+                    ));
+                }
+                _ => {
+                    // Sleek tapered energy dart: sharp pointed arrowhead + slender glowing beam + white core!
+                    parent.spawn((
+                        NotShadowCaster,
+                        Mesh3d(assets.hat_cone_mesh.clone()),
+                        MeshMaterial3d(outer_mat.clone()),
+                        Transform::from_xyz(0.0, 0.0, -0.44)
+                            .with_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2))
+                            .with_scale(Vec3::new(0.42, 0.95, 0.42)),
+                    ));
+                    parent.spawn((
+                        NotShadowCaster,
+                        Mesh3d(assets.bolt_mesh.clone()),
+                        MeshMaterial3d(outer_mat),
+                        Transform::from_xyz(0.0, 0.0, 0.08)
+                            .with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
+                    ));
+                    parent.spawn((
+                        NotShadowCaster,
+                        Mesh3d(assets.bolt_core_mesh.clone()),
+                        MeshMaterial3d(assets.mat_bolt_core.clone()),
+                        Transform::from_xyz(0.0, 0.0, 0.04)
+                            .with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
+                    ));
+                }
+            });
+    }
+}
+
+/// Attaches distinct 3D Weapon Crates & Cursed Power-Down Crates with crisp floating 3D signboards
+/// so players can instantly read whether a drop is a strong weapon, weak pistol, or dangerous curse!
+#[allow(clippy::too_many_arguments)]
+pub fn attach_pickup_visuals(
+    mut commands: Commands,
+    mut assets: ResMut<BattleRenderAssets>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut images: ResMut<Assets<Image>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    new_weapons: Query<(Entity, &WeaponCrate, &SimPosition), Without<WeaponCrateVisualAttached>>,
+    new_cursed: Query<(Entity, &CursedCrate, &SimPosition), Without<CursedCrateVisualAttached>>,
+) {
+    let sign_mesh = if !new_weapons.is_empty() || !new_cursed.is_empty() {
+        Some(meshes.add(Rectangle::new(2.75, 0.88)))
+    } else {
+        None
+    };
+
+    for (entity, wc, pos) in &new_weapons {
+        let (accent, bg) = match wc.kind {
+            WeaponKind::PingPistol => ([150, 200, 255, 255], [18, 28, 48, 245]),
+            WeaponKind::GrepTriSpread => ([72, 255, 152, 255], [12, 46, 30, 245]),
+            WeaponKind::GccRailgun => ([255, 224, 82, 255], [52, 38, 10, 245]),
+            WeaponKind::SystemdMinigun => ([208, 130, 255, 255], [40, 14, 58, 245]),
+            WeaponKind::RmRfPlasma => ([255, 96, 168, 255], [58, 10, 32, 245]),
+            WeaponKind::ShPeaShooter => ([72, 224, 255, 255], [10, 34, 56, 245]),
+        };
+        let sign_text = format!("GET: {}", wc.kind.sign_label());
+        let (_, sign_mat) = get_or_create_gate_sign_material(
+            &mut assets,
+            &mut images,
+            &mut materials,
+            &sign_text,
+            accent,
+            bg,
+        );
+        let ring_mat = match wc.kind {
+            WeaponKind::RmRfPlasma => assets.mat_bolt_plasma.clone(),
+            WeaponKind::SystemdMinigun => assets.mat_bolt_systemd.clone(),
+            WeaponKind::GccRailgun => assets.mat_hardened_halo.clone(),
+            WeaponKind::GrepTriSpread => assets.mat_bolt_grep.clone(),
+            _ => assets.mat_rail.clone(),
+        };
+        commands
+            .entity(entity)
+            .insert((
+                WeaponCrateVisualAttached,
+                Transform::from_xyz(pos.current.x, 0.90, pos.current.y),
+                Visibility::default(),
+            ))
+            .with_children(|parent| {
+                // Glowing ground beacon halo so players spot weapon drops immediately!
+                parent.spawn((
+                    NotShadowCaster,
+                    RotatingOrnament { speed: 2.2 },
+                    Mesh3d(assets.crate_ring_mesh.clone()),
+                    MeshMaterial3d(ring_mat.clone()),
+                    Transform::from_xyz(0.0, -0.78, 0.0).with_scale(Vec3::splat(1.22)),
+                ));
+                parent.spawn((
+                    RotatingOrnament { speed: 1.9 },
+                    Mesh3d(assets.crate_box_mesh.clone()),
+                    MeshMaterial3d(assets.mat_weapon_crate.clone()),
+                    Transform::from_scale(Vec3::splat(0.92)),
+                ));
+                // Spinning miniature 3D blaster barrel silhouette hovering above the crate!
+                parent.spawn((
+                    NotShadowCaster,
+                    RotatingOrnament { speed: -3.2 },
+                    Mesh3d(assets.bolt_mesh.clone()),
+                    MeshMaterial3d(ring_mat.clone()),
+                    Transform::from_xyz(0.0, 0.85, 0.0)
+                        .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2))
+                        .with_scale(Vec3::new(1.5, 1.35, 1.5)),
+                ));
+                if let Some(ref sm) = sign_mesh {
+                    parent.spawn((
+                        NotShadowCaster,
+                        Mesh3d(sm.clone()),
+                        MeshMaterial3d(sign_mat),
+                        Transform::from_xyz(0.0, 1.66, 0.14)
+                            .with_rotation(Quat::from_rotation_x(-0.36))
+                            .with_scale(Vec3::splat(1.18)),
+                    ));
+                }
+            });
+    }
+
+    for (entity, cc, pos) in &new_cursed {
+        let (_, sign_mat) = get_or_create_gate_sign_material(
+            &mut assets,
+            &mut images,
+            &mut materials,
+            cc.kind.sign_label(),
+            [255, 76, 112, 255],
+            [64, 8, 22, 248],
+        );
+        commands
+            .entity(entity)
+            .insert((
+                CursedCrateVisualAttached,
+                Transform::from_xyz(pos.current.x, 0.90, pos.current.y),
+                Visibility::default(),
+            ))
+            .with_children(|parent| {
+                parent.spawn((
+                    RotatingOrnament { speed: -2.6 },
+                    Mesh3d(assets.crate_box_mesh.clone()),
+                    MeshMaterial3d(assets.mat_cursed_crate.clone()),
+                ));
+                parent.spawn((
+                    RotatingOrnament { speed: 3.4 },
+                    Mesh3d(assets.crate_ring_mesh.clone()),
+                    MeshMaterial3d(assets.mat_enemy_root2shell.clone()),
+                    Transform::from_rotation(Quat::from_rotation_z(0.65)),
+                ));
+                if let Some(ref sm) = sign_mesh {
+                    parent.spawn((
+                        NotShadowCaster,
+                        Mesh3d(sm.clone()),
+                        MeshMaterial3d(sign_mat),
+                        Transform::from_xyz(0.0, 1.48, 0.12)
+                            .with_rotation(Quat::from_rotation_x(-0.36)),
+                    ));
+                }
+            });
+    }
+}
+
+/// Continuously updates floating 3D world-space health bars above heavy `KernelOgre`s, `Boss`es,
+/// and destructible solid `LaneObstacle` barricades!
+#[allow(clippy::type_complexity)]
+pub fn sync_unit_hp_bars(
+    time: Res<Time>,
+    units_q: Query<(&SwarmUnit, &Children)>,
+    mut obs_q: Query<
+        (&LaneObstacle, &Children, &mut Transform),
+        (
+            Without<SwarmUnit>,
+            Without<UnitHpFillVisual>,
+            Without<ObstacleHpFillVisual>,
+        ),
+    >,
+    mut hp_q: Query<(&UnitHpFillVisual, &mut Transform), Without<ObstacleHpFillVisual>>,
+    mut obs_hp_q: Query<(&ObstacleHpFillVisual, &mut Transform), Without<UnitHpFillVisual>>,
+) {
+    let t = time.elapsed_secs();
+    for (unit, children) in &units_q {
+        if !matches!(unit.kind, UnitKind::KernelOgre | UnitKind::Boss(_)) {
+            continue;
+        }
+        let frac = (unit.hp / unit.max_hp.max(1.0)).clamp(0.0, 1.0);
+        let base_scale_x = if matches!(unit.kind, UnitKind::Boss(_)) {
+            1.45
+        } else {
+            1.0
+        };
+        for child in children.iter() {
+            if let Ok((bar, mut tf)) = hp_q.get_mut(child) {
+                tf.scale.x = (base_scale_x * frac).max(0.001);
+                tf.translation.x = bar.half_width * (1.0 - frac);
+            }
+        }
+    }
+
+    for (obs, children, mut obs_tf) in &mut obs_q {
+        let frac = (obs.hp / obs.max_hp.max(1.0)).clamp(0.0, 1.0);
+        // 3-stage wall damage feedback: crisp hit recoil + critical pulse below 35% HP!
+        let hit_kick = (obs.hit_timer / 0.14).clamp(0.0, 1.0);
+        let crit_pulse = if frac < 0.35 {
+            1.0 + (t * 22.0).sin() * 0.06
+        } else if frac < 0.65 {
+            1.0 + (t * 10.0).sin() * 0.02
+        } else {
+            1.0
+        };
+        obs_tf.scale = Vec3::new(
+            crit_pulse * (1.0 + hit_kick * 0.07),
+            (1.0 - hit_kick * 0.08).max(0.85),
+            crit_pulse * (1.0 - hit_kick * 0.10),
+        );
+        for child in children.iter() {
+            if let Ok((bar, mut tf)) = obs_hp_q.get_mut(child) {
+                tf.scale.x = frac.max(0.001);
+                tf.translation.x = -bar.half_width * (1.0 - frac);
+            }
+        }
+    }
+}

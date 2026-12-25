@@ -1,0 +1,798 @@
+use std::collections::HashMap;
+
+use bevy::light::NotShadowCaster;
+use bevy::math::Affine2;
+use bevy::prelude::*;
+use tuxfighter_sim::components::SimConfig;
+use tuxfighter_sim::seasons::ActiveSeason;
+
+use super::models::spawn_cute_ferris_parts;
+use crate::interpolation::LauncherVisual;
+use crate::textures::{
+    make_arena_deck_texture, make_contact_shadow_texture, make_crate_texture,
+    make_gate_curtain_texture, make_hazard_stripe_texture, make_speed_pad_texture,
+};
+
+/// Shared smooth high-segment PBR meshes, procedural textures, and materials so hundreds of units
+/// batch/instance cleanly across Linux, Windows, WebGPU, and Android at 60-240+ FPS.
+#[derive(Resource)]
+pub struct BattleRenderAssets {
+    pub unit_body_mesh: Handle<Mesh>,
+    pub unit_head_mesh: Handle<Mesh>,
+    pub unit_belly_mesh: Handle<Mesh>,
+    pub unit_beak_mesh: Handle<Mesh>,
+    pub unit_eye_mesh: Handle<Mesh>,
+    pub unit_pupil_mesh: Handle<Mesh>,
+    pub unit_flipper_mesh: Handle<Mesh>,
+    pub unit_foot_mesh: Handle<Mesh>,
+    pub halo_torus_mesh: Handle<Mesh>,
+    pub hat_cone_mesh: Handle<Mesh>,
+    pub bunny_ear_mesh: Handle<Mesh>,
+    pub shadow_disc_mesh: Handle<Mesh>,
+    pub bolt_mesh: Handle<Mesh>,
+    pub bolt_core_mesh: Handle<Mesh>,
+    pub plasma_orb_mesh: Handle<Mesh>,
+    pub enemy_sphere_mesh: Handle<Mesh>,
+    pub enemy_visor_mesh: Handle<Mesh>,
+    pub enemy_padlock_mesh: Handle<Mesh>,
+    pub enemy_shackle_mesh: Handle<Mesh>,
+    pub enemy_cube_mesh: Handle<Mesh>,
+    pub crate_box_mesh: Handle<Mesh>,
+    pub crate_ring_mesh: Handle<Mesh>,
+    pub unit_hp_bg_mesh: Handle<Mesh>,
+    pub unit_hp_fill_mesh: Handle<Mesh>,
+    pub mat_deck: Handle<StandardMaterial>,
+    pub mat_rail: Handle<StandardMaterial>,
+    pub mat_pillar_body: Handle<StandardMaterial>,
+    pub mat_contact_shadow: Handle<StandardMaterial>,
+    pub mat_tux_dark: Handle<StandardMaterial>,
+    pub mat_tux_belly: Handle<StandardMaterial>,
+    pub mat_tux_beak: Handle<StandardMaterial>,
+    pub mat_tux_pupil: Handle<StandardMaterial>,
+    pub mat_tux_cheek: Handle<StandardMaterial>,
+    pub mat_tux_scarf: Handle<StandardMaterial>,
+    pub mat_santa_red: Handle<StandardMaterial>,
+    pub mat_bunny_pink: Handle<StandardMaterial>,
+    pub mat_witch_purple: Handle<StandardMaterial>,
+    pub mat_ferris: Handle<StandardMaterial>,
+    pub mat_hardened_halo: Handle<StandardMaterial>,
+    pub mat_bolt_cyan: Handle<StandardMaterial>,
+    pub mat_bolt_gold: Handle<StandardMaterial>,
+    pub mat_bolt_ferris: Handle<StandardMaterial>,
+    pub mat_bolt_ping: Handle<StandardMaterial>,
+    pub mat_bolt_grep: Handle<StandardMaterial>,
+    pub mat_bolt_systemd: Handle<StandardMaterial>,
+    pub mat_bolt_plasma: Handle<StandardMaterial>,
+    pub mat_bolt_core: Handle<StandardMaterial>,
+    pub mat_enemy_drone: Handle<StandardMaterial>,
+    pub mat_enemy_visor: Handle<StandardMaterial>,
+    pub mat_enemy_lock: Handle<StandardMaterial>,
+    pub mat_enemy_root2shell: Handle<StandardMaterial>,
+    pub mat_enemy_dirty_wrap: Handle<StandardMaterial>,
+    pub mat_enemy_uaf: Handle<StandardMaterial>,
+    pub mat_gate_positive: Handle<StandardMaterial>,
+    pub mat_gate_negative: Handle<StandardMaterial>,
+    pub mat_gate_livepatch: Handle<StandardMaterial>,
+    pub mat_gate_trojan: Handle<StandardMaterial>,
+    pub mat_gate_frame: Handle<StandardMaterial>,
+    pub mat_obstacle: Handle<StandardMaterial>,
+    pub mat_crate: Handle<StandardMaterial>,
+    pub mat_weapon_crate: Handle<StandardMaterial>,
+    pub mat_cursed_crate: Handle<StandardMaterial>,
+    pub mat_speed_pad: Handle<StandardMaterial>,
+    pub mat_cron_gear: Handle<StandardMaterial>,
+    pub mat_relay_enemy: Handle<StandardMaterial>,
+    pub mat_relay_friendly: Handle<StandardMaterial>,
+    pub mat_monolith: Handle<StandardMaterial>,
+    pub mat_monolith_core: Handle<StandardMaterial>,
+    pub mat_hp_bg: Handle<StandardMaterial>,
+    pub mat_hp_fill: Handle<StandardMaterial>,
+    pub deck_scroll_v: f32,
+    pub gate_sign_cache: HashMap<String, Handle<StandardMaterial>>,
+}
+
+#[derive(Component)]
+pub struct BattleSceneVisual;
+
+/// Vertical-scrolling roadside tower / speed arch that wraps continuously along Z.
+#[derive(Component)]
+pub struct ScrollingDecor {
+    pub speed: f32,
+    pub z_min: f32,
+    pub z_max: f32,
+}
+
+/// Animated penguin flipper mounted on Cute Tux units, Commander, and Defenders.
+#[derive(Component)]
+pub struct TuxFlipper {
+    pub side: f32,
+    pub base_y: f32,
+    pub phase: f32,
+}
+
+/// Animated webbed penguin foot mounted on Cute Tux units, Commander, and Defenders.
+#[derive(Component)]
+pub struct TuxFoot {
+    pub side: f32,
+    pub base_z: f32,
+    pub phase: f32,
+}
+
+/// Animated mechanical leg/arm mounted on 3D enemy mechs so they stomp & march dynamically!
+#[derive(Component)]
+pub struct EnemyLimb {
+    pub side: f32,
+    pub base_z: f32,
+    pub phase: f32,
+}
+
+/// Floating 3D world-space HP bar fill attached above destructible solid `LaneObstacle` walls.
+#[derive(Component)]
+pub struct ObstacleHpFillVisual {
+    pub half_width: f32,
+}
+
+/// Marker on the Hero Commander Tux mounted on the Launcher.
+#[derive(Component)]
+pub struct LauncherCommanderVisual;
+
+/// Springy squash-and-stretch pop-in animation for newly spawned units.
+#[derive(Component)]
+pub struct SpawnPopAnim {
+    pub age: f32,
+    pub duration: f32,
+}
+
+#[derive(Component)]
+pub struct LauncherHatAnchor;
+
+#[derive(Component)]
+pub struct GatePaneVisual;
+
+#[derive(Component)]
+pub struct GateSignVisual {
+    pub cached_key: String,
+}
+
+#[derive(Component)]
+pub struct MonolithHpFillVisual;
+
+/// Floating 3D world-space HP bar fill attached above heavy `KernelOgre` juggernauts & `Boss`es.
+#[derive(Component)]
+pub struct UnitHpFillVisual {
+    pub half_width: f32,
+}
+
+#[derive(Component)]
+pub struct RotatingOrnament {
+    pub speed: f32,
+}
+
+#[derive(Component)]
+pub struct RelayCoreVisual;
+
+#[derive(Component)]
+pub struct DefenderShieldVisual;
+
+#[derive(Component)]
+pub struct DefenderVisualAttached;
+
+#[derive(Component)]
+pub struct ProjectileVisualAttached;
+
+#[derive(Component)]
+pub struct UnitVisualAttached;
+
+#[derive(Component)]
+pub struct GateVisualAttached;
+
+#[derive(Component)]
+pub struct ObstacleVisualAttached;
+
+#[derive(Component)]
+pub struct CrateVisualAttached;
+
+#[derive(Component)]
+pub struct WeaponCrateVisualAttached;
+
+#[derive(Component)]
+pub struct CursedCrateVisualAttached;
+
+#[derive(Component)]
+pub struct GearVisualAttached;
+
+#[derive(Component)]
+pub struct SpeedPadVisualAttached;
+
+#[derive(Component)]
+pub struct RelayVisualAttached;
+
+#[derive(Component)]
+pub struct BaseVisualAttached;
+
+#[derive(Component)]
+pub struct BossHazardVisualAttached;
+
+pub fn setup_render_assets_and_arena(
+    mut commands: Commands,
+    config: Res<SimConfig>,
+    season: Res<ActiveSeason>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut images: ResMut<Assets<Image>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    let deck_tex = images.add(make_arena_deck_texture());
+    let hazard_tex = images.add(make_hazard_stripe_texture());
+    let speed_tex = images.add(make_speed_pad_texture());
+    let crate_tex = images.add(make_crate_texture());
+    let gate_curtain_tex = images.add(make_gate_curtain_texture());
+
+    // Smooth sculpted primitive meshes shared across all units for high-FPS instancing.
+    let unit_body_mesh = meshes.add(Sphere::new(0.36).mesh().uv(28, 18));
+    let unit_head_mesh = meshes.add(Sphere::new(0.28).mesh().uv(24, 16));
+    let unit_belly_mesh = meshes.add(Sphere::new(0.29).mesh().uv(24, 16));
+    let unit_beak_mesh = meshes.add(Sphere::new(0.11).mesh().uv(18, 12));
+    let unit_eye_mesh = meshes.add(Sphere::new(0.068).mesh().uv(16, 12));
+    let unit_pupil_mesh = meshes.add(Sphere::new(0.036).mesh().uv(12, 10));
+    let unit_flipper_mesh = meshes.add(
+        Capsule3d::new(0.075, 0.22)
+            .mesh()
+            .latitudes(10)
+            .longitudes(16),
+    );
+    let unit_foot_mesh = meshes.add(Sphere::new(0.11).mesh().uv(14, 10));
+    let halo_torus_mesh = meshes.add(
+        Torus::new(0.42, 0.48)
+            .mesh()
+            .minor_resolution(14)
+            .major_resolution(28),
+    );
+    let hat_cone_mesh = meshes.add(Cone::new(0.24, 0.44).mesh().resolution(20));
+    let bunny_ear_mesh = meshes.add(
+        Capsule3d::new(0.065, 0.30)
+            .mesh()
+            .latitudes(10)
+            .longitudes(16),
+    );
+    let bolt_mesh = meshes.add(
+        Capsule3d::new(0.055, 0.92)
+            .mesh()
+            .latitudes(8)
+            .longitudes(12),
+    );
+    let bolt_core_mesh = meshes.add(
+        Capsule3d::new(0.026, 0.78)
+            .mesh()
+            .latitudes(6)
+            .longitudes(10),
+    );
+    let plasma_orb_mesh = meshes.add(Sphere::new(0.28).mesh().uv(20, 14));
+    let enemy_sphere_mesh = meshes.add(Sphere::new(0.38).mesh().uv(28, 18));
+    let enemy_visor_mesh = meshes.add(Cuboid::new(0.56, 0.14, 0.24));
+    let enemy_padlock_mesh = meshes.add(Cuboid::new(0.62, 0.56, 0.38));
+    let enemy_shackle_mesh = meshes.add(
+        Torus::new(0.18, 0.25)
+            .mesh()
+            .minor_resolution(12)
+            .major_resolution(24),
+    );
+    let enemy_cube_mesh = meshes.add(Cuboid::new(0.76, 0.72, 0.76));
+    let crate_box_mesh = meshes.add(Cuboid::new(1.08, 1.08, 1.08));
+    let crate_ring_mesh = meshes.add(
+        Torus::new(0.78, 0.85)
+            .mesh()
+            .minor_resolution(12)
+            .major_resolution(28),
+    );
+    let unit_hp_bg_mesh = meshes.add(Cuboid::new(1.50, 0.14, 0.06));
+    let unit_hp_fill_mesh = meshes.add(Cuboid::new(1.42, 0.10, 0.08));
+
+    let deck_mat = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.28, 0.34, 0.46),
+        base_color_texture: Some(deck_tex),
+        uv_transform: Affine2::from_scale(Vec2::new(1.0, 2.6)),
+        metallic: 0.22,
+        perceptual_roughness: 0.44,
+        ..default()
+    });
+    let rail_mat = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.18, 0.84, 1.0),
+        emissive: LinearRgba::rgb(0.45, 2.0, 3.0),
+        metallic: 0.65,
+        perceptual_roughness: 0.18,
+        ..default()
+    });
+    let pillar_body_mat = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.14, 0.17, 0.25),
+        metallic: 0.68,
+        perceptual_roughness: 0.32,
+        ..default()
+    });
+
+    let contact_shadow_tex = images.add(make_contact_shadow_texture());
+    let shadow_disc_mesh = meshes.add(Plane3d::default().mesh().size(1.15, 1.15));
+    let mat_contact_shadow = materials.add(StandardMaterial {
+        base_color: Color::WHITE,
+        base_color_texture: Some(contact_shadow_tex),
+        alpha_mode: AlphaMode::Blend,
+        unlit: true,
+        ..default()
+    });
+
+    let assets = BattleRenderAssets {
+        unit_body_mesh,
+        unit_head_mesh,
+        unit_belly_mesh,
+        unit_beak_mesh,
+        unit_eye_mesh,
+        unit_pupil_mesh,
+        unit_flipper_mesh,
+        unit_foot_mesh,
+        halo_torus_mesh,
+        hat_cone_mesh,
+        bunny_ear_mesh,
+        shadow_disc_mesh,
+        bolt_mesh,
+        bolt_core_mesh,
+        plasma_orb_mesh,
+        enemy_sphere_mesh,
+        enemy_visor_mesh,
+        enemy_padlock_mesh,
+        enemy_shackle_mesh,
+        enemy_cube_mesh,
+        crate_box_mesh,
+        crate_ring_mesh,
+        unit_hp_bg_mesh,
+        unit_hp_fill_mesh,
+        mat_deck: deck_mat.clone(),
+        mat_rail: rail_mat.clone(),
+        mat_pillar_body: pillar_body_mat.clone(),
+        mat_contact_shadow,
+        mat_tux_dark: materials.add(StandardMaterial {
+            base_color: Color::srgb(0.08, 0.10, 0.15),
+            perceptual_roughness: 0.22,
+            metallic: 0.08,
+            ..default()
+        }),
+        mat_tux_belly: materials.add(StandardMaterial {
+            base_color: Color::srgb(0.99, 0.995, 1.0),
+            emissive: LinearRgba::rgb(0.10, 0.11, 0.12),
+            perceptual_roughness: 0.28,
+            ..default()
+        }),
+        mat_tux_beak: materials.add(StandardMaterial {
+            base_color: Color::srgb(1.0, 0.68, 0.06),
+            emissive: LinearRgba::rgb(0.42, 0.22, 0.0),
+            perceptual_roughness: 0.20,
+            ..default()
+        }),
+        mat_tux_pupil: materials.add(StandardMaterial {
+            base_color: Color::srgb(0.02, 0.03, 0.05),
+            perceptual_roughness: 0.06,
+            metallic: 0.12,
+            ..default()
+        }),
+        mat_tux_cheek: materials.add(StandardMaterial {
+            base_color: Color::srgb(1.0, 0.56, 0.68),
+            emissive: LinearRgba::rgb(0.32, 0.08, 0.14),
+            perceptual_roughness: 0.45,
+            ..default()
+        }),
+        mat_tux_scarf: materials.add(StandardMaterial {
+            base_color: Color::srgb(0.24, 0.92, 1.0),
+            emissive: LinearRgba::rgb(0.35, 1.55, 2.2),
+            perceptual_roughness: 0.25,
+            ..default()
+        }),
+        mat_santa_red: materials.add(StandardMaterial {
+            base_color: Color::srgb(0.92, 0.12, 0.18),
+            emissive: LinearRgba::rgb(0.35, 0.03, 0.04),
+            perceptual_roughness: 0.34,
+            ..default()
+        }),
+        mat_bunny_pink: materials.add(StandardMaterial {
+            base_color: Color::srgb(1.0, 0.68, 0.84),
+            emissive: LinearRgba::rgb(0.45, 0.18, 0.30),
+            perceptual_roughness: 0.32,
+            ..default()
+        }),
+        mat_witch_purple: materials.add(StandardMaterial {
+            base_color: Color::srgb(0.42, 0.14, 0.68),
+            emissive: LinearRgba::rgb(0.60, 0.15, 1.10),
+            perceptual_roughness: 0.30,
+            ..default()
+        }),
+        mat_ferris: materials.add(StandardMaterial {
+            base_color: Color::srgb(0.96, 0.36, 0.14),
+            emissive: LinearRgba::rgb(0.22, 0.05, 0.01),
+            perceptual_roughness: 0.22,
+            metallic: 0.12,
+            ..default()
+        }),
+        mat_hardened_halo: materials.add(StandardMaterial {
+            base_color: Color::srgb(1.0, 0.86, 0.24),
+            emissive: LinearRgba::rgb(2.6, 1.9, 0.3),
+            perceptual_roughness: 0.18,
+            metallic: 0.7,
+            ..default()
+        }),
+        mat_bolt_cyan: materials.add(StandardMaterial {
+            base_color: Color::srgb(0.25, 0.92, 1.0),
+            emissive: LinearRgba::rgb(1.2, 4.2, 5.5),
+            unlit: true,
+            ..default()
+        }),
+        mat_bolt_gold: materials.add(StandardMaterial {
+            base_color: Color::srgb(1.0, 0.88, 0.32),
+            emissive: LinearRgba::rgb(4.6, 3.2, 0.6),
+            unlit: true,
+            ..default()
+        }),
+        mat_bolt_ferris: materials.add(StandardMaterial {
+            base_color: Color::srgb(1.0, 0.45, 0.18),
+            emissive: LinearRgba::rgb(4.6, 1.5, 0.3),
+            unlit: true,
+            ..default()
+        }),
+        mat_bolt_ping: materials.add(StandardMaterial {
+            base_color: Color::srgb(0.62, 0.82, 1.0),
+            emissive: LinearRgba::rgb(1.4, 2.2, 3.8),
+            unlit: true,
+            ..default()
+        }),
+        mat_bolt_grep: materials.add(StandardMaterial {
+            base_color: Color::srgb(0.22, 1.0, 0.56),
+            emissive: LinearRgba::rgb(0.6, 4.4, 1.8),
+            unlit: true,
+            ..default()
+        }),
+        mat_bolt_systemd: materials.add(StandardMaterial {
+            base_color: Color::srgb(0.76, 0.36, 1.0),
+            emissive: LinearRgba::rgb(3.2, 1.1, 5.2),
+            unlit: true,
+            ..default()
+        }),
+        mat_bolt_plasma: materials.add(StandardMaterial {
+            base_color: Color::srgb(1.0, 0.24, 0.52),
+            emissive: LinearRgba::rgb(5.5, 1.1, 2.4),
+            unlit: true,
+            ..default()
+        }),
+        mat_bolt_core: materials.add(StandardMaterial {
+            base_color: Color::WHITE,
+            emissive: LinearRgba::rgb(5.0, 5.0, 5.0),
+            unlit: true,
+            ..default()
+        }),
+        mat_enemy_drone: materials.add(StandardMaterial {
+            base_color: Color::srgb(0.84, 0.16, 0.24),
+            perceptual_roughness: 0.26,
+            metallic: 0.48,
+            ..default()
+        }),
+        mat_enemy_visor: materials.add(StandardMaterial {
+            base_color: Color::srgb(1.0, 0.35, 0.18),
+            emissive: LinearRgba::rgb(3.6, 0.75, 0.25),
+            perceptual_roughness: 0.12,
+            ..default()
+        }),
+        mat_enemy_lock: materials.add(StandardMaterial {
+            base_color: Color::srgb(0.56, 0.16, 0.46),
+            perceptual_roughness: 0.22,
+            metallic: 0.72,
+            ..default()
+        }),
+        mat_enemy_root2shell: materials.add(StandardMaterial {
+            base_color: Color::srgb(0.94, 0.10, 0.56),
+            emissive: LinearRgba::rgb(3.6, 0.25, 1.9),
+            perceptual_roughness: 0.18,
+            metallic: 0.55,
+            ..default()
+        }),
+        mat_enemy_dirty_wrap: materials.add(StandardMaterial {
+            base_color: Color::srgb(0.56, 0.94, 0.14),
+            emissive: LinearRgba::rgb(1.3, 2.8, 0.18),
+            perceptual_roughness: 0.22,
+            metallic: 0.4,
+            ..default()
+        }),
+        mat_enemy_uaf: materials.add(StandardMaterial {
+            base_color: Color::srgba(0.68, 0.28, 1.0, 0.78),
+            emissive: LinearRgba::rgb(1.6, 0.55, 3.0),
+            alpha_mode: AlphaMode::Blend,
+            ..default()
+        }),
+        mat_gate_positive: materials.add(StandardMaterial {
+            base_color: Color::srgba(0.12, 0.78, 1.0, 0.72),
+            base_color_texture: Some(gate_curtain_tex.clone()),
+            emissive: LinearRgba::rgb(0.32, 1.85, 2.9),
+            alpha_mode: AlphaMode::Blend,
+            double_sided: true,
+            cull_mode: None,
+            perceptual_roughness: 0.1,
+            ..default()
+        }),
+        mat_gate_negative: materials.add(StandardMaterial {
+            base_color: Color::srgba(1.0, 0.20, 0.26, 0.74),
+            base_color_texture: Some(gate_curtain_tex.clone()),
+            emissive: LinearRgba::rgb(2.7, 0.30, 0.36),
+            alpha_mode: AlphaMode::Blend,
+            double_sided: true,
+            cull_mode: None,
+            perceptual_roughness: 0.1,
+            ..default()
+        }),
+        mat_gate_livepatch: materials.add(StandardMaterial {
+            base_color: Color::srgba(1.0, 0.84, 0.18, 0.76),
+            base_color_texture: Some(gate_curtain_tex.clone()),
+            emissive: LinearRgba::rgb(2.8, 2.0, 0.24),
+            alpha_mode: AlphaMode::Blend,
+            double_sided: true,
+            cull_mode: None,
+            perceptual_roughness: 0.1,
+            ..default()
+        }),
+        mat_gate_trojan: materials.add(StandardMaterial {
+            base_color: Color::srgba(0.18, 0.90, 0.52, 0.72),
+            base_color_texture: Some(gate_curtain_tex),
+            emissive: LinearRgba::rgb(0.45, 2.2, 0.95),
+            alpha_mode: AlphaMode::Blend,
+            double_sided: true,
+            cull_mode: None,
+            perceptual_roughness: 0.12,
+            ..default()
+        }),
+        mat_gate_frame: materials.add(StandardMaterial {
+            base_color: Color::srgb(0.84, 0.89, 0.96),
+            metallic: 0.82,
+            perceptual_roughness: 0.18,
+            ..default()
+        }),
+        mat_obstacle: materials.add(StandardMaterial {
+            base_color: Color::WHITE,
+            base_color_texture: Some(hazard_tex),
+            emissive: LinearRgba::rgb(0.45, 0.18, 0.04),
+            metallic: 0.45,
+            perceptual_roughness: 0.28,
+            ..default()
+        }),
+        mat_crate: materials.add(StandardMaterial {
+            base_color: Color::srgb(0.24, 0.94, 0.72),
+            base_color_texture: Some(crate_tex.clone()),
+            emissive: LinearRgba::rgb(0.25, 1.35, 0.95),
+            metallic: 0.35,
+            perceptual_roughness: 0.22,
+            ..default()
+        }),
+        mat_weapon_crate: materials.add(StandardMaterial {
+            base_color: Color::srgb(0.24, 0.64, 1.0),
+            base_color_texture: Some(crate_tex.clone()),
+            emissive: LinearRgba::rgb(0.35, 1.25, 2.8),
+            metallic: 0.48,
+            perceptual_roughness: 0.20,
+            ..default()
+        }),
+        mat_cursed_crate: materials.add(StandardMaterial {
+            base_color: Color::srgb(0.92, 0.12, 0.38),
+            base_color_texture: Some(crate_tex),
+            emissive: LinearRgba::rgb(3.2, 0.20, 1.1),
+            metallic: 0.40,
+            perceptual_roughness: 0.24,
+            ..default()
+        }),
+        mat_speed_pad: materials.add(StandardMaterial {
+            base_color: Color::WHITE,
+            base_color_texture: Some(speed_tex),
+            emissive: LinearRgba::rgb(0.22, 2.3, 1.9),
+            alpha_mode: AlphaMode::Blend,
+            perceptual_roughness: 0.15,
+            ..default()
+        }),
+        mat_cron_gear: materials.add(StandardMaterial {
+            base_color: Color::srgb(0.82, 0.88, 0.96),
+            emissive: LinearRgba::rgb(0.35, 0.65, 1.2),
+            metallic: 0.86,
+            perceptual_roughness: 0.18,
+            ..default()
+        }),
+        mat_relay_enemy: materials.add(StandardMaterial {
+            base_color: Color::srgb(0.98, 0.22, 0.34),
+            emissive: LinearRgba::rgb(3.0, 0.38, 0.52),
+            metallic: 0.4,
+            perceptual_roughness: 0.18,
+            ..default()
+        }),
+        mat_relay_friendly: materials.add(StandardMaterial {
+            base_color: Color::srgb(0.18, 0.88, 1.0),
+            emissive: LinearRgba::rgb(0.45, 2.6, 3.6),
+            metallic: 0.4,
+            perceptual_roughness: 0.16,
+            ..default()
+        }),
+        mat_monolith: materials.add(StandardMaterial {
+            base_color: Color::srgb(0.18, 0.16, 0.26),
+            metallic: 0.76,
+            perceptual_roughness: 0.24,
+            ..default()
+        }),
+        mat_monolith_core: materials.add(StandardMaterial {
+            base_color: Color::srgb(1.0, 0.18, 0.30),
+            emissive: LinearRgba::rgb(4.2, 0.40, 0.65),
+            perceptual_roughness: 0.10,
+            ..default()
+        }),
+        mat_hp_bg: materials.add(StandardMaterial {
+            base_color: Color::srgb(0.08, 0.10, 0.16),
+            unlit: true,
+            ..default()
+        }),
+        mat_hp_fill: materials.add(StandardMaterial {
+            base_color: Color::srgb(1.0, 0.26, 0.34),
+            emissive: LinearRgba::rgb(2.6, 0.4, 0.5),
+            unlit: true,
+            ..default()
+        }),
+        deck_scroll_v: 0.0,
+        gate_sign_cache: HashMap::new(),
+    };
+
+    let lane_width = config.lane_half_width * 2.0;
+    let lane_len = (config.player_z - config.enemy_base_z) + 12.0;
+    let lane_center_z = (config.player_z + config.enemy_base_z) * 0.5;
+
+    // 1. Seamlessly scrolling vertical cyber-highway deck + architectural beveled under-chassis.
+    commands.spawn((
+        BattleSceneVisual,
+        Mesh3d(meshes.add(Cuboid::new(lane_width + 0.6, 0.42, lane_len))),
+        MeshMaterial3d(deck_mat),
+        Transform::from_xyz(0.0, -0.21, lane_center_z),
+    ));
+    commands.spawn((
+        BattleSceneVisual,
+        Mesh3d(meshes.add(Cuboid::new(lane_width + 2.6, 0.85, lane_len + 1.8))),
+        MeshMaterial3d(pillar_body_mat.clone()),
+        Transform::from_xyz(0.0, -0.82, lane_center_z),
+    ));
+
+    // Glowing Defender Perimeter line strip right under the Defender Sentinel wall.
+    commands.spawn((
+        BattleSceneVisual,
+        NotShadowCaster,
+        Mesh3d(meshes.add(Cuboid::new(lane_width - 0.2, 0.05, 0.22))),
+        MeshMaterial3d(rail_mat.clone()),
+        Transform::from_xyz(0.0, 0.03, config.player_z - 1.95),
+    ));
+
+    // 2. Stepped metallic side curbs + glowing neon guide rails.
+    let curb_mesh = meshes.add(Cuboid::new(0.65, 0.48, lane_len + 0.4));
+    let rail_mesh = meshes.add(
+        Capsule3d::new(0.14, lane_len)
+            .mesh()
+            .latitudes(10)
+            .longitudes(18),
+    );
+    for side in [-1.0_f32, 1.0] {
+        commands.spawn((
+            BattleSceneVisual,
+            Mesh3d(curb_mesh.clone()),
+            MeshMaterial3d(pillar_body_mat.clone()),
+            Transform::from_xyz(side * (config.lane_half_width + 0.42), 0.12, lane_center_z),
+        ));
+        commands.spawn((
+            BattleSceneVisual,
+            Mesh3d(rail_mesh.clone()),
+            MeshMaterial3d(rail_mat.clone()),
+            Transform::from_xyz(side * (config.lane_half_width + 0.30), 0.42, lane_center_z)
+                .with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
+        ));
+    }
+
+    // 3. Vertical-Scrolling Flanking Data-Center Server Towers + Light Pylons!
+    // Continuously scroll from far horizon (-32) past the player (+22) for dynamic vertical-scroller motion.
+    let tower_mesh = meshes.add(Cuboid::new(2.2, 7.6, 2.4));
+    let strip_mesh = meshes.add(Cuboid::new(0.18, 6.2, 0.28));
+    let pylon_mesh = meshes.add(Cuboid::new(0.32, 2.2, 0.32));
+    for i in 0..6 {
+        let z = -32.0 + (i as f32) * 9.0;
+        for side in [-1.0_f32, 1.0] {
+            let tx = side * (config.lane_half_width + 3.15);
+            commands
+                .spawn((
+                    BattleSceneVisual,
+                    ScrollingDecor {
+                        speed: 7.2,
+                        z_min: -32.0,
+                        z_max: 22.0,
+                    },
+                    Transform::from_xyz(tx, 2.4, z),
+                    Visibility::default(),
+                ))
+                .with_children(|tower| {
+                    tower.spawn((
+                        Mesh3d(tower_mesh.clone()),
+                        MeshMaterial3d(pillar_body_mat.clone()),
+                    ));
+                    tower.spawn((
+                        Mesh3d(strip_mesh.clone()),
+                        MeshMaterial3d(rail_mat.clone()),
+                        Transform::from_xyz(-side * 1.12, 0.15, 0.0),
+                    ));
+                    // Roadside glowing speed marker pylon closer to the lane rail.
+                    tower.spawn((
+                        NotShadowCaster,
+                        Mesh3d(pylon_mesh.clone()),
+                        MeshMaterial3d(rail_mat.clone()),
+                        Transform::from_xyz(-side * 2.15, -1.2, 2.2),
+                    ));
+                });
+        }
+    }
+
+    // Distant framing arch behind the Enemy Monolith.
+    commands.spawn((
+        BattleSceneVisual,
+        Mesh3d(meshes.add(Cuboid::new(lane_width + 6.4, 0.75, 0.95))),
+        MeshMaterial3d(pillar_body_mat.clone()),
+        Transform::from_xyz(0.0, 6.4, config.enemy_base_z - 2.2),
+    ));
+    commands.spawn((
+        BattleSceneVisual,
+        Mesh3d(meshes.add(Cuboid::new(lane_width + 4.8, 0.18, 0.24))),
+        MeshMaterial3d(rail_mat.clone()),
+        Transform::from_xyz(0.0, 5.95, config.enemy_base_z - 1.75),
+    ));
+
+    // 4. Sleek Moving Squad Formation Halo Ring + Sidecar Cute Ferris riding alongside your Tux Squad!
+    commands
+        .spawn((
+            BattleSceneVisual,
+            LauncherVisual,
+            Transform::from_xyz(0.0, 0.06, config.player_z - 0.85),
+            Visibility::default(),
+        ))
+        .with_children(|parent| {
+            parent.spawn((
+                NotShadowCaster,
+                Mesh3d(
+                    meshes.add(
+                        Torus::new(1.38, 1.48)
+                            .mesh()
+                            .minor_resolution(10)
+                            .major_resolution(36),
+                    ),
+                ),
+                MeshMaterial3d(rail_mat),
+                Transform::from_xyz(0.0, 0.02, 0.0),
+            ));
+
+            // Cute Ferris partner riding alongside your Tux Squad!
+            parent
+                .spawn((
+                    Transform::from_xyz(1.75, 0.44, 0.35)
+                        .with_rotation(Quat::from_rotation_y(std::f32::consts::PI + 0.35)),
+                    Visibility::default(),
+                ))
+                .with_children(|sidecar| {
+                    spawn_cute_ferris_parts(sidecar, &assets, Vec3::ZERO, 0.96);
+                });
+        });
+
+    let _ = season;
+    commands.insert_resource(assets);
+}
+
+#[derive(Component)]
+pub struct FunArenaVisualAttached;
+
+#[derive(Component)]
+pub struct OrbitDroneVisual(pub usize);
+
+#[derive(Component)]
+pub struct TuxLeadAccessory;
+
+#[derive(Resource, Default)]
+pub struct SyncedLeadAccessoryState {
+    pub hat: crate::save::TuxHatStyle,
+    pub commander: bool,
+    pub lead_entity: Option<Entity>,
+}

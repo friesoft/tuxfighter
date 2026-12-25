@@ -1,0 +1,335 @@
+use bevy::picking::events::PointerClick;
+use bevy::prelude::*;
+use tuxfighter_sim::components::RepositoryUpgrades;
+use tuxfighter_sim::seasons::ActiveSeason;
+
+use super::{
+    RepoTab, RepoTabPanel, RepositoryActiveTab, RepositoryMenuOpen, SettingValueText,
+    UpgradeBarFill, UpgradeCard, UpgradeCardMetaText, UpgradeCostText, spawn_setting_tile,
+};
+use crate::i18n::{ActiveLanguage, UiKey, tr_season_pref, tr_season_short};
+use crate::save::{SaveProfile, save_profile};
+use crate::settings::{AppSettings, GraphicsQuality};
+
+pub(crate) fn spawn_tab_settings(scroll: &mut ChildSpawnerCommands) {
+    // TAB 6: VISUAL SETTINGS TILES (Each tile displays its own live value pill!)
+    scroll
+        .spawn((
+            RepoTabPanel(RepoTab::Settings),
+            Node {
+                width: Val::Percent(100.0),
+                flex_wrap: FlexWrap::Wrap,
+                column_gap: Val::Px(8.0),
+                row_gap: Val::Px(8.0),
+                display: Display::None,
+                ..default()
+            },
+        ))
+        .with_children(|row| {
+            spawn_setting_tile(
+                row,
+                0,
+                UiKey::CycleLanguage,
+                Color::srgb(0.24, 0.56, 0.88),
+                |_click: On<PointerClick>,
+                 mut settings: ResMut<AppSettings>,
+                 mut active_lang: ResMut<ActiveLanguage>,
+                 mut profile: ResMut<SaveProfile>| {
+                    settings.language = settings.language.next();
+                    active_lang.apply_preference(settings.language);
+                    profile.settings = settings.clone();
+                    save_profile(&profile);
+                },
+            );
+            spawn_setting_tile(
+                row,
+                1,
+                UiKey::CycleDifficulty,
+                Color::srgb(0.92, 0.56, 0.16),
+                |_click: On<PointerClick>,
+                 mut upgrades: ResMut<RepositoryUpgrades>,
+                 mut profile: ResMut<SaveProfile>| {
+                    upgrades.difficulty = upgrades.difficulty.next();
+                    profile.upgrades.difficulty = upgrades.difficulty;
+                    save_profile(&profile);
+                },
+            );
+            spawn_setting_tile(
+                row,
+                2,
+                UiKey::CycleSeason,
+                Color::srgb(0.88, 0.36, 0.48),
+                |_click: On<PointerClick>,
+                 mut settings: ResMut<AppSettings>,
+                 mut season: ResMut<ActiveSeason>,
+                 mut profile: ResMut<SaveProfile>| {
+                    settings.season_preference = settings.season_preference.next();
+                    season.apply_preference(settings.season_preference);
+                    profile.settings = settings.clone();
+                    save_profile(&profile);
+                },
+            );
+            spawn_setting_tile(
+                row,
+                3,
+                UiKey::CycleQuality,
+                Color::srgb(0.36, 0.54, 0.90),
+                |_click: On<PointerClick>,
+                 mut settings: ResMut<AppSettings>,
+                 mut profile: ResMut<SaveProfile>| {
+                    settings.quality = match settings.quality {
+                        GraphicsQuality::Low => GraphicsQuality::Medium,
+                        GraphicsQuality::Medium => GraphicsQuality::High,
+                        GraphicsQuality::High => GraphicsQuality::Ultra,
+                        GraphicsQuality::Ultra => GraphicsQuality::Low,
+                    };
+                    profile.settings = settings.clone();
+                    save_profile(&profile);
+                },
+            );
+            spawn_setting_tile(
+                row,
+                4,
+                UiKey::CycleFps,
+                Color::srgb(0.24, 0.74, 0.48),
+                |_click: On<PointerClick>,
+                 mut settings: ResMut<AppSettings>,
+                 mut profile: ResMut<SaveProfile>| {
+                    settings.frame_rate_mode = settings.frame_rate_mode.next();
+                    profile.settings = settings.clone();
+                    save_profile(&profile);
+                },
+            );
+            spawn_setting_tile(
+                row,
+                5,
+                UiKey::ToggleShowFps,
+                Color::srgb(0.32, 0.54, 0.74),
+                |_click: On<PointerClick>,
+                 mut settings: ResMut<AppSettings>,
+                 mut profile: ResMut<SaveProfile>| {
+                    settings.show_fps = !settings.show_fps;
+                    profile.settings = settings.clone();
+                    save_profile(&profile);
+                },
+            );
+            spawn_setting_tile(
+                row,
+                6,
+                UiKey::ToggleTerminology,
+                Color::srgb(0.18, 0.74, 0.84),
+                |_click: On<PointerClick>,
+                 mut settings: ResMut<AppSettings>,
+                 mut profile: ResMut<SaveProfile>| {
+                    settings.terminology = settings.terminology.toggle();
+                    profile.settings = settings.clone();
+                    save_profile(&profile);
+                },
+            );
+            spawn_setting_tile(
+                row,
+                7,
+                UiKey::CycleScreenShake,
+                Color::srgb(0.56, 0.48, 0.86),
+                |_click: On<PointerClick>,
+                 mut settings: ResMut<AppSettings>,
+                 mut profile: ResMut<SaveProfile>| {
+                    settings.screen_shake = if settings.screen_shake > 0.75 {
+                        0.5
+                    } else if settings.screen_shake > 0.25 {
+                        0.0
+                    } else {
+                        1.0
+                    };
+                    profile.settings = settings.clone();
+                    save_profile(&profile);
+                },
+            );
+            spawn_setting_tile(
+                row,
+                8,
+                UiKey::ToggleAudio,
+                Color::srgb(0.82, 0.42, 0.62),
+                |_click: On<PointerClick>,
+                 mut settings: ResMut<AppSettings>,
+                 mut profile: ResMut<SaveProfile>| {
+                    settings.master_volume = if settings.master_volume > 0.01 {
+                        0.0
+                    } else {
+                        0.8
+                    };
+                    profile.settings = settings.clone();
+                    save_profile(&profile);
+                },
+            );
+            spawn_setting_tile(
+                row,
+                9,
+                UiKey::ToggleMusic,
+                Color::srgb(0.42, 0.64, 0.94),
+                |_click: On<PointerClick>,
+                 mut settings: ResMut<AppSettings>,
+                 mut profile: ResMut<SaveProfile>| {
+                    settings.music_enabled = !settings.music_enabled;
+                    profile.settings = settings.clone();
+                    save_profile(&profile);
+                },
+            );
+            spawn_setting_tile(
+                row,
+                10,
+                UiKey::ToggleHaptics,
+                Color::srgb(0.64, 0.52, 0.88),
+                |_click: On<PointerClick>,
+                 mut settings: ResMut<AppSettings>,
+                 mut profile: ResMut<SaveProfile>| {
+                    settings.haptics_enabled = !settings.haptics_enabled;
+                    profile.settings = settings.clone();
+                    save_profile(&profile);
+                },
+            );
+        });
+}
+
+/// Keeps the 4 visual Upgrade Cards (level progress bars, stat text, cost pills) and the 11 visual
+/// Settings Tiles (live value pills) updated in real time!
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn sync_visual_upgrades_and_settings(
+    repo_open: Res<RepositoryMenuOpen>,
+    active_tab: Res<RepositoryActiveTab>,
+    profile: Res<SaveProfile>,
+    upgrades: Res<RepositoryUpgrades>,
+    settings: Res<AppSettings>,
+    season: Res<ActiveSeason>,
+    active_lang: Res<ActiveLanguage>,
+    mut upg_card_q: Query<(&UpgradeCard, &mut BackgroundColor)>,
+    mut upg_bar_q: Query<(&UpgradeBarFill, &mut Node)>,
+    mut upg_meta_q: Query<
+        (&UpgradeCardMetaText, &mut Text),
+        (Without<UpgradeCostText>, Without<SettingValueText>),
+    >,
+    mut upg_cost_q: Query<
+        (&UpgradeCostText, &mut Text),
+        (Without<UpgradeCardMetaText>, Without<SettingValueText>),
+    >,
+    mut set_val_q: Query<
+        (&SettingValueText, &mut Text),
+        (Without<UpgradeCardMetaText>, Without<UpgradeCostText>),
+    >,
+) {
+    if !repo_open.0 {
+        return;
+    }
+    let lang = active_lang.lang;
+    let is_de = active_lang.is_de();
+
+    if active_tab.0 == RepoTab::Upgrades {
+        let stats_for = |slot: u8| -> (u8, u8, u32, String) {
+            match slot {
+                0 => {
+                    let lv = upgrades.fire_rate_level;
+                    let cost = RepositoryUpgrades::upgrade_cost(lv);
+                    let pct = u32::from(lv) * 10;
+                    let desc = if is_de {
+                        format!("Lv. {lv}/10  ·  +{pct}% Feuerrate")
+                    } else {
+                        format!("Lv. {lv}/10  ·  +{pct}% Fire Rate")
+                    };
+                    (lv, 10, cost, desc)
+                }
+                1 => {
+                    let lv = upgrades.unit_hp_level;
+                    let cost = RepositoryUpgrades::upgrade_cost(lv);
+                    let pct = u32::from(lv) * 15;
+                    let desc = if is_de {
+                        format!("Lv. {lv}/10  ·  +{pct}% Tux-HP")
+                    } else {
+                        format!("Lv. {lv}/10  ·  +{pct}% Squad HP")
+                    };
+                    (lv, 10, cost, desc)
+                }
+                2 => {
+                    let lv = upgrades.powerup_duration_level;
+                    let cost = RepositoryUpgrades::upgrade_cost(lv);
+                    let secs = u32::from(lv) * 2;
+                    let desc = if is_de {
+                        format!("Lv. {lv}/10  ·  +{secs}s Power-Up Dauer")
+                    } else {
+                        format!("Lv. {lv}/10  ·  +{secs}s Power-Up Duration")
+                    };
+                    (lv, 10, cost, desc)
+                }
+                _ => {
+                    let lv = upgrades.garrison_level;
+                    let cost = RepositoryUpgrades::upgrade_cost(lv);
+                    let start = upgrades.starting_defenders();
+                    let desc = if is_de {
+                        format!("Lv. {lv}/5  ·  Start mit {start} Tux")
+                    } else {
+                        format!("Lv. {lv}/5  ·  Start with {start} Tux")
+                    };
+                    (lv, 5, cost, desc)
+                }
+            }
+        };
+
+        for (card, mut bg) in &mut upg_card_q {
+            let (lv, max_lv, cost, _) = stats_for(card.0);
+            bg.0 = if lv >= max_lv {
+                Color::srgb(0.08, 0.24, 0.16)
+            } else if profile.total_commits >= cost {
+                Color::srgb(0.11, 0.19, 0.32)
+            } else {
+                Color::srgb(0.07, 0.10, 0.17)
+            };
+        }
+        for (bar, mut node) in &mut upg_bar_q {
+            let (lv, max_lv, _, _) = stats_for(bar.0);
+            let pct = ((lv as f32 / max_lv as f32) * 100.0).clamp(4.0, 100.0);
+            node.width = Val::Percent(pct);
+        }
+        for (meta, mut text) in &mut upg_meta_q {
+            let (_, _, _, desc) = stats_for(meta.0);
+            **text = desc;
+        }
+        for (cost_lbl, mut text) in &mut upg_cost_q {
+            let (lv, max_lv, cost, _) = stats_for(cost_lbl.0);
+            **text = if lv >= max_lv {
+                "MAX".to_string()
+            } else {
+                format!("{cost}c")
+            };
+        }
+    }
+
+    if active_tab.0 == RepoTab::Settings {
+        let on_off = |v: bool| {
+            if v {
+                if is_de { "AN" } else { "ON" }
+            } else if is_de {
+                "AUS"
+            } else {
+                "OFF"
+            }
+        };
+        for (slot, mut text) in &mut set_val_q {
+            **text = match slot.0 {
+                0 => lang.code().to_string(),
+                1 => upgrades.difficulty.display_name(is_de).to_string(),
+                2 => format!(
+                    "{} ({})",
+                    tr_season_pref(lang, settings.season_preference),
+                    tr_season_short(lang, season.season)
+                ),
+                3 => format!("{:?}", settings.quality),
+                4 => format!("{:?}", settings.frame_rate_mode),
+                5 => on_off(settings.show_fps).to_string(),
+                6 => settings.terminology.display_name(is_de).to_string(),
+                7 => format!("{}%", (settings.screen_shake * 100.0).round() as u32),
+                8 => on_off(settings.master_volume > 0.01).to_string(),
+                9 => on_off(settings.music_enabled).to_string(),
+                _ => on_off(settings.haptics_enabled).to_string(),
+            };
+        }
+    }
+}

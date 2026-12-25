@@ -1,0 +1,363 @@
+use bevy::prelude::*;
+use serde::{Deserialize, Serialize};
+
+use super::state::SimConfig;
+use super::weapons::WeaponKind;
+
+/// 2D XZ simulation position with previous-tick snapshot for smooth >60 FPS interpolation.
+#[derive(Component, Debug, Clone, Copy, Default)]
+pub struct SimPosition {
+    pub current: Vec2,
+    pub previous: Vec2,
+}
+
+impl SimPosition {
+    pub fn new(pos: Vec2) -> Self {
+        Self {
+            current: pos,
+            previous: pos,
+        }
+    }
+
+    pub fn snapshot(&mut self) {
+        self.previous = self.current;
+    }
+
+    pub fn interpolated(&self, alpha: f32) -> Vec2 {
+        self.previous.lerp(self.current, alpha.clamp(0.0, 1.0))
+    }
+}
+
+#[derive(Component, Debug, Clone, Copy, Default)]
+pub struct SimVelocity(pub Vec2);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Team {
+    Friendly,
+    Enemy,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum HeroId {
+    CuteTux,
+    Ferris,
+    Konqi,
+    Gopher,
+    Wilber,
+    Beastie,
+}
+
+impl HeroId {
+    pub const ALL: [HeroId; 6] = [
+        HeroId::CuteTux,
+        HeroId::Ferris,
+        HeroId::Konqi,
+        HeroId::Gopher,
+        HeroId::Wilber,
+        HeroId::Beastie,
+    ];
+
+    pub fn display_name(self) -> &'static str {
+        match self {
+            HeroId::CuteTux => "Cute Tux",
+            HeroId::Ferris => "Ferris",
+            HeroId::Konqi => "Konqi",
+            HeroId::Gopher => "Gopher",
+            HeroId::Wilber => "Wilber",
+            HeroId::Beastie => "Beastie",
+        }
+    }
+
+    pub fn unlock_cost(self) -> u32 {
+        match self {
+            HeroId::CuteTux | HeroId::Ferris => 0,
+            HeroId::Konqi => 180,
+            HeroId::Gopher => 240,
+            HeroId::Wilber => 300,
+            HeroId::Beastie => 420,
+        }
+    }
+}
+
+/// Distinct animated 3D mobile final-wave Boss archetypes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum BossKind {
+    #[default]
+    SpiderMech,
+    DrmTitan,
+    Root2ShellOverlord,
+}
+
+impl BossKind {
+    pub fn display_name(self) -> &'static str {
+        match self {
+            BossKind::SpiderMech => "Crimson Spider-Mech",
+            BossKind::DrmTitan => "DRM Padlock Titan",
+            BossKind::Root2ShellOverlord => "Root2Shell Overlord",
+        }
+    }
+
+    pub fn for_stage(stage_1based: usize) -> Self {
+        match stage_1based % 3 {
+            1 => BossKind::SpiderMech,
+            2 => BossKind::DrmTitan,
+            _ => BossKind::Root2ShellOverlord,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum UnitKind {
+    MiniTux,
+    RollingTux,
+    MiniFerris,
+    CompiledTank,
+    Champion(HeroId),
+    TelemetryDrone,
+    DrmLock,
+    BloatwareCube,
+    /// Towering mid-wave armored juggernaut that pushes relentlessly down the lane.
+    KernelOgre,
+    /// Animated mobile 3D Boss spawned on the final wave of every stage.
+    Boss(BossKind),
+    /// CVE-2026-145930: unprivileged `uid=1000` unit that escalates on gate/unhardened contact.
+    DirtyWrapUnpriv,
+    /// CVE-2026-145930: escalated `uid=0` armored brute.
+    DirtyWrapRoot,
+    /// CVE-2025-55182 / *2Shell family RCE hijacker elite.
+    Root2ShellElite,
+    /// CVE-2026-98432: fragile TCP Use-After-Free glitch echo.
+    UafEcho,
+}
+
+#[derive(Component, Debug, Clone)]
+pub struct SwarmUnit {
+    pub team: Team,
+    pub kind: UnitKind,
+    pub hp: f32,
+    pub max_hp: f32,
+    pub dps: f32,
+    pub speed: f32,
+    pub radius: f32,
+    /// Merged stack count when swarm cap compression kicks in.
+    pub strength: u16,
+    /// Granted by Livepatch/AppArmor gates, power-ups, or Rust-in-the-Kernel synergy.
+    pub hardened: bool,
+    /// Bitmask of gate IDs already crossed to guarantee idempotent multiplication.
+    pub passed_gates: u64,
+    /// Cooldown timer for elite CVE special attacks (e.g., Root2Shell hijack pulse).
+    pub special_cooldown: f32,
+    /// Remaining `-O3` speed pad boost duration in seconds.
+    pub speed_boost_timer: f32,
+    /// Visual bounce phase seed for smooth procedural waddle.
+    pub anim_phase: f32,
+    /// > 0.0 right after a Team-Up Champion fires or lunges, driving 3D attack animations.
+    pub attack_anim_timer: f32,
+    /// Optional active duration in seconds (> 0.0 for Team-Up Mates; 0.0 = unlimited).
+    pub lifetime: f32,
+    /// > 0.0 while chilled by Cryo Rounds perk (-50% movement speed).
+    pub chill_timer: f32,
+}
+
+impl SwarmUnit {
+    pub fn spawn_stats(team: Team, kind: UnitKind, hardened: bool, anim_phase: f32) -> Self {
+        let (hp, dps, speed, radius) = match kind {
+            UnitKind::MiniTux => (24.0, 14.0, 5.4, 0.36),
+            UnitKind::RollingTux => (18.0, 15.0, 6.8, 0.32),
+            UnitKind::MiniFerris => (28.0, 22.0, 5.8, 0.38),
+            UnitKind::CompiledTank => (70.0, 20.0, 4.0, 0.50),
+            UnitKind::Champion(_) => (320.0, 38.0, 5.4, 0.88),
+            UnitKind::TelemetryDrone => (34.0, 14.0, 5.0, 0.35),
+            UnitKind::DrmLock => (58.0, 18.0, 4.3, 0.42),
+            UnitKind::BloatwareCube => (145.0, 26.0, 3.25, 0.58),
+            UnitKind::KernelOgre => (285.0, 40.0, 2.45, 0.92),
+            UnitKind::Boss(_) => (1650.0, 70.0, 1.05, 1.85),
+            UnitKind::DirtyWrapUnpriv => (32.0, 12.0, 5.1, 0.32),
+            UnitKind::DirtyWrapRoot => (230.0, 46.0, 3.6, 0.70),
+            UnitKind::Root2ShellElite => (260.0, 36.0, 3.4, 0.74),
+            UnitKind::UafEcho => (20.0, 14.0, 6.0, 0.28),
+        };
+        Self {
+            team,
+            kind,
+            hp,
+            max_hp: hp,
+            dps,
+            speed,
+            radius,
+            strength: 1,
+            hardened,
+            passed_gates: 0,
+            special_cooldown: if matches!(kind, UnitKind::Champion(_)) {
+                0.25
+            } else {
+                2.5
+            },
+            speed_boost_timer: 0.0,
+            anim_phase,
+            attack_anim_timer: 0.0,
+            lifetime: if team == Team::Friendly && matches!(kind, UnitKind::Champion(_)) {
+                14.0
+            } else {
+                0.0
+            },
+            chill_timer: 0.0,
+        }
+    }
+
+    pub fn effective_dps(&self) -> f32 {
+        self.dps * self.strength as f32
+    }
+
+    pub fn merge_power(&mut self, extra_strength: u16) {
+        let add = extra_strength.max(1);
+        let new_strength = self.strength.saturating_add(add).min(64);
+        let delta = new_strength - self.strength;
+        if delta > 0 {
+            let per_unit_hp = self.max_hp / self.strength.max(1) as f32;
+            self.strength = new_strength;
+            self.max_hp += per_unit_hp * delta as f32;
+            self.hp += per_unit_hp * delta as f32;
+        }
+    }
+}
+
+#[derive(Component, Debug, Clone)]
+pub struct PlayerLauncher {
+    pub x: f32,
+    pub previous_x: f32,
+    pub move_speed: f32,
+    pub fire_cooldown: f32,
+    pub base_fire_rate: f32,
+    pub ultimate_charge: f32,
+    pub ultimate_max: f32,
+    pub recoil: f32,
+}
+
+impl Default for PlayerLauncher {
+    fn default() -> Self {
+        Self {
+            x: 0.0,
+            previous_x: 0.0,
+            move_speed: 14.0,
+            fire_cooldown: 0.0,
+            base_fire_rate: 7.5,
+            ultimate_charge: 0.0,
+            ultimate_max: 100.0,
+            recoil: 0.0,
+        }
+    }
+}
+
+/// Frontline Tux Defender Sentinel standing guard along the player's defense line.
+/// Intercepts breaching enemies so a single leak takes down defenders instead of instant Game Over.
+#[derive(Component, Debug, Clone)]
+pub struct DefenderSentinel {
+    pub slot_index: usize,
+    pub hp: f32,
+    pub max_hp: f32,
+    /// > 0.0 while lunging forward to intercept an enemy.
+    pub lunge_timer: f32,
+    pub lunge_target: Vec2,
+    /// > 0.0 right after deploying onto the defense line (triggers drop-in bounce anim).
+    pub deploy_timer: f32,
+    /// > 0.0 right after absorbing an enemy clash (triggers hit-recoil & spark flash).
+    pub hit_timer: f32,
+}
+
+impl DefenderSentinel {
+    pub fn new(slot_index: usize, deploy_anim: bool) -> Self {
+        Self {
+            slot_index,
+            hp: 2.0,
+            max_hp: 2.0,
+            lunge_timer: 0.0,
+            lunge_target: Vec2::ZERO,
+            deploy_timer: if deploy_anim { 0.55 } else { 0.0 },
+            hit_timer: 0.0,
+        }
+    }
+}
+
+/// Tracks the player's unified Cute Tux Squad (both fighters firing plasma bolts AND defenders
+/// absorbing enemy attacks — growing from blue gates/power-ups and shrinking from enemies/red gates).
+#[derive(Resource, Debug, Clone)]
+pub struct DefenseGarrison {
+    pub active_count: usize,
+    pub max_slots: usize,
+    pub max_visible_squad: usize,
+    /// Currently equipped mid-run weapon fired by the Tux Squad.
+    pub weapon: WeaponKind,
+    /// > 0.0 when the entire Tux Squad is Livepatch-shielded (halves clash losses & blocks Root2Shell).
+    pub hardened_timer: f32,
+    pub reinforce_progress: u32,
+    pub reinforce_threshold: u32,
+    /// Periodic scrolling supply drop timer for rarer mid-match power-up crates.
+    pub supply_drop_timer: f32,
+    /// Periodic scrolling Weapon Crate timer for mid-run weapon drops (weak & strong).
+    pub weapon_drop_timer: f32,
+    /// Periodic scrolling Cursed Power-Down Crate timer.
+    pub cursed_drop_timer: f32,
+    /// Periodic scrolling gate wave timer (clean spacing, no barrier clutter).
+    pub gate_wave_timer: f32,
+    pub gate_wave_seq: u32,
+}
+
+impl Default for DefenseGarrison {
+    fn default() -> Self {
+        Self {
+            active_count: 4,
+            max_slots: 99,
+            max_visible_squad: 24,
+            weapon: WeaponKind::ShPeaShooter,
+            hardened_timer: 0.0,
+            reinforce_progress: 0,
+            reinforce_threshold: 16,
+            supply_drop_timer: 22.0,
+            weapon_drop_timer: 13.0,
+            cursed_drop_timer: 11.5,
+            gate_wave_timer: 9.0,
+            gate_wave_seq: 10,
+        }
+    }
+}
+
+impl DefenseGarrison {
+    /// Computes the world XZ offset for a Tux Squad member in a tight organic circular/hex phalanx
+    /// moving smoothly with the player's steered squad center.
+    pub fn formation_offset(member_index: usize, total_visible: usize) -> Vec2 {
+        if member_index == 0 {
+            return Vec2::ZERO;
+        }
+        // Golden-angle Vogel spiral keeps any squad size (2..24) tightly & evenly packed!
+        let n = member_index as f32;
+        let max_n = total_visible.max(2) as f32;
+        let spacing = if max_n > 14.0 { 0.78 } else { 0.88 };
+        let radius = spacing * n.sqrt();
+        let angle = n * 2.399_963_1; // golden angle in radians
+        Vec2::new(angle.cos() * radius, angle.sin() * radius * 0.72)
+    }
+
+    /// Approximate outer collision radius of the unified Tux Squad for gate/enemy/crate contact.
+    pub fn squad_collision_radius(&self) -> f32 {
+        let vis = self.active_count.clamp(1, self.max_visible_squad) as f32;
+        0.72 + (vis - 1.0).sqrt() * 0.36
+    }
+
+    /// Backwards-compatible guard slot position centered around `x = 0.0`.
+    pub fn slot_position(slot_index: usize, max_slots: usize, config: &SimConfig) -> Vec2 {
+        let offset = Self::formation_offset(slot_index, max_slots.min(24));
+        Vec2::new(
+            offset.x.clamp(
+                -(config.lane_half_width - 1.0),
+                config.lane_half_width - 1.0,
+            ),
+            config.player_z - 0.85 + offset.y,
+        )
+    }
+
+    /// Picks the open slot index closest to the center of the formation.
+    pub fn pick_open_slot(occupied: &[bool], max_slots: usize) -> Option<usize> {
+        (0..max_slots).find(|&i| !occupied.get(i).copied().unwrap_or(false))
+    }
+}

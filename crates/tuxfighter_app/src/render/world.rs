@@ -1,0 +1,457 @@
+use bevy::light::NotShadowCaster;
+use bevy::math::Affine2;
+use bevy::prelude::*;
+use tuxfighter_sim::components::{
+    BossHazardZone, CaptureRelay, DefenseGarrison, EnemyBase, Gate, GateKind, MatchState,
+    MatchStats, SimPosition, Team,
+};
+use tuxfighter_sim::endless::{ArenaBiome, EndlessRunState};
+use tuxfighter_sim::heroes::HeroLoadout;
+use tuxfighter_sim::seasons::{ActiveSeason, SeasonId};
+
+use super::assets::{
+    BattleRenderAssets, BossHazardVisualAttached, DefenderShieldVisual, GatePaneVisual,
+    GateSignVisual, LauncherHatAnchor, MonolithHpFillVisual, RelayCoreVisual, RotatingOrnament,
+    ScrollingDecor,
+};
+use super::models::spawn_seasonal_tux_hat;
+use super::units::{gate_banner_spec, get_or_create_gate_sign_material};
+use crate::camera::{KeyDirectionalLight, MainBattleCamera};
+
+/// Continuously scrolls the vertical cyber-highway deck UVs and flanking data-center towers/pylons
+/// whenever playing (and gently cruises on the live 3D Title screen)!
+pub fn animate_scrolling_world(
+    time: Res<Time>,
+    state: Res<State<MatchState>>,
+    showcase: Res<tuxfighter_sim::components::ShowcasePause>,
+    mut assets: ResMut<BattleRenderAssets>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut decor_q: Query<(&ScrollingDecor, &mut Transform)>,
+) {
+    if showcase.active {
+        return;
+    }
+    let speed_mult = match *state.get() {
+        MatchState::Playing => 1.0,
+        MatchState::Title => 0.32,
+        _ => return,
+    };
+    let dt = time.delta_secs() * speed_mult;
+
+    // Scroll highway floor texture smoothly toward the player (+Z / -V in texture space).
+    assets.deck_scroll_v = (assets.deck_scroll_v + dt * 0.56).rem_euclid(1.0);
+    if let Some(mut mat) = materials.get_mut(&assets.mat_deck) {
+        mat.uv_transform = Affine2::from_translation(Vec2::new(0.0, -assets.deck_scroll_v))
+            * Affine2::from_scale(Vec2::new(1.0, 2.6));
+    }
+
+    // Scroll roadside server racks & light pylons smoothly down the lane and wrap cleanly.
+    for (decor, mut tf) in &mut decor_q {
+        tf.translation.z += decor.speed * dt;
+        if tf.translation.z > decor.z_max {
+            let span = decor.z_max - decor.z_min;
+            tf.translation.z -= span;
+        }
+    }
+}
+
+/// Syncs gate curtains + overhead 3D text signs (updating live when shot/upgraded or repainted),
+/// Capture Relay cores, Squad Livepatch Halos, rotating ornaments, and Monolith HP bar.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn sync_dynamic_materials(
+    time: Res<Time>,
+    mut assets: ResMut<BattleRenderAssets>,
+    loadout: Res<HeroLoadout>,
+    garrison: Res<DefenseGarrison>,
+    mut images: ResMut<Assets<Image>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    gates_q: Query<(&Gate, &Children)>,
+    relays_q: Query<(&CaptureRelay, &Children)>,
+    base_q: Query<&EnemyBase>,
+    mut pane_q: Query<
+        &mut MeshMaterial3d<StandardMaterial>,
+        (
+            With<GatePaneVisual>,
+            Without<RelayCoreVisual>,
+            Without<GateSignVisual>,
+        ),
+    >,
+    mut sign_q: Query<
+        (&mut GateSignVisual, &mut MeshMaterial3d<StandardMaterial>),
+        (Without<GatePaneVisual>, Without<RelayCoreVisual>),
+    >,
+    mut relay_core_q: Query<
+        &mut MeshMaterial3d<StandardMaterial>,
+        (
+            With<RelayCoreVisual>,
+            Without<GatePaneVisual>,
+            Without<GateSignVisual>,
+        ),
+    >,
+    mut halo_vis_q: Query<&mut Visibility, With<DefenderShieldVisual>>,
+    mut hp_fill_q: Query<&mut Transform, (With<MonolithHpFillVisual>, Without<RotatingOrnament>)>,
+    mut rot_q: Query<(&RotatingOrnament, &mut Transform), Without<MonolithHpFillVisual>>,
+) {
+    let dt = time.delta_secs();
+    for (rot, mut tf) in &mut rot_q {
+        tf.rotate_y(rot.speed * dt);
+    }
+
+    if let Ok(base) = base_q.single()
+        && let Ok(mut tf) = hp_fill_q.single_mut()
+    {
+        let frac = (base.hp / base.max_hp.max(1.0)).clamp(0.0, 1.0);
+        tf.scale.x = frac.max(0.001);
+        tf.translation.x = -2.32 * (1.0 - frac);
+    }
+
+    let reveal_trojans = loadout.modifiers().reveal_trojans;
+    for (gate, children) in &gates_q {
+        let desired = if gate.repainted_timer > 0.0 {
+            assets.mat_gate_positive.clone()
+        } else {
+            match gate.kind {
+                GateKind::Multiply(_) | GateKind::Add(_) => assets.mat_gate_positive.clone(),
+                GateKind::Subtract(_) | GateKind::Divide(_) => assets.mat_gate_negative.clone(),
+                GateKind::Livepatch => assets.mat_gate_livepatch.clone(),
+                GateKind::TrojanXz { cleansed, .. } => {
+                    if cleansed {
+                        assets.mat_gate_positive.clone()
+                    } else if reveal_trojans {
+                        assets.mat_gate_negative.clone()
+                    } else {
+                        assets.mat_gate_trojan.clone()
+                    }
+                }
+            }
+        };
+
+        let (label, accent, bg) = gate_banner_spec(gate, reveal_trojans);
+        let expected_key = format!(
+            "{label}|{:02x}{:02x}{:02x}",
+            accent[0], accent[1], accent[2]
+        );
+
+        for child in children.iter() {
+            if let Ok(mut mat) = pane_q.get_mut(child)
+                && mat.0 != desired
+            {
+                mat.0 = desired.clone();
+            }
+            if let Ok((mut sign, mut mat)) = sign_q.get_mut(child)
+                && sign.cached_key != expected_key
+            {
+                let (new_key, new_mat) = get_or_create_gate_sign_material(
+                    &mut assets,
+                    &mut images,
+                    &mut materials,
+                    &label,
+                    accent,
+                    bg,
+                );
+                sign.cached_key = new_key;
+                mat.0 = new_mat;
+            }
+        }
+    }
+
+    for (relay, children) in &relays_q {
+        let desired = if relay.owner == Team::Friendly {
+            assets.mat_relay_friendly.clone()
+        } else {
+            assets.mat_relay_enemy.clone()
+        };
+        for child in children.iter() {
+            if let Ok(mut mat) = relay_core_q.get_mut(child)
+                && mat.0 != desired
+            {
+                mat.0 = desired.clone();
+            }
+        }
+    }
+
+    let show_halos = if garrison.hardened_timer > 0.0 {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
+    };
+    for mut vis in &mut halo_vis_q {
+        if *vis != show_halos {
+            *vis = show_halos;
+        }
+    }
+}
+
+/// Dynamically updates the textured PBR arena deck tint, glowing rails, crate colors, camera sky,
+/// Dynamically updates the textured PBR arena deck tint, glowing rails, roadside pillars,
+/// crate colors, camera sky, atmospheric distance fog, directional key light, and Tux hat
+/// across 5 distinct Campaign Biomes (Stages 1-10), Endless Biomes, and Seasonal events!
+#[allow(clippy::too_many_arguments)]
+pub fn sync_arena_theme(
+    mut commands: Commands,
+    season: Res<ActiveSeason>,
+    endless: Res<EndlessRunState>,
+    stats: Res<MatchStats>,
+    assets: Res<BattleRenderAssets>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut cam_q: Query<(&mut Camera, &mut DistanceFog), With<MainBattleCamera>>,
+    mut key_light_q: Query<&mut DirectionalLight, With<KeyDirectionalLight>>,
+    hat_anchor_q: Query<(Entity, Option<&Children>), With<LauncherHatAnchor>>,
+) {
+    if !season.is_changed() && !endless.is_changed() && !stats.is_changed() {
+        return;
+    }
+
+    let (deck_rgb, rail_rgb, rail_emissive, sky_rgb, pillar_rgb, sun_rgb, sun_lux) =
+        match season.season {
+            SeasonId::Christmas => (
+                Color::srgb(0.84, 0.90, 0.98),
+                Color::srgb(0.95, 0.16, 0.22),
+                LinearRgba::rgb(2.4, 0.25, 0.35),
+                Color::srgb(0.05, 0.10, 0.20),
+                Color::srgb(0.18, 0.24, 0.36),
+                Color::srgb(0.94, 0.96, 1.0),
+                17_000.0,
+            ),
+            SeasonId::NewYear => (
+                Color::srgb(0.24, 0.26, 0.42),
+                Color::srgb(1.0, 0.84, 0.24),
+                LinearRgba::rgb(3.0, 2.2, 0.32),
+                Color::srgb(0.04, 0.05, 0.14),
+                Color::srgb(0.16, 0.16, 0.28),
+                Color::srgb(1.0, 0.95, 0.82),
+                16_500.0,
+            ),
+            SeasonId::Easter => (
+                Color::srgb(0.46, 0.68, 0.52),
+                Color::srgb(1.0, 0.72, 0.86),
+                LinearRgba::rgb(2.0, 0.95, 1.45),
+                Color::srgb(0.10, 0.18, 0.26),
+                Color::srgb(0.22, 0.34, 0.28),
+                Color::srgb(1.0, 0.98, 0.90),
+                18_500.0,
+            ),
+            SeasonId::Halloween => (
+                Color::srgb(0.32, 0.22, 0.42),
+                Color::srgb(1.0, 0.44, 0.10),
+                LinearRgba::rgb(2.8, 0.95, 0.12),
+                Color::srgb(0.07, 0.03, 0.12),
+                Color::srgb(0.16, 0.10, 0.22),
+                Color::srgb(1.0, 0.84, 0.72),
+                14_500.0,
+            ),
+            SeasonId::KernelDay => (
+                Color::srgb(0.30, 0.38, 0.52),
+                Color::srgb(1.0, 0.82, 0.18),
+                LinearRgba::rgb(2.6, 1.95, 0.28),
+                Color::srgb(0.05, 0.09, 0.18),
+                Color::srgb(0.16, 0.22, 0.32),
+                Color::srgb(1.0, 0.97, 0.88),
+                17_500.0,
+            ),
+            SeasonId::None if endless.active => match endless.biome {
+                ArenaBiome::KernelForge => (
+                    Color::srgb(0.30, 0.36, 0.48),
+                    Color::srgb(0.18, 0.84, 1.0),
+                    LinearRgba::rgb(0.45, 2.0, 3.0),
+                    Color::srgb(0.05, 0.08, 0.16),
+                    Color::srgb(0.14, 0.18, 0.26),
+                    Color::srgb(1.0, 0.97, 0.92),
+                    16_500.0,
+                ),
+                ArenaBiome::ArcticGlacier => (
+                    Color::srgb(0.46, 0.62, 0.76),
+                    Color::srgb(0.48, 0.96, 1.0),
+                    LinearRgba::rgb(0.75, 2.4, 3.2),
+                    Color::srgb(0.06, 0.13, 0.22),
+                    Color::srgb(0.20, 0.30, 0.42),
+                    Color::srgb(0.92, 0.97, 1.0),
+                    18_500.0,
+                ),
+                ArenaBiome::NeonWayland => (
+                    Color::srgb(0.30, 0.22, 0.46),
+                    Color::srgb(0.94, 0.26, 0.98),
+                    LinearRgba::rgb(2.6, 0.40, 2.8),
+                    Color::srgb(0.06, 0.04, 0.15),
+                    Color::srgb(0.16, 0.12, 0.28),
+                    Color::srgb(0.96, 0.88, 1.0),
+                    15_500.0,
+                ),
+                ArenaBiome::ContainerDock => (
+                    Color::srgb(0.34, 0.38, 0.42),
+                    Color::srgb(1.0, 0.64, 0.16),
+                    LinearRgba::rgb(2.4, 1.25, 0.20),
+                    Color::srgb(0.06, 0.08, 0.11),
+                    Color::srgb(0.20, 0.22, 0.26),
+                    Color::srgb(1.0, 0.92, 0.82),
+                    17_000.0,
+                ),
+                ArenaBiome::MainframeCitadel => (
+                    Color::srgb(0.34, 0.24, 0.32),
+                    Color::srgb(1.0, 0.24, 0.36),
+                    LinearRgba::rgb(2.8, 0.35, 0.48),
+                    Color::srgb(0.08, 0.04, 0.08),
+                    Color::srgb(0.20, 0.14, 0.18),
+                    Color::srgb(1.0, 0.90, 0.88),
+                    16_000.0,
+                ),
+            },
+            // 5 Hand-Crafted 3D Campaign Biomes across Stages 1-10 (plus Stage 0 Warm-Up)!
+            SeasonId::None => match stats.level_index {
+                // Stages 0-2: Boot Sector Valley — bright, welcoming sunlit sky & crisp cyan highway!
+                0..=2 => (
+                    Color::srgb(0.42, 0.56, 0.72),
+                    Color::srgb(0.22, 0.92, 1.0),
+                    LinearRgba::rgb(0.45, 2.2, 3.2),
+                    Color::srgb(0.10, 0.24, 0.44),
+                    Color::srgb(0.20, 0.32, 0.48),
+                    Color::srgb(1.0, 0.98, 0.92),
+                    19_500.0,
+                ),
+                // Stages 3-4: Package Cloud Expressway — golden sunset highway & amber rails!
+                3..=4 => (
+                    Color::srgb(0.46, 0.42, 0.54),
+                    Color::srgb(1.0, 0.72, 0.20),
+                    LinearRgba::rgb(2.8, 1.55, 0.25),
+                    Color::srgb(0.20, 0.12, 0.24),
+                    Color::srgb(0.26, 0.20, 0.30),
+                    Color::srgb(1.0, 0.88, 0.74),
+                    18_000.0,
+                ),
+                // Stages 5-6: Firewall Foundry — dramatic volcanic obsidian & molten orange forge!
+                5..=6 => (
+                    Color::srgb(0.32, 0.24, 0.26),
+                    Color::srgb(1.0, 0.36, 0.12),
+                    LinearRgba::rgb(3.2, 0.75, 0.15),
+                    Color::srgb(0.14, 0.05, 0.06),
+                    Color::srgb(0.22, 0.14, 0.14),
+                    Color::srgb(1.0, 0.82, 0.70),
+                    16_000.0,
+                ),
+                // Stages 7-8: Root Abyss — deep bioluminescent cyber-cavern & emerald-teal glow!
+                7..=8 => (
+                    Color::srgb(0.22, 0.36, 0.40),
+                    Color::srgb(0.18, 1.0, 0.68),
+                    LinearRgba::rgb(0.35, 2.8, 1.65),
+                    Color::srgb(0.03, 0.10, 0.14),
+                    Color::srgb(0.10, 0.22, 0.26),
+                    Color::srgb(0.84, 1.0, 0.96),
+                    15_500.0,
+                ),
+                // Stages 9-10+: Kernel Citadel — sleek pearl-and-gold orbital data cathedral!
+                _ => (
+                    Color::srgb(0.56, 0.58, 0.68),
+                    Color::srgb(1.0, 0.84, 0.28),
+                    LinearRgba::rgb(3.0, 2.2, 0.40),
+                    Color::srgb(0.06, 0.08, 0.18),
+                    Color::srgb(0.30, 0.32, 0.42),
+                    Color::srgb(1.0, 0.97, 0.88),
+                    20_500.0,
+                ),
+            },
+        };
+
+    if let Some(mut mat) = materials.get_mut(&assets.mat_deck) {
+        mat.base_color = deck_rgb;
+    }
+    if let Some(mut mat) = materials.get_mut(&assets.mat_rail) {
+        mat.base_color = rail_rgb;
+        mat.emissive = rail_emissive;
+    }
+    if let Some(mut mat) = materials.get_mut(&assets.mat_pillar_body) {
+        mat.base_color = pillar_rgb;
+    }
+    if let Ok(mut light) = key_light_q.single_mut() {
+        light.color = sun_rgb;
+        light.illuminance = sun_lux;
+    }
+    if let Some(mut mat) = materials.get_mut(&assets.mat_crate) {
+        let (crate_rgb, crate_emissive) = match season.season {
+            SeasonId::Christmas => (
+                Color::srgb(0.95, 0.16, 0.22),
+                LinearRgba::rgb(2.0, 0.25, 0.30),
+            ),
+            SeasonId::Easter => (
+                Color::srgb(1.0, 0.84, 0.25),
+                LinearRgba::rgb(2.2, 1.6, 0.28),
+            ),
+            SeasonId::Halloween => (
+                Color::srgb(1.0, 0.46, 0.10),
+                LinearRgba::rgb(2.2, 0.80, 0.10),
+            ),
+            SeasonId::NewYear | SeasonId::KernelDay => (
+                Color::srgb(1.0, 0.85, 0.28),
+                LinearRgba::rgb(2.2, 1.6, 0.28),
+            ),
+            SeasonId::None => (
+                Color::srgb(0.24, 0.94, 0.72),
+                LinearRgba::rgb(0.25, 1.35, 0.95),
+            ),
+        };
+        mat.base_color = crate_rgb;
+        mat.emissive = crate_emissive;
+    }
+    if let Ok((mut cam, mut fog)) = cam_q.single_mut() {
+        cam.clear_color = ClearColorConfig::Custom(sky_rgb);
+        fog.color = sky_rgb;
+    }
+
+    if season.is_changed()
+        && let Ok((anchor, children)) = hat_anchor_q.single()
+    {
+        if let Some(children) = children {
+            for child in children.iter() {
+                commands.entity(child).despawn();
+            }
+        }
+        commands.entity(anchor).with_children(|parent| {
+            spawn_seasonal_tux_hat(parent, &assets, Vec3::ZERO, 1.48, season.season);
+        });
+    }
+}
+
+/// Attaches and animates pulsing 3D crimson warning rings on the deck for telegraphed Boss strikes!
+#[allow(clippy::type_complexity)]
+pub fn sync_boss_hazard_visuals(
+    mut commands: Commands,
+    assets: Res<BattleRenderAssets>,
+    new_zones: Query<(Entity, &BossHazardZone, &SimPosition), Without<BossHazardVisualAttached>>,
+    mut active_zones: Query<(&BossHazardZone, &mut Transform), With<BossHazardVisualAttached>>,
+) {
+    for (ent, zone, pos) in &new_zones {
+        commands.entity(ent).insert((
+            BossHazardVisualAttached,
+            NotShadowCaster,
+            Mesh3d(assets.halo_torus_mesh.clone()),
+            MeshMaterial3d(assets.mat_gate_negative.clone()),
+            Transform::from_xyz(pos.current.x, 0.14, pos.current.y).with_scale(Vec3::new(
+                zone.radius * 2.1,
+                0.25,
+                zone.radius * 2.1,
+            )),
+        ));
+    }
+
+    for (zone, mut tf) in &mut active_zones {
+        let frac = 1.0 - (zone.fuse_remaining / zone.max_fuse.max(0.1)).clamp(0.0, 1.0);
+        let pulse = 1.0 + (frac * std::f32::consts::TAU * 4.0).sin() * 0.08;
+        let s = zone.radius * 2.1 * (0.45 + 0.55 * frac) * pulse;
+        tf.scale = Vec3::new(s, 0.28 + frac * 0.35, s);
+    }
+}
+
+/// Keeps Cute Tux's 3D Hero Scarf material synced live with the player's equipped cosmetic style!
+pub fn sync_tux_scarf_material(
+    profile: Res<crate::save::SaveProfile>,
+    assets: Res<BattleRenderAssets>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    if !profile.is_changed() {
+        return;
+    }
+    let (base, emissive) = profile.active_scarf.colors();
+    if let Some(mut mat) = materials.get_mut(&assets.mat_tux_scarf) {
+        mat.base_color = base;
+        mat.emissive = emissive;
+    }
+}

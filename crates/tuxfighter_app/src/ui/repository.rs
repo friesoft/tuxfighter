@@ -1,0 +1,455 @@
+use bevy::picking::events::PointerClick;
+use bevy::prelude::*;
+use bevy::text::FontSize;
+use tuxfighter_sim::components::HeroId;
+
+use super::{
+    LocalizedLabel, PlayGamesUiButton, RepoCommitsText, RepoStarsText, RepoTab, RepoTabButton,
+    RepoTabPanel, RepositoryActiveTab, RepositoryDrawer, RepositoryHeaderText, RepositoryMenuOpen,
+    RepositoryTabInfoText, StageActionQueue, UiAssets, spawn_localized_btn,
+};
+use super::{tab_codex, tab_heroes, tab_settings, tab_stages, tab_trophies, tab_upgrades};
+use crate::achievements::platform_achievements_available;
+use crate::i18n::{ActiveLanguage, ResolvedLang, UiKey, tr};
+use crate::save::{SaveProfile, TuxHatStyle};
+
+pub(crate) fn hero_accent_color(hero: HeroId) -> Color {
+    match hero {
+        HeroId::CuteTux => Color::srgb(0.22, 0.78, 1.0),
+        HeroId::Ferris => Color::srgb(0.96, 0.44, 0.16),
+        HeroId::Konqi => Color::srgb(0.24, 0.84, 0.46),
+        HeroId::Gopher => Color::srgb(0.32, 0.86, 0.96),
+        HeroId::Beastie => Color::srgb(0.94, 0.24, 0.30),
+        HeroId::Wilber => Color::srgb(0.96, 0.76, 0.20),
+    }
+}
+
+pub(crate) fn hat_accent_color(hat: TuxHatStyle) -> Color {
+    match hat {
+        TuxHatStyle::None => Color::srgb(0.42, 0.50, 0.64),
+        TuxHatStyle::Sunglasses => Color::srgb(0.20, 0.82, 1.0),
+        TuxHatStyle::WizardHat => Color::srgb(0.64, 0.36, 0.98),
+        TuxHatStyle::VikingHelmet => Color::srgb(0.92, 0.66, 0.22),
+        TuxHatStyle::Jetpack => Color::srgb(0.98, 0.36, 0.22),
+        TuxHatStyle::Crown => Color::srgb(1.0, 0.84, 0.18),
+    }
+}
+
+pub(crate) fn spawn_repository_drawer(commands: &mut Commands, ui_assets: &UiAssets) {
+    commands
+        .spawn((
+            RepositoryDrawer,
+            Node {
+                position_type: PositionType::Absolute,
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                padding: UiRect::all(Val::Px(12.0)),
+                display: Display::None,
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.02, 0.04, 0.09, 0.88)),
+        ))
+        .with_children(|backdrop| {
+            backdrop
+                .spawn((
+                    Node {
+                        width: Val::Percent(96.0),
+                        max_width: Val::Px(760.0),
+                        max_height: Val::Vh(92.0),
+                        padding: UiRect::all(Val::Px(18.0)),
+                        flex_direction: FlexDirection::Column,
+                        row_gap: Val::Px(12.0),
+                        border: UiRect::all(Val::Px(2.0)),
+                        border_radius: BorderRadius::all(Val::Px(20.0)),
+                        ..default()
+                    },
+                    BorderColor::all(Color::srgba(0.32, 0.82, 1.0, 0.52)),
+                    BackgroundColor(Color::srgb(0.06, 0.10, 0.18)),
+                ))
+                .with_children(|panel| {
+                    // Header with Title + Commits/Stars Currency Pills + Start Menu & Resume buttons.
+                    panel
+                        .spawn(Node {
+                            justify_content: JustifyContent::SpaceBetween,
+                            align_items: AlignItems::Center,
+                            flex_wrap: FlexWrap::Wrap,
+                            column_gap: Val::Px(8.0),
+                            row_gap: Val::Px(8.0),
+                            ..default()
+                        })
+                        .with_children(|hdr| {
+                            hdr.spawn(Node {
+                                align_items: AlignItems::Center,
+                                flex_wrap: FlexWrap::Wrap,
+                                column_gap: Val::Px(8.0),
+                                row_gap: Val::Px(6.0),
+                                ..default()
+                            })
+                            .with_children(|left| {
+                                left.spawn((
+                                    RepositoryHeaderText,
+                                    Text::new("THE REPOSITORY"),
+                                    TextFont {
+                                        font_size: FontSize::Px(19.0),
+                                        ..default()
+                                    },
+                                    TextColor(Color::srgb(0.48, 0.94, 1.0)),
+                                ));
+                                // Gold Commits Pill
+                                left.spawn((
+                                    Node {
+                                        padding: UiRect::axes(Val::Px(10.0), Val::Px(5.0)),
+                                        border: UiRect::all(Val::Px(1.5)),
+                                        border_radius: BorderRadius::all(Val::Px(10.0)),
+                                        align_items: AlignItems::Center,
+                                        column_gap: Val::Px(5.0),
+                                        ..default()
+                                    },
+                                    BorderColor::all(Color::srgba(1.0, 0.82, 0.24, 0.75)),
+                                    BackgroundColor(Color::srgba(0.24, 0.18, 0.06, 0.92)),
+                                ))
+                                .with_children(|pill| {
+                                    pill.spawn((
+                                        ImageNode::new(ui_assets.icon_commit.clone()),
+                                        Node {
+                                            width: Val::Px(15.0),
+                                            height: Val::Px(15.0),
+                                            ..default()
+                                        },
+                                    ));
+                                    pill.spawn((
+                                        RepoCommitsText,
+                                        Text::new("0c"),
+                                        TextFont {
+                                            font_size: FontSize::Px(13.0),
+                                            ..default()
+                                        },
+                                        TextColor(Color::srgb(1.0, 0.90, 0.42)),
+                                    ));
+                                });
+                                // Star Count Pill
+                                left.spawn((
+                                    Node {
+                                        padding: UiRect::axes(Val::Px(10.0), Val::Px(5.0)),
+                                        border: UiRect::all(Val::Px(1.5)),
+                                        border_radius: BorderRadius::all(Val::Px(10.0)),
+                                        align_items: AlignItems::Center,
+                                        column_gap: Val::Px(5.0),
+                                        ..default()
+                                    },
+                                    BorderColor::all(Color::srgba(0.45, 0.88, 1.0, 0.65)),
+                                    BackgroundColor(Color::srgba(0.10, 0.18, 0.30, 0.92)),
+                                ))
+                                .with_children(|pill| {
+                                    pill.spawn((
+                                        ImageNode::new(ui_assets.icon_star.clone()),
+                                        Node {
+                                            width: Val::Px(15.0),
+                                            height: Val::Px(15.0),
+                                            ..default()
+                                        },
+                                    ));
+                                    pill.spawn((
+                                        RepoStarsText,
+                                        Text::new("0/30"),
+                                        TextFont {
+                                            font_size: FontSize::Px(13.0),
+                                            ..default()
+                                        },
+                                        TextColor(Color::srgb(0.95, 0.98, 1.0)),
+                                    ));
+                                });
+                            });
+
+                            hdr.spawn(Node {
+                                column_gap: Val::Px(8.0),
+                                ..default()
+                            })
+                            .with_children(|btns| {
+                                spawn_localized_btn(
+                                    btns,
+                                    UiKey::StartMenuBtn,
+                                    Color::srgb(0.48, 0.22, 0.28),
+                                    |_click: On<PointerClick>,
+                                     mut queue: ResMut<StageActionQueue>| {
+                                        queue.return_to_title = true;
+                                    },
+                                );
+                                spawn_localized_btn(
+                                    btns,
+                                    UiKey::ResumeBattle,
+                                    Color::srgb(0.16, 0.74, 0.42),
+                                    |_click: On<PointerClick>,
+                                     mut queue: ResMut<StageActionQueue>| {
+                                        queue.toggle_repository = true;
+                                    },
+                                );
+                            });
+                        });
+
+                    // Visual 6-tab navigation bar with procedural icons & active borders.
+                    panel
+                        .spawn(Node {
+                            flex_wrap: FlexWrap::Wrap,
+                            column_gap: Val::Px(6.0),
+                            row_gap: Val::Px(6.0),
+                            ..default()
+                        })
+                        .with_children(|tabs| {
+                            for (tab, key, icon) in [
+                                (
+                                    RepoTab::Upgrades,
+                                    UiKey::TabUpgrades,
+                                    ui_assets.icon_bolt.clone(),
+                                ),
+                                (
+                                    RepoTab::Heroes,
+                                    UiKey::TabHeroes,
+                                    ui_assets.icon_shield.clone(),
+                                ),
+                                (
+                                    RepoTab::Stages,
+                                    UiKey::TabStages,
+                                    ui_assets.icon_fortress.clone(),
+                                ),
+                                (RepoTab::Codex, UiKey::TabCodex, ui_assets.icon_menu.clone()),
+                                (
+                                    RepoTab::Trophies,
+                                    UiKey::TrophiesBtn,
+                                    ui_assets.icon_trophy.clone(),
+                                ),
+                                (
+                                    RepoTab::Settings,
+                                    UiKey::TabSettings,
+                                    ui_assets.icon_gear.clone(),
+                                ),
+                            ] {
+                                tabs.spawn((
+                                    RepoTabButton(tab),
+                                    Node {
+                                        padding: UiRect::axes(Val::Px(11.0), Val::Px(8.0)),
+                                        border: UiRect::all(Val::Px(1.5)),
+                                        border_radius: BorderRadius::all(Val::Px(10.0)),
+                                        align_items: AlignItems::Center,
+                                        column_gap: Val::Px(6.0),
+                                        ..default()
+                                    },
+                                    BorderColor::all(Color::srgba(0.35, 0.52, 0.78, 0.40)),
+                                    BackgroundColor(Color::srgb(0.12, 0.18, 0.30)),
+                                ))
+                                .observe(
+                                    move |_click: On<PointerClick>,
+                                          mut active: ResMut<RepositoryActiveTab>| {
+                                        active.0 = tab;
+                                    },
+                                )
+                                .with_children(|btn| {
+                                    btn.spawn((
+                                        ImageNode::new(icon),
+                                        Node {
+                                            width: Val::Px(15.0),
+                                            height: Val::Px(15.0),
+                                            ..default()
+                                        },
+                                    ));
+                                    btn.spawn((
+                                        LocalizedLabel(key),
+                                        Text::new(tr(ResolvedLang::En, key)),
+                                        TextFont {
+                                            font_size: FontSize::Px(12.5),
+                                            ..default()
+                                        },
+                                        TextColor(Color::WHITE),
+                                    ));
+                                });
+                            }
+                        });
+
+                    // Compact status subtitle for the active tab.
+                    panel.spawn((
+                        RepositoryTabInfoText,
+                        Text::new(""),
+                        TextFont {
+                            font_size: FontSize::Px(12.5),
+                            ..default()
+                        },
+                        TextColor(Color::srgb(0.76, 0.86, 0.98)),
+                    ));
+
+                    // Scrollable tab content viewport so cards never overflow on phones or foldables.
+                    panel
+                        .spawn(Node {
+                            width: Val::Percent(100.0),
+                            flex_grow: 1.0,
+                            min_height: Val::Px(0.0),
+                            flex_direction: FlexDirection::Column,
+                            overflow: Overflow::scroll_y(),
+                            padding: UiRect::right(Val::Px(4.0)),
+                            ..default()
+                        })
+                        .with_children(|scroll| {
+                            tab_upgrades::spawn_tab_upgrades(scroll, ui_assets);
+                            tab_heroes::spawn_tab_heroes(scroll);
+                            tab_stages::spawn_tab_stages(scroll, ui_assets);
+                            tab_codex::spawn_tab_codex(scroll, ui_assets);
+                            tab_trophies::spawn_tab_trophies(scroll, ui_assets);
+                            tab_settings::spawn_tab_settings(scroll);
+                        });
+                });
+        });
+}
+
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn update_repository_drawer(
+    profile: Res<SaveProfile>,
+    active_lang: Res<ActiveLanguage>,
+    repo_open: Res<RepositoryMenuOpen>,
+    active_tab: Res<RepositoryActiveTab>,
+    mut drawer_q: Query<
+        &mut Node,
+        (
+            With<RepositoryDrawer>,
+            Without<RepoTabPanel>,
+            Without<PlayGamesUiButton>,
+        ),
+    >,
+    mut tab_panels_q: Query<
+        (&RepoTabPanel, &mut Node),
+        (Without<RepositoryDrawer>, Without<PlayGamesUiButton>),
+    >,
+    mut tab_btns_q: Query<(&RepoTabButton, &mut BackgroundColor, &mut BorderColor)>,
+    mut play_btn_q: Query<
+        &mut Node,
+        (
+            With<PlayGamesUiButton>,
+            Without<RepositoryDrawer>,
+            Without<RepoTabPanel>,
+        ),
+    >,
+    mut commits_text_q: Query<
+        &mut Text,
+        (
+            With<RepoCommitsText>,
+            Without<RepoStarsText>,
+            Without<RepositoryTabInfoText>,
+        ),
+    >,
+    mut stars_text_q: Query<
+        &mut Text,
+        (
+            With<RepoStarsText>,
+            Without<RepoCommitsText>,
+            Without<RepositoryTabInfoText>,
+        ),
+    >,
+    mut info_text_q: Query<
+        &mut Text,
+        (
+            With<RepositoryTabInfoText>,
+            Without<RepoCommitsText>,
+            Without<RepoStarsText>,
+        ),
+    >,
+) {
+    if let Ok(mut drawer_node) = drawer_q.single_mut() {
+        drawer_node.display = if repo_open.0 {
+            Display::Flex
+        } else {
+            Display::None
+        };
+    }
+    if !repo_open.0 {
+        return;
+    }
+
+    let is_de = active_lang.is_de();
+    let current = active_tab.0;
+
+    for (panel, mut node) in &mut tab_panels_q {
+        node.display = if panel.0 == current {
+            Display::Flex
+        } else {
+            Display::None
+        };
+    }
+    for (btn, mut bg, mut border) in &mut tab_btns_q {
+        if btn.0 == current {
+            bg.0 = Color::srgb(0.16, 0.54, 0.92);
+            *border = BorderColor::all(Color::srgb(0.58, 0.94, 1.0));
+        } else {
+            bg.0 = Color::srgb(0.11, 0.17, 0.28);
+            *border = BorderColor::all(Color::srgba(0.32, 0.46, 0.70, 0.40));
+        }
+    }
+    if let Ok(mut pg_node) = play_btn_q.single_mut() {
+        pg_node.display = if current == RepoTab::Trophies && platform_achievements_available() {
+            Display::Flex
+        } else {
+            Display::None
+        };
+    }
+
+    if let Ok(mut text) = commits_text_q.single_mut() {
+        **text = format!("{}c", profile.total_commits);
+    }
+    if let Ok(mut text) = stars_text_q.single_mut() {
+        **text = format!("{}/30", profile.total_stars());
+    }
+
+    if let Ok(mut text) = info_text_q.single_mut() {
+        **text = match (current, is_de) {
+            (RepoTab::Upgrades, true) => {
+                "Tippe auf eine Karte zum Upgraden! Blaue GET:-Crates im Spiel schalten neue Waffen frei."
+                    .to_string()
+            }
+            (RepoTab::Upgrades, false) => {
+                "Tap any card to upgrade! Shoot glowing blue GET: crates in battle for stronger weapons."
+                    .to_string()
+            }
+            (RepoTab::Heroes, true) => {
+                "Wähle deinen FOSS-Helden, deinen Team-Up-Partner sowie 3D-Tux-Hüte & Schals!"
+                    .to_string()
+            }
+            (RepoTab::Heroes, false) => {
+                "Pick your FOSS Hero, Team-Up Partner, 3D Tux Hats, and Scarf colors!"
+                    .to_string()
+            }
+            (RepoTab::Stages, true) => format!(
+                "Aktuell: Stage {:02}  ·  Sterne: {}/30  ·  Bestes Endless: S{:02}",
+                profile.current_stage + 1,
+                profile.total_stars(),
+                profile.highest_endless_stage.max(10),
+            ),
+            (RepoTab::Stages, false) => format!(
+                "Current: Stage {:02}  ·  Stars: {}/30  ·  Best Endless: S{:02}",
+                profile.current_stage + 1,
+                profile.total_stars(),
+                profile.highest_endless_stage.max(10),
+            ),
+            (RepoTab::Codex, true) => format!(
+                "Security Field Guide: {}/10 Einträge freigeschaltet",
+                profile.highest_unlocked_stage.clamp(1, 10)
+            ),
+            (RepoTab::Codex, false) => format!(
+                "Security Field Guide: {}/10 Entries Unlocked",
+                profile.highest_unlocked_stage.clamp(1, 10)
+            ),
+            (RepoTab::Trophies, true) => {
+                "Sammle Trophäen für extra Commits & schalte neue 3D-Hüte für Tux frei!"
+                    .to_string()
+            }
+            (RepoTab::Trophies, false) => {
+                "Unlock Trophies to earn bonus Commits and show off your Open-Source mastery!"
+                    .to_string()
+            }
+            (RepoTab::Settings, true) => {
+                "Tippe auf eine Kachel, um die Einstellung sofort zu ändern.".to_string()
+            }
+            (RepoTab::Settings, false) => {
+                "Tap any tile below to change settings immediately.".to_string()
+            }
+        };
+    }
+}

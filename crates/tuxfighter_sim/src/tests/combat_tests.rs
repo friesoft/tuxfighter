@@ -1,0 +1,564 @@
+use super::*;
+
+#[test]
+fn piercing_railgun_and_explosive_plasma_splash_damage() {
+    let mut app = test_app();
+
+    // 1. Piercing gcc -O3 rail slug punches through front enemy AND hits rear enemy!
+    let front = app
+        .world_mut()
+        .spawn((
+            SwarmUnit::spawn_stats(Team::Enemy, UnitKind::KernelOgre, false, 0.0),
+            SimPosition::new(Vec2::new(-3.0, 2.0)),
+            SimVelocity(Vec2::ZERO),
+        ))
+        .id();
+    let rear = app
+        .world_mut()
+        .spawn((
+            SwarmUnit::spawn_stats(Team::Enemy, UnitKind::KernelOgre, false, 0.0),
+            SimPosition::new(Vec2::new(-3.0, 0.5)),
+            SimVelocity(Vec2::ZERO),
+        ))
+        .id();
+    let start_hp = app.world().get::<SwarmUnit>(front).unwrap().hp;
+    app.world_mut().spawn((
+        Projectile {
+            weapon: WeaponKind::GccRailgun,
+            damage: 40.0,
+            radius: 0.35,
+            speed: 42.0,
+            hardened: false,
+            memory_safe: false,
+            giant: false,
+            ferris_bolt: false,
+            pierce_left: 2,
+            splash_radius: 0.0,
+            hit_entities: Vec::new(),
+            lifetime: 1.0,
+            from_teamup: false,
+            bounces_left: 0,
+            cryo: false,
+            chain_lightning: false,
+            overdrive_rainbow: false,
+        },
+        SimPosition::new(Vec2::new(-3.0, 2.5)),
+        SimVelocity(Vec2::new(0.0, -42.0)),
+    ));
+    for _ in 0..4 {
+        step_fixed(&mut app);
+    }
+    assert!(app.world().get::<SwarmUnit>(front).unwrap().hp < start_hp);
+    assert!(app.world().get::<SwarmUnit>(rear).unwrap().hp < start_hp);
+
+    // 2. Explosive rm -rf plasma orb splashes nearby bystander enemy!
+    let direct = app
+        .world_mut()
+        .spawn((
+            SwarmUnit::spawn_stats(Team::Enemy, UnitKind::KernelOgre, false, 0.0),
+            SimPosition::new(Vec2::new(3.0, 2.0)),
+            SimVelocity(Vec2::ZERO),
+        ))
+        .id();
+    let bystander = app
+        .world_mut()
+        .spawn((
+            SwarmUnit::spawn_stats(Team::Enemy, UnitKind::KernelOgre, false, 0.0),
+            SimPosition::new(Vec2::new(4.6, 2.0)),
+            SimVelocity(Vec2::ZERO),
+        ))
+        .id();
+    app.world_mut().spawn((
+        Projectile {
+            weapon: WeaponKind::RmRfPlasma,
+            damage: 60.0,
+            radius: 0.48,
+            speed: 26.0,
+            hardened: false,
+            memory_safe: false,
+            giant: false,
+            ferris_bolt: false,
+            pierce_left: 0,
+            splash_radius: 2.55,
+            hit_entities: Vec::new(),
+            lifetime: 1.0,
+            from_teamup: false,
+            bounces_left: 0,
+            cryo: false,
+            chain_lightning: false,
+            overdrive_rainbow: false,
+        },
+        SimPosition::new(Vec2::new(3.0, 2.4)),
+        SimVelocity(Vec2::new(0.0, -26.0)),
+    ));
+    step_fixed(&mut app);
+    assert!(app.world().get::<SwarmUnit>(direct).unwrap().hp < start_hp);
+    assert!(
+        app.world().get::<SwarmUnit>(bystander).unwrap().hp < start_hp,
+        "rm -rf Plasma Cannon must deal AoE splash damage to nearby enemies"
+    );
+}
+
+#[test]
+fn solid_wall_blocks_shots_and_can_be_destroyed_and_showcase_pauses_sim() {
+    use crate::components::{LaneObstacle, ShowcaseKind};
+
+    let mut app = test_app();
+    let wall = app
+        .world_mut()
+        .spawn((
+            LaneObstacle {
+                half_extents: Vec2::new(1.4, 0.5),
+                origin_x: 0.0,
+                sway_amplitude: 0.0,
+                sway_speed: 0.0,
+                phase: 0.0,
+                hp: 50.0,
+                max_hp: 50.0,
+                hit_timer: 0.0,
+            },
+            SimPosition::new(Vec2::new(0.0, 2.0)),
+        ))
+        .id();
+    let shielded_enemy = app
+        .world_mut()
+        .spawn((
+            SwarmUnit::spawn_stats(Team::Enemy, UnitKind::KernelOgre, false, 0.0),
+            SimPosition::new(Vec2::new(0.0, 0.5)),
+            SimVelocity(Vec2::ZERO),
+        ))
+        .id();
+    let enemy_start_hp = app.world().get::<SwarmUnit>(shielded_enemy).unwrap().hp;
+
+    // First bolt (30 dmg) is BLOCKED by the solid wall — enemy behind it takes 0 damage!
+    app.world_mut().spawn((
+        Projectile {
+            weapon: WeaponKind::ShPeaShooter,
+            damage: 30.0,
+            radius: 0.28,
+            speed: 32.0,
+            hardened: false,
+            memory_safe: false,
+            giant: false,
+            ferris_bolt: false,
+            pierce_left: 0,
+            splash_radius: 0.0,
+            hit_entities: Vec::new(),
+            lifetime: 1.0,
+            from_teamup: false,
+            bounces_left: 0,
+            cryo: false,
+            chain_lightning: false,
+            overdrive_rainbow: false,
+        },
+        SimPosition::new(Vec2::new(0.0, 2.6)),
+        SimVelocity(Vec2::new(0.0, -32.0)),
+    ));
+    step_fixed(&mut app);
+    assert_eq!(app.world().get::<LaneObstacle>(wall).unwrap().hp, 20.0);
+    assert_eq!(
+        app.world().get::<SwarmUnit>(shielded_enemy).unwrap().hp,
+        enemy_start_hp,
+        "Solid wall must block shots from hitting enemies behind it"
+    );
+
+    // Second bolt (30 dmg) destroys the wall completely!
+    app.world_mut().spawn((
+        Projectile {
+            weapon: WeaponKind::ShPeaShooter,
+            damage: 30.0,
+            radius: 0.28,
+            speed: 32.0,
+            hardened: false,
+            memory_safe: false,
+            giant: false,
+            ferris_bolt: false,
+            pierce_left: 0,
+            splash_radius: 0.0,
+            hit_entities: Vec::new(),
+            lifetime: 1.0,
+            from_teamup: false,
+            bounces_left: 0,
+            cryo: false,
+            chain_lightning: false,
+            overdrive_rainbow: false,
+        },
+        SimPosition::new(Vec2::new(0.0, 2.6)),
+        SimVelocity(Vec2::new(0.0, -32.0)),
+    ));
+    step_fixed(&mut app);
+    assert!(
+        app.world().get_entity(wall).is_err(),
+        "Destroyed solid wall must despawn"
+    );
+
+    // ShowcasePause freezes FixedUpdate elapsed time until dismissed.
+    let before_elapsed = app.world().resource::<MatchStats>().elapsed_secs;
+    app.world_mut()
+        .resource_mut::<ShowcasePause>()
+        .trigger(ShowcaseKind::Weapon(WeaponKind::RmRfPlasma), 5.0);
+    step_fixed(&mut app);
+    assert_eq!(
+        app.world().resource::<MatchStats>().elapsed_secs,
+        before_elapsed,
+        "ShowcasePause must freeze wave simulation"
+    );
+}
+
+#[test]
+fn defenders_intercept_breaching_enemies_and_prevent_instant_loss() {
+    let mut app = test_app();
+    let config = app.world().resource::<SimConfig>().clone();
+    app.world_mut().spawn(PlayerLauncher::default());
+    app.world_mut()
+        .resource_mut::<DefenseGarrison>()
+        .active_count = 3;
+
+    // First breaching heavy enemy takes down 2 Tuxes from the unified squad instead of instant KernelPanic!
+    app.world_mut().spawn((
+        SwarmUnit::spawn_stats(Team::Enemy, UnitKind::BloatwareCube, false, 0.0),
+        SimPosition::new(Vec2::new(0.0, config.player_z - 0.8)),
+        SimVelocity(Vec2::new(0.0, 4.0)),
+    ));
+
+    step_fixed(&mut app);
+    app.update();
+
+    assert_eq!(
+        *app.world().resource::<State<MatchState>>().get(),
+        MatchState::Playing,
+        "Unified Tux Squad must absorb clash and shrink instead of instant KernelPanic"
+    );
+    assert_eq!(app.world().resource::<DefenseGarrison>().active_count, 1);
+
+    // When the last Tux in the squad is taken down (0 remaining), KernelPanic triggers!
+    app.world_mut().spawn((
+        SwarmUnit::spawn_stats(Team::Enemy, UnitKind::TelemetryDrone, false, 0.0),
+        SimPosition::new(Vec2::new(0.0, config.player_z - 0.8)),
+        SimVelocity(Vec2::new(0.0, 4.0)),
+    ));
+    step_fixed(&mut app);
+    app.update();
+
+    assert_eq!(app.world().resource::<DefenseGarrison>().active_count, 0);
+    assert_eq!(
+        *app.world().resource::<State<MatchState>>().get(),
+        MatchState::KernelPanic
+    );
+}
+
+#[test]
+fn scrolling_gate_multiplies_squad_and_vanishes_and_bolts_hit_enemies() {
+    let mut app = test_app();
+    let config = app.world().resource::<SimConfig>().clone();
+    app.world_mut().spawn(PlayerLauncher::default());
+    app.world_mut()
+        .resource_mut::<DefenseGarrison>()
+        .active_count = 4;
+
+    let gate_x2 = app
+        .world_mut()
+        .spawn((
+            Gate {
+                id: 10,
+                kind: GateKind::Multiply(2),
+                half_width: 2.5,
+                depth: 0.8,
+                origin_x: 0.0,
+                sway_amplitude: 0.0,
+                sway_speed: 0.0,
+                phase: 0.0,
+                scroll_speed: 2.5,
+                hit_accumulator: 0.0,
+                row_group: 7,
+                repainted_timer: 0.0,
+                pulse_timer: 0.0,
+                trigger_count: 0,
+            },
+            SimPosition::new(Vec2::new(0.0, config.player_z - 0.85)),
+        ))
+        .id();
+    let sibling_gate = app
+        .world_mut()
+        .spawn((
+            Gate {
+                id: 11,
+                kind: GateKind::Subtract(3),
+                half_width: 2.5,
+                depth: 0.8,
+                origin_x: 4.5,
+                sway_amplitude: 0.0,
+                sway_speed: 0.0,
+                phase: 0.0,
+                scroll_speed: 2.5,
+                hit_accumulator: 0.0,
+                row_group: 7,
+                repainted_timer: 0.0,
+                pulse_timer: 0.0,
+                trigger_count: 0,
+            },
+            SimPosition::new(Vec2::new(4.5, config.player_z - 0.85)),
+        ))
+        .id();
+
+    let enemy = app
+        .world_mut()
+        .spawn((
+            SwarmUnit::spawn_stats(Team::Enemy, UnitKind::TelemetryDrone, false, 0.0),
+            SimPosition::new(Vec2::new(-4.0, 2.0)),
+            SimVelocity(Vec2::ZERO),
+        ))
+        .id();
+    let start_hp = app.world().get::<SwarmUnit>(enemy).unwrap().hp;
+    app.world_mut().spawn((
+        Projectile {
+            weapon: WeaponKind::ShPeaShooter,
+            damage: 25.0,
+            radius: 0.3,
+            speed: 32.0,
+            hardened: false,
+            memory_safe: false,
+            giant: false,
+            ferris_bolt: false,
+            pierce_left: 0,
+            splash_radius: 0.0,
+            hit_entities: Vec::new(),
+            lifetime: 1.0,
+            from_teamup: false,
+            bounces_left: 0,
+            cryo: false,
+            chain_lightning: false,
+            overdrive_rainbow: false,
+        },
+        SimPosition::new(Vec2::new(-4.0, 2.3)),
+        SimVelocity(Vec2::new(0.0, -32.0)),
+    ));
+
+    step_fixed(&mut app);
+
+    assert_eq!(
+        app.world().resource::<DefenseGarrison>().active_count,
+        8,
+        "x2 gate must double the unified Tux Squad from 4 -> 8"
+    );
+    assert!(
+        app.world().get_entity(gate_x2).is_err(),
+        "Applied x2 gate must vanish immediately"
+    );
+    assert!(
+        app.world().get_entity(sibling_gate).is_err(),
+        "Paired sibling gate in the same choice row must vanish cleanly"
+    );
+    let after_hp = app
+        .world()
+        .get::<SwarmUnit>(enemy)
+        .map(|u| u.hp)
+        .unwrap_or(0.0);
+    assert!(
+        after_hp < start_hp,
+        "Swept plasma munition bolt must reliably damage enemies anywhere in the lane"
+    );
+}
+
+#[test]
+fn teamup_mate_actively_attacks_enemies_and_tracks_damage_stats() {
+    let mut app = test_app();
+    app.world_mut().spawn((
+        PlayerLauncher {
+            x: 0.0,
+            ultimate_charge: 100.0,
+            ultimate_max: 100.0,
+            ..Default::default()
+        },
+        SimPosition::new(Vec2::new(0.0, 12.0)),
+    ));
+    let enemy = app
+        .world_mut()
+        .spawn((
+            SwarmUnit::spawn_stats(Team::Enemy, UnitKind::BloatwareCube, false, 0.0),
+            SimPosition::new(Vec2::new(1.5, 4.0)),
+            SimVelocity(Vec2::ZERO),
+        ))
+        .id();
+
+    // Trigger Team-Up Ultimate (default CuteTux + Ferris duo).
+    app.world_mut()
+        .resource_mut::<PlayerInputState>()
+        .trigger_ultimate = true;
+    step_fixed(&mut app);
+
+    assert_eq!(app.world().resource::<MatchStats>().teamup_activations, 1);
+
+    // Step ~1.8s: Ferris mate should hunt the enemy, fire aimed support bolts, animate, and deal damage.
+    let mut saw_attack_anim = false;
+    for _ in 0..108 {
+        step_fixed(&mut app);
+        let mut q = app.world_mut().query::<&SwarmUnit>();
+        for u in q.iter(app.world()) {
+            if u.team == Team::Friendly
+                && matches!(u.kind, UnitKind::Champion(HeroId::Ferris))
+                && u.attack_anim_timer > 0.0
+            {
+                saw_attack_anim = true;
+            }
+        }
+    }
+
+    let stats = app.world().resource::<MatchStats>();
+    assert!(
+        saw_attack_anim,
+        "Team-Up mate should visibly trigger attack animations when attacking"
+    );
+    assert!(
+        stats.teamup_damage_dealt >= 20.0,
+        "Team-Up mate should deal meaningful support damage (got {})",
+        stats.teamup_damage_dealt
+    );
+    let enemy_hp = app
+        .world()
+        .get::<SwarmUnit>(enemy)
+        .map(|u| u.hp)
+        .unwrap_or(0.0);
+    assert!(
+        enemy_hp < 145.0,
+        "Enemy should have taken damage from Team-Up mate (hp={enemy_hp})"
+    );
+}
+
+#[test]
+fn barrels_loot_bug_and_upgrading_gates_work() {
+    let mut app = test_app();
+
+    // 1. Explosive Barrel chain reaction blasts nearby enemies & neighboring barrel!
+    let enemy = app
+        .world_mut()
+        .spawn((
+            SwarmUnit::spawn_stats(Team::Enemy, UnitKind::BloatwareCube, false, 0.0),
+            SimPosition::new(Vec2::new(0.8, 0.0)),
+            SimVelocity(Vec2::ZERO),
+        ))
+        .id();
+    app.world_mut().spawn((
+        crate::components::ExplosiveBarrel::default(),
+        SimPosition::new(Vec2::new(0.0, 0.0)),
+    ));
+    app.world_mut().spawn((
+        Projectile {
+            weapon: WeaponKind::RmRfPlasma,
+            damage: 60.0,
+            radius: 0.4,
+            speed: 26.0,
+            hardened: false,
+            memory_safe: false,
+            giant: false,
+            ferris_bolt: false,
+            pierce_left: 0,
+            splash_radius: 0.0,
+            hit_entities: Vec::new(),
+            lifetime: 1.0,
+            from_teamup: false,
+            bounces_left: 0,
+            cryo: false,
+            chain_lightning: false,
+            overdrive_rainbow: false,
+        },
+        SimPosition::new(Vec2::new(0.0, 0.2)),
+        SimVelocity(Vec2::new(0.0, -26.0)),
+    ));
+    step_fixed(&mut app);
+    assert!(
+        app.world().get::<SwarmUnit>(enemy).is_none(),
+        "Explosive barrel blast (220 dmg) should wipe out nearby BloatwareCube (145 hp)"
+    );
+
+    // 2. Catching Golden Loot Bug awards bonus Commits and upgrades weapon 1 tier!
+    app.world_mut().resource_mut::<DefenseGarrison>().weapon = WeaponKind::PingPistol;
+    app.world_mut().spawn((
+        crate::components::GoldenLootBug {
+            hp: 20.0,
+            ..Default::default()
+        },
+        SimPosition::new(Vec2::new(2.0, 2.0)),
+    ));
+    app.world_mut().spawn((
+        Projectile {
+            weapon: WeaponKind::PingPistol,
+            damage: 30.0,
+            radius: 0.3,
+            speed: 32.0,
+            hardened: false,
+            memory_safe: false,
+            giant: false,
+            ferris_bolt: false,
+            pierce_left: 0,
+            splash_radius: 0.0,
+            hit_entities: Vec::new(),
+            lifetime: 1.0,
+            from_teamup: false,
+            bounces_left: 0,
+            cryo: false,
+            chain_lightning: false,
+            overdrive_rainbow: false,
+        },
+        SimPosition::new(Vec2::new(2.0, 2.2)),
+        SimVelocity(Vec2::new(0.0, -32.0)),
+    ));
+    step_fixed(&mut app);
+    assert_eq!(
+        app.world().resource::<DefenseGarrison>().weapon,
+        WeaponKind::ShPeaShooter
+    );
+    assert!(app.world().resource::<MatchStats>().commits_earned >= 85);
+
+    // 3. Shootable +4 Gate upgrades straight into a x2 Multiplier Gate!
+    let gate_ent = app
+        .world_mut()
+        .spawn((
+            Gate {
+                id: 99,
+                row_group: 99,
+                kind: GateKind::Add(4),
+                half_width: 1.5,
+                depth: 0.5,
+                origin_x: -2.0,
+                sway_amplitude: 0.0,
+                sway_speed: 0.0,
+                phase: 0.0,
+                scroll_speed: 0.0,
+                pulse_timer: 0.0,
+                repainted_timer: 0.0,
+                hit_accumulator: 0.0,
+                trigger_count: 0,
+            },
+            SimPosition::new(Vec2::new(-2.0, 4.0)),
+        ))
+        .id();
+    app.world_mut().spawn((
+        Projectile {
+            weapon: WeaponKind::ShPeaShooter,
+            damage: 35.0,
+            radius: 0.3,
+            speed: 32.0,
+            hardened: false,
+            memory_safe: false,
+            giant: false,
+            ferris_bolt: false,
+            pierce_left: 0,
+            splash_radius: 0.0,
+            hit_entities: Vec::new(),
+            lifetime: 1.0,
+            from_teamup: false,
+            bounces_left: 0,
+            cryo: false,
+            chain_lightning: false,
+            overdrive_rainbow: false,
+        },
+        SimPosition::new(Vec2::new(-2.0, 4.2)),
+        SimVelocity(Vec2::new(0.0, -32.0)),
+    ));
+    step_fixed(&mut app);
+    assert_eq!(
+        app.world().get::<Gate>(gate_ent).unwrap().kind,
+        GateKind::Multiply(2)
+    );
+}
