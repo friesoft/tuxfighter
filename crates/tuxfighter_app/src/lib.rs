@@ -301,6 +301,7 @@ fn handle_stage_and_menu_actions(
                 With<tuxfighter_sim::components::ExplosiveBarrel>,
                 With<tuxfighter_sim::components::GoldenLootBug>,
                 With<tuxfighter_sim::components::RollingBomb>,
+                With<tuxfighter_sim::components::EnemyProjectile>,
             )>,
         )>,
     >,

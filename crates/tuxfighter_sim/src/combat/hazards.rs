@@ -173,7 +173,7 @@ pub fn resolve_barrels_bugs_and_bombs(
                 && unit.hp > 0.0
                 && upos.current.distance_squared(blast_pos) <= r_sq
             {
-                unit.hp -= 220.0;
+                unit.hp -= 340.0;
             }
         }
         // Trigger neighboring barrels in blast radius for epic chain reactions!

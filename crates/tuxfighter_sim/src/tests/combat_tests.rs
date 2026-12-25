@@ -468,7 +468,7 @@ fn barrels_loot_bug_and_upgrading_gates_work() {
     step_fixed(&mut app);
     assert!(
         app.world().get::<SwarmUnit>(enemy).is_none(),
-        "Explosive barrel blast (220 dmg) should wipe out nearby BloatwareCube (145 hp)"
+        "Explosive barrel blast (340 dmg) should wipe out nearby BloatwareCube (240 hp)"
     );
 
     // 2. Catching Golden Loot Bug awards bonus Commits and upgrades weapon 1 tier!
@@ -560,5 +560,120 @@ fn barrels_loot_bug_and_upgrading_gates_work() {
     assert_eq!(
         app.world().get::<Gate>(gate_ent).unwrap().kind,
         GateKind::Multiply(2)
+    );
+}
+
+#[test]
+fn enemy_flanker_steers_away_from_player_fire_line() {
+    use crate::components::{EnemyAiRole, EnemyAiState};
+
+    let mut app = test_app();
+    app.world_mut().spawn(PlayerLauncher {
+        x: 0.0,
+        fire_cooldown: 99.0,
+        ..Default::default()
+    });
+    let flanker = app
+        .world_mut()
+        .spawn((
+            SwarmUnit::spawn_stats(Team::Enemy, UnitKind::TelemetryDrone, false, 0.0),
+            EnemyAiState {
+                role: EnemyAiRole::Flanker,
+                fire_cooldown: 99.0,
+                strafe_phase: 0.0,
+                boss_phase: 0,
+            },
+            SimPosition::new(Vec2::new(0.25, 0.0)),
+            SimVelocity(Vec2::new(0.0, 5.0)),
+        ))
+        .id();
+
+    for _ in 0..12 {
+        step_fixed(&mut app);
+    }
+
+    let x_after = app.world().get::<SimPosition>(flanker).unwrap().current.x;
+    assert!(
+        x_after.abs() > 0.35,
+        "Flanker directly in front of player fire line should evade laterally (got x={x_after})"
+    );
+}
+
+#[test]
+fn enemy_counterfire_damages_squad_and_respects_livepatch_shield() {
+    use crate::components::EnemyProjectile;
+
+    // 1. Without Livepatch Shield: enemy bolt hitting the squad knocks out 1 Tux.
+    let mut app = test_app();
+    app.world_mut().spawn(PlayerLauncher {
+        x: 0.0,
+        fire_cooldown: 99.0,
+        ..Default::default()
+    });
+    {
+        let mut g = app.world_mut().resource_mut::<DefenseGarrison>();
+        g.active_count = 4;
+        g.hardened_timer = 0.0;
+    }
+    let squad_z = app.world().resource::<SimConfig>().player_z - 0.85;
+    app.world_mut().spawn((
+        EnemyProjectile {
+            radius: 0.35,
+            lifetime: 2.0,
+            is_boss_shot: false,
+        },
+        SimPosition::new(Vec2::new(0.0, squad_z - 0.1)),
+        SimVelocity(Vec2::new(0.0, 10.0)),
+    ));
+    step_fixed(&mut app);
+    assert_eq!(
+        app.world().resource::<DefenseGarrison>().active_count,
+        3,
+        "Unshielded Tux squad must lose 1 member to enemy counter-fire"
+    );
+
+    // 2. With Livepatch Shield active: enemy bolt is deflected harmlessly.
+    {
+        let mut g = app.world_mut().resource_mut::<DefenseGarrison>();
+        g.hardened_timer = 5.0;
+    }
+    app.world_mut().spawn((
+        EnemyProjectile {
+            radius: 0.35,
+            lifetime: 2.0,
+            is_boss_shot: true,
+        },
+        SimPosition::new(Vec2::new(0.0, squad_z - 0.1)),
+        SimVelocity(Vec2::new(0.0, 12.0)),
+    ));
+    step_fixed(&mut app);
+    assert_eq!(
+        app.world().resource::<DefenseGarrison>().active_count,
+        3,
+        "Livepatch Shield must deflect enemy counter-fire harmlessly"
+    );
+}
+
+#[test]
+fn squad_dps_scales_with_diminishing_returns_and_difficulty_tiers_scale() {
+    use crate::components::DifficultyMode;
+    use crate::crowd::squad_dps_multiplier;
+
+    let dps_1 = squad_dps_multiplier(1);
+    let dps_8 = squad_dps_multiplier(8);
+    let dps_24 = squad_dps_multiplier(24);
+    assert!(dps_8 > dps_1 && dps_24 > dps_8);
+    // Diminishing returns: jumping 3x from 8 -> 24 yields far less than a 3x multiplier!
+    assert!(
+        dps_24 / dps_8 < 1.5,
+        "squad_dps_multiplier must exhibit diminishing returns ({dps_8} -> {dps_24})"
+    );
+
+    assert!(DifficultyMode::Relaxed.enemy_hp_mult() < DifficultyMode::Standard.enemy_hp_mult());
+    assert!(DifficultyMode::Standard.enemy_hp_mult() < DifficultyMode::RootMode.enemy_hp_mult());
+    assert!(DifficultyMode::Relaxed.spawn_rate_mult() < DifficultyMode::RootMode.spawn_rate_mult());
+    assert!(
+        DifficultyMode::Relaxed.counterfire_rate_mult()
+            < DifficultyMode::RootMode.counterfire_rate_mult()
     );
 }

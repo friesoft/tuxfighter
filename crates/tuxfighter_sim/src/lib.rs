@@ -4,6 +4,7 @@ pub mod components;
 pub mod crowd;
 pub mod cve;
 pub mod endless;
+pub mod enemy_ai;
 pub mod gates;
 pub mod heroes;
 pub mod level;
@@ -66,22 +67,30 @@ impl Plugin for TuxFighterSimPlugin {
             .add_systems(
                 FixedUpdate,
                 (
-                    powerups::tick_powerups,
-                    crowd::update_launcher,
-                    heroes::handle_ultimate_trigger,
-                    tutorial::run_tutorial_director,
-                    gates::update_gates,
-                    crowd::update_obstacles,
-                    crowd::update_arena_hazards_and_drones,
-                    waves::spawn_enemy_waves,
-                    waves::tick_boss_hazard_zones,
-                    crowd::step_crowd_physics,
-                    gates::process_gate_crossings,
-                    powerups::resolve_powerup_crates,
-                    powerups::resolve_weapon_and_cursed_crates,
-                    cve::run_cve_behaviors,
-                    combat::resolve_barrels_bugs_and_bombs,
-                    combat::resolve_combat_and_victory,
+                    (
+                        powerups::tick_powerups,
+                        crowd::update_launcher,
+                        heroes::handle_ultimate_trigger,
+                        tutorial::run_tutorial_director,
+                        gates::update_gates,
+                        crowd::update_obstacles,
+                        crowd::update_arena_hazards_and_drones,
+                        waves::spawn_enemy_waves,
+                        waves::tick_boss_hazard_zones,
+                    )
+                        .chain(),
+                    (
+                        enemy_ai::step_enemy_ai_and_counterfire,
+                        enemy_ai::step_enemy_projectiles,
+                        crowd::step_crowd_physics,
+                        gates::process_gate_crossings,
+                        powerups::resolve_powerup_crates,
+                        powerups::resolve_weapon_and_cursed_crates,
+                        cve::run_cve_behaviors,
+                        combat::resolve_barrels_bugs_and_bombs,
+                        combat::resolve_combat_and_victory,
+                    )
+                        .chain(),
                 )
                     .chain()
                     .run_if(in_state(MatchState::Playing))

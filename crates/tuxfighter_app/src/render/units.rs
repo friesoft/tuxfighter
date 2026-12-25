@@ -561,7 +561,8 @@ pub fn attach_sim_visuals(
     }
 }
 
-/// Attaches sleek, distinct 3D weapon shots for each mid-run weapon:
+/// Attaches sleek, distinct 3D weapon shots for each mid-run weapon AND crimson/magenta
+/// telegraphed enemy counter-fire bolts!
 /// - `ping`: glowing sonar pulse ring
 /// - `sh` / `grep` / `systemd`: tapered glowing plasma-spear dart with pointed nose & white-hot core
 /// - `gcc -O3 Railgun`: golden hypersonic rail beam with shockwave collar ring
@@ -570,7 +571,44 @@ pub fn attach_projectile_visuals(
     mut commands: Commands,
     assets: Res<BattleRenderAssets>,
     new_bolts: Query<(Entity, &Projectile, &SimPosition), Without<ProjectileVisualAttached>>,
+    new_enemy_bolts: Query<
+        (
+            Entity,
+            &tuxfighter_sim::components::EnemyProjectile,
+            &SimPosition,
+        ),
+        Without<ProjectileVisualAttached>,
+    >,
 ) {
+    for (entity, ebolt, pos) in &new_enemy_bolts {
+        let s = if ebolt.is_boss_shot { 1.45 } else { 1.05 };
+        commands
+            .entity(entity)
+            .insert((
+                ProjectileVisualAttached,
+                Transform::from_xyz(pos.current.x, 0.92, pos.current.y).with_scale(Vec3::splat(s)),
+                Visibility::default(),
+            ))
+            .with_children(|parent| {
+                parent.spawn((
+                    NotShadowCaster,
+                    Mesh3d(assets.plasma_orb_mesh.clone()),
+                    MeshMaterial3d(if ebolt.is_boss_shot {
+                        assets.mat_enemy_root2shell.clone()
+                    } else {
+                        assets.mat_enemy_visor.clone()
+                    }),
+                ));
+                parent.spawn((
+                    NotShadowCaster,
+                    RotatingOrnament { speed: 12.0 },
+                    Mesh3d(assets.halo_torus_mesh.clone()),
+                    MeshMaterial3d(assets.mat_monolith_core.clone()),
+                    Transform::from_scale(Vec3::splat(0.88)),
+                ));
+            });
+    }
+
     for (entity, bolt, pos) in &new_bolts {
         let outer_mat = match bolt.weapon {
             WeaponKind::PingPistol => assets.mat_bolt_ping.clone(),

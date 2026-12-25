@@ -27,9 +27,9 @@ pub struct ActivePowerUps {
 
 impl ActivePowerUps {
     pub fn fire_rate_multiplier(&self) -> f32 {
-        let mut mult = if self.overclock_secs > 0.0 { 2.0 } else { 1.0 };
+        let mut mult = if self.overclock_secs > 0.0 { 1.35 } else { 1.0 };
         if self.overdrive_secs > 0.0 {
-            mult *= 1.60;
+            mult *= 1.30;
         }
         if self.memory_leak_secs > 0.0 {
             mult *= 0.60;
@@ -215,20 +215,20 @@ pub fn resolve_powerup_crates(
     for (kind, pos) in triggered {
         stats.crates_opened += 1;
         match kind {
-            PowerUpKind::NiceOverclock => active.overclock_secs = 5.5 * dur_mult,
-            PowerUpKind::TeeTwinStream => active.twin_stream_secs = 6.0 * dur_mult,
+            PowerUpKind::NiceOverclock => active.overclock_secs = 4.5 * dur_mult,
+            PowerUpKind::TeeTwinStream => active.twin_stream_secs = 4.5 * dur_mult,
             PowerUpKind::ChmodGiant => {
-                active.giant_swarm_secs = 5.5 * dur_mult;
+                active.giant_swarm_secs = 4.5 * dur_mult;
                 garrison.active_count = (garrison.active_count + 2).min(garrison.max_slots);
                 for (mut unit, _) in &mut units_q {
                     if unit.team == Team::Friendly {
-                        unit.max_hp *= 1.35;
-                        unit.hp *= 1.35;
+                        unit.max_hp *= 1.25;
+                        unit.hp *= 1.25;
                     }
                 }
             }
             PowerUpKind::LivepatchDrop => {
-                garrison.hardened_timer = garrison.hardened_timer.max(9.0);
+                garrison.hardened_timer = garrison.hardened_timer.max(6.5);
                 garrison.active_count = (garrison.active_count + 1).min(garrison.max_slots);
                 for (mut unit, _) in &mut units_q {
                     if unit.team == Team::Friendly {
@@ -239,7 +239,7 @@ pub fn resolve_powerup_crates(
                     feedback.write(SimFeedback::DefenderDeployed { pos: spos });
                 }
             }
-            PowerUpKind::IptablesFreeze => active.enemy_freeze_secs = 4.0 * dur_mult,
+            PowerUpKind::IptablesFreeze => active.enemy_freeze_secs = 3.5 * dur_mult,
             PowerUpKind::KillallPing => {
                 let mut sum = Vec2::ZERO;
                 let mut count = 0.0;

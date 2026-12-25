@@ -12,6 +12,11 @@ use crate::powerups::ActivePowerUps;
 use crate::seasons::ActiveSeason;
 use crate::spatial_hash::SpatialHashGrid;
 
+/// Logarithmic diminishing-returns DPS scaling so large squads feel rewarding without melting bosses.
+pub fn squad_dps_multiplier(active_count: usize) -> f32 {
+    1.0 + (active_count.max(1) as f32).ln() * 0.55
+}
+
 /// Moves the unified Cute Tux Squad left/right across the vertical scrolling highway, keeps the
 /// visible Tux Squad formation smoothly packed around `launcher.x`, and auto-fires glowing plasma
 /// munition bolts (`Projectile`) straight up the lane.
@@ -146,29 +151,28 @@ pub fn update_launcher(
     // Compute parallel bolt stream offsets from launcher + squad size + active power-ups.
     let base_offsets = upgrades.selected_launcher.volley_offsets();
     let extra_fork = endless.extra_volley_projectiles();
-    let squad_bonus_streams = if garrison.active_count >= 18 {
+    let squad_bonus_streams = if garrison.active_count >= 24 {
         2
-    } else if garrison.active_count >= 9 {
+    } else if garrison.active_count >= 12 {
         1
     } else {
         0
     };
 
-    let mut spawn_offsets: Vec<f32> = Vec::with_capacity(base_offsets.len() * 2 + extra_fork + 2);
+    let mut spawn_offsets: Vec<(f32, f32)> =
+        Vec::with_capacity(base_offsets.len() + extra_fork + 3);
+    for &ox in base_offsets {
+        spawn_offsets.push((ox, 1.0));
+    }
     if powerups.is_twin_stream() {
-        for &ox in base_offsets {
-            spawn_offsets.push(ox - 0.52);
-            spawn_offsets.push(ox + 0.52);
-        }
-    } else {
-        spawn_offsets.extend_from_slice(base_offsets);
+        spawn_offsets.push((0.58, 0.70));
     }
     for i in 0..(extra_fork + squad_bonus_streams) {
         let sign = if i % 2 == 0 { 1.0 } else { -1.0 };
-        spawn_offsets.push(sign * (0.62 + (i as f32) * 0.28));
+        spawn_offsets.push((sign * (0.62 + (i as f32) * 0.28), 0.85));
     }
 
-    // Bolt damage scales with equipped mid-run WeaponKind, squad size, and RunPerks!
+    // Bolt damage scales with equipped mid-run WeaponKind, diminishing-returns squad size, and RunPerks!
     perks.shot_counter = perks.shot_counter.wrapping_add(1);
     let crit_stacks = perks.count(RunPerkKind::ExplosiveCrits);
     let is_explosive_crit = crit_stacks > 0 && perks.shot_counter.is_multiple_of(4);
@@ -177,17 +181,17 @@ pub fn update_launcher(
     let chain_lightning = perks.count(RunPerkKind::ChainLightning) > 0;
     let overdrive_rainbow = powerups.is_overdrive();
 
-    let squad_dmg_mult = 0.68 + (garrison.active_count as f32).powf(0.72) * 0.24;
+    let squad_dmg_mult = squad_dps_multiplier(garrison.active_count);
     let giant = powerups.is_giant_swarm() || perks.count(RunPerkKind::GiantTuxSquad) > 0;
-    let bolt_damage = 11.5
+    let bolt_damage = 11.0
         * weapon.damage_mult()
         * squad_dmg_mult
         * upgrades.unit_hp_mult()
         * perks.damage_mult()
         * endless.dps_mult()
-        * if giant { 1.35 } else { 1.0 }
+        * if giant { 1.25 } else { 1.0 }
         * if is_explosive_crit {
-            1.45 + (crit_stacks as f32 - 1.0) * 0.25
+            1.40 + (crit_stacks as f32 - 1.0) * 0.20
         } else {
             1.0
         };
@@ -202,7 +206,7 @@ pub fn update_launcher(
         crate::components::WeaponKind::GccRailgun => 0.34,
         crate::components::WeaponKind::PingPistol => 0.22,
         _ => 0.28,
-    } * if giant { 1.32 } else { 1.0 };
+    } * if giant { 1.26 } else { 1.0 };
     let hot_livepatch = endless.module_count(KernelModule::LivepatchKernel) > 0;
     let hardened = mods.spawn_hardened
         || garrison.hardened_timer > 0.0
@@ -212,11 +216,11 @@ pub fn update_launcher(
     let pierce_left = weapon.pierce_count() + upgrades.extra_pierce();
     let mut splash_radius = weapon.splash_radius();
     if is_explosive_crit {
-        splash_radius = splash_radius.max(2.65);
+        splash_radius = splash_radius.max(2.45);
     }
 
     let mut fired_any = false;
-    for ox in spawn_offsets {
+    for (ox, stream_dmg_mult) in spawn_offsets {
         let spawn_x = (launcher.x + ox).clamp(
             -(config.lane_half_width - 0.4),
             config.lane_half_width - 0.4,
@@ -226,7 +230,7 @@ pub fn update_launcher(
             commands.spawn((
                 Projectile {
                     weapon,
-                    damage: bolt_damage,
+                    damage: bolt_damage * stream_dmg_mult,
                     radius: bolt_radius,
                     speed: bolt_speed,
                     hardened,
@@ -560,35 +564,31 @@ pub fn step_crowd_physics(
                 (dy, dx)
             }
         } else {
+            let freeze_mult = if frozen_enemies { 0.45 } else { 1.0 };
             let fy = if unit.team == Team::Friendly {
                 -unit.speed * speed_mult
-            } else if frozen_enemies {
-                0.0
             } else if is_boss {
                 // Mobile Boss cruises down to upper-mid lane then steadily pressures closer!
                 if pos.current.y < -3.5 {
-                    unit.speed * 2.1 * speed_mult
+                    unit.speed * 2.1 * speed_mult * freeze_mult
                 } else if pos.current.y < 3.5 {
-                    unit.speed * 0.45 * speed_mult
+                    unit.speed * 0.45 * speed_mult * freeze_mult
                 } else {
-                    unit.speed * 0.85 * speed_mult
+                    unit.speed * 0.85 * speed_mult * freeze_mult
                 }
             } else {
-                unit.speed * enemy_overclock_mult * speed_mult
+                unit.speed * enemy_overclock_mult * speed_mult * freeze_mult
             };
 
             // Friendly units funnel up-lane; mobile Bosses strafe dramatically across the lane;
             // approaching regular enemies gently steer toward the player's Tux Squad.
             let sx = if unit.team == Team::Friendly && pos.current.y < config.enemy_base_z + 5.5 {
                 -pos.current.x * 1.1
-            } else if is_boss && !frozen_enemies {
+            } else if is_boss {
                 let target_x = (elapsed * 0.95).sin() * (config.lane_half_width - 2.3);
-                (target_x - pos.current.x) * 2.1
-            } else if unit.team == Team::Enemy
-                && !frozen_enemies
-                && pos.current.y > config.player_z - 9.5
-            {
-                (player_x - pos.current.x).clamp(-2.8, 2.8) * 0.65
+                (target_x - pos.current.x) * 2.1 * freeze_mult
+            } else if unit.team == Team::Enemy && pos.current.y > config.player_z - 9.5 {
+                (player_x - pos.current.x).clamp(-2.8, 2.8) * 0.65 * freeze_mult
             } else {
                 0.0
             };

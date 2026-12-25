@@ -2,21 +2,23 @@ use bevy::prelude::*;
 use rand::Rng;
 
 use crate::components::{
-    BossHazardZone, BossModifier, DefenseGarrison, EnemyBase, ExplosiveBarrel, GoldenLootBug,
-    MatchStats, PlayerLauncher, RollingBomb, RunPerkKind, SimConfig, SimFeedback, SimPosition,
-    SimVelocity, SwarmUnit, Team, TutorialState, UnitKind, WaveDirector, WavePerkDraft,
+    BossHazardZone, BossModifier, DefenseGarrison, EnemyAiRole, EnemyAiState, EnemyBase,
+    ExplosiveBarrel, GoldenLootBug, MatchStats, PlayerLauncher, RepositoryUpgrades, RollingBomb,
+    RunPerkKind, SimConfig, SimFeedback, SimPosition, SimVelocity, SwarmUnit, Team, TutorialState,
+    UnitKind, WaveDirector, WavePerkDraft,
 };
 use crate::gates::SimRng;
 use crate::powerups::ActivePowerUps;
 
-/// Drives multi-wave stage escalation, heavy mid-wave Juggernauts (`KernelOgre` / `BloatwareCube`),
-/// CVE elites (`Root2Shell` / `Dirty Wrap`), `regreSSHion` surges, Explosive Barrels, Golden Loot
-/// Bug chases, between-wave Perk Card drafts, and mobile 3D Stage Bosses!
+/// Drives multi-wave stage escalation, tactical enemy formations (Shield Phalanx, Pincer Flank,
+/// Blitz Rush), heavy mid-wave Juggernauts (`KernelOgre` / `BloatwareCube`), CVE elites,
+/// Explosive Barrels, Golden Loot Bug chases, between-wave Perk Card drafts, and mobile 3D Bosses!
 #[allow(clippy::too_many_arguments)]
 pub fn spawn_enemy_waves(
     mut commands: Commands,
     time: Res<Time<Fixed>>,
     config: Res<SimConfig>,
+    upgrades: Res<RepositoryUpgrades>,
     powerups: Res<ActivePowerUps>,
     tutorial: Res<TutorialState>,
     mut rng: ResMut<SimRng>,
@@ -27,11 +29,13 @@ pub fn spawn_enemy_waves(
     mut stats: ResMut<MatchStats>,
     mut feedback: MessageWriter<SimFeedback>,
 ) {
-    if powerups.is_enemies_frozen() {
-        return;
-    }
-
-    let dt = time.delta_secs();
+    let freeze_mult = if powerups.is_enemies_frozen() {
+        0.45
+    } else {
+        1.0
+    };
+    let dt = time.delta_secs() * freeze_mult;
+    let spawn_mult = upgrades.difficulty.spawn_rate_mult();
     let mut enemy_count = units_q
         .iter()
         .filter(|(u, _)| u.team == Team::Enemy)
@@ -128,7 +132,7 @@ pub fn spawn_enemy_waves(
                     director.boss_defeated = false;
                     let boss_kind = director.boss_kind;
                     let boss_hp =
-                        (1650.0 + (director.stage_index as f32) * 480.0) * director.enemy_hp_scale;
+                        (2800.0 + (director.stage_index as f32) * 720.0) * director.enemy_hp_scale;
                     director.boss_hp = boss_hp;
                     director.boss_max_hp = boss_hp;
                     director.boss_shield_hp = 0.0;
@@ -143,6 +147,12 @@ pub fn spawn_enemy_waves(
                     let spd = boss_unit.speed;
                     commands.spawn((
                         boss_unit,
+                        EnemyAiState {
+                            role: EnemyAiRole::Vanguard,
+                            fire_cooldown: 2.2,
+                            strafe_phase: 0.0,
+                            boss_phase: 0,
+                        },
                         SimPosition::new(Vec2::new(0.0, config.enemy_base_z + 1.2)),
                         SimVelocity(Vec2::new(0.0, spd)),
                     ));
@@ -155,36 +165,115 @@ pub fn spawn_enemy_waves(
                 }
             }
 
-            // Regular wave spawns with escalating density & enemy tier mix.
-            director.spawn_timer -= dt;
+            // Regular tactical wave spawns (Shield Phalanx, Pincer Flank, Blitz Rush)
+            director.spawn_timer -= dt * spawn_mult.sqrt();
             if director.spawn_timer <= 0.0 {
                 let speed_up = 1.0 - (director.current_wave.saturating_sub(1) as f32) * 0.05;
-                director.spawn_timer = (director.spawn_interval * speed_up.max(0.62)).max(1.85);
-                let count =
-                    (director.wave_size + director.current_wave.saturating_sub(1) / 2).min(11);
-                for _ in 0..count {
-                    if enemy_count >= config.max_units_per_team {
-                        break;
+                director.spawn_timer =
+                    (director.spawn_interval * speed_up.max(0.60) / spawn_mult.max(0.7)).max(1.55);
+                let base_count = (director.wave_size + director.current_wave.saturating_sub(1) / 2)
+                    .min(12) as f32;
+                let count = ((base_count * 1.25 * spawn_mult.sqrt()).round() as usize).clamp(3, 16);
+                let formation = rng.0.random_range(0..3_u8);
+                match formation {
+                    // Formation 0: Shield Phalanx (armored Vanguard front row, Artillery back row)
+                    0 => {
+                        let front = (count / 2).max(1);
+                        for i in 0..count {
+                            if enemy_count >= config.max_units_per_team {
+                                break;
+                            }
+                            enemy_count += 1;
+                            let is_front = i < front;
+                            let lane_idx = if is_front { i } else { i - front };
+                            let lane_total = if is_front { front } else { count - front };
+                            let frac = if lane_total > 1 {
+                                lane_idx as f32 / (lane_total - 1) as f32 - 0.5
+                            } else {
+                                0.0
+                            };
+                            let x = frac * (config.lane_half_width * 1.45);
+                            let z = horizon_pos.y + if is_front { 2.0 } else { 0.4 };
+                            let (kind, role) = if is_front {
+                                (
+                                    if director.current_wave >= 3 && i == 0 {
+                                        UnitKind::KernelOgre
+                                    } else {
+                                        UnitKind::DrmLock
+                                    },
+                                    EnemyAiRole::Vanguard,
+                                )
+                            } else {
+                                (UnitKind::TelemetryDrone, EnemyAiRole::Artillery)
+                            };
+                            spawn_formation_enemy(
+                                &mut commands,
+                                Vec2::new(x, z),
+                                kind,
+                                role,
+                                wave_hp_mult,
+                                &config,
+                                &mut rng.0,
+                            );
+                        }
                     }
-                    enemy_count += 1;
-                    let roll: f32 = rng.0.random();
-                    let kind = if director.current_wave >= 4 && roll > 0.86 {
-                        UnitKind::KernelOgre
-                    } else if roll < 0.42 {
-                        UnitKind::TelemetryDrone
-                    } else if roll < 0.74 {
-                        UnitKind::DrmLock
-                    } else {
-                        UnitKind::BloatwareCube
-                    };
-                    spawn_scaled_enemy(
-                        &mut commands,
-                        horizon_pos,
-                        kind,
-                        wave_hp_mult,
-                        &config,
-                        &mut rng.0,
-                    );
+                    // Formation 1: Pincer Flank (left & right edge wings sweeping inward)
+                    1 => {
+                        for i in 0..count {
+                            if enemy_count >= config.max_units_per_team {
+                                break;
+                            }
+                            enemy_count += 1;
+                            let side = if i % 2 == 0 { -1.0_f32 } else { 1.0_f32 };
+                            let rank = (i / 2) as f32;
+                            let x = side * (config.lane_half_width - 1.2 - rank * 0.45);
+                            let z = horizon_pos.y + 0.6 + rank * 1.15;
+                            let kind = if i < 2 && director.current_wave >= 2 {
+                                UnitKind::BloatwareCube
+                            } else {
+                                UnitKind::TelemetryDrone
+                            };
+                            spawn_formation_enemy(
+                                &mut commands,
+                                Vec2::new(x, z),
+                                kind,
+                                EnemyAiRole::Flanker,
+                                wave_hp_mult,
+                                &config,
+                                &mut rng.0,
+                            );
+                        }
+                    }
+                    // Formation 2: Blitz Rush (staggered diagonal echelon of fast Skirmishers)
+                    _ => {
+                        for i in 0..count {
+                            if enemy_count >= config.max_units_per_team {
+                                break;
+                            }
+                            enemy_count += 1;
+                            let frac = if count > 1 {
+                                i as f32 / (count - 1) as f32 - 0.5
+                            } else {
+                                0.0
+                            };
+                            let x = frac * (config.lane_half_width * 1.55);
+                            let z = horizon_pos.y + 0.6 + (i as f32) * 0.55;
+                            let kind = if i % 3 == 0 {
+                                UnitKind::DrmLock
+                            } else {
+                                UnitKind::TelemetryDrone
+                            };
+                            spawn_formation_enemy(
+                                &mut commands,
+                                Vec2::new(x, z),
+                                kind,
+                                EnemyAiRole::Skirmisher,
+                                wave_hp_mult,
+                                &config,
+                                &mut rng.0,
+                            );
+                        }
+                    }
                 }
             }
 
@@ -510,6 +599,41 @@ fn trigger_boss_modifier(
     }
 }
 
+fn spawn_formation_enemy(
+    commands: &mut Commands,
+    raw_pos: Vec2,
+    kind: UnitKind,
+    role: EnemyAiRole,
+    hp_scale: f32,
+    config: &SimConfig,
+    rng: &mut rand_chacha::ChaCha8Rng,
+) {
+    let phase = rng.random_range(0.0..std::f32::consts::TAU);
+    let mut unit = SwarmUnit::spawn_stats(Team::Enemy, kind, false, phase);
+    unit.hp *= hp_scale;
+    unit.max_hp *= hp_scale;
+
+    let pos = Vec2::new(
+        raw_pos.x.clamp(
+            -config.lane_half_width + unit.radius + 0.15,
+            config.lane_half_width - unit.radius - 0.15,
+        ),
+        raw_pos.y,
+    );
+    let speed = unit.speed;
+    commands.spawn((
+        unit,
+        EnemyAiState {
+            role,
+            fire_cooldown: rng.random_range(2.2..4.4),
+            strafe_phase: phase,
+            boss_phase: 0,
+        },
+        SimPosition::new(pos),
+        SimVelocity(Vec2::new(0.0, speed)),
+    ));
+}
+
 fn spawn_scaled_enemy(
     commands: &mut Commands,
     horizon_pos: Vec2,
@@ -518,30 +642,18 @@ fn spawn_scaled_enemy(
     config: &SimConfig,
     rng: &mut rand_chacha::ChaCha8Rng,
 ) {
-    let mut unit = SwarmUnit::spawn_stats(
-        Team::Enemy,
-        kind,
-        false,
-        rng.random_range(0.0..std::f32::consts::TAU),
-    );
-    unit.hp *= hp_scale;
-    unit.max_hp *= hp_scale;
-
-    let spread = (config.lane_half_width - unit.radius - 0.8).max(2.2);
+    let spread = (config.lane_half_width - 1.2).max(2.2);
     let offset_x = rng.random_range(-spread..spread);
     let pos = Vec2::new(
-        (horizon_pos.x + offset_x).clamp(
-            -config.lane_half_width + unit.radius + 0.15,
-            config.lane_half_width - unit.radius - 0.15,
-        ),
+        horizon_pos.x + offset_x,
         horizon_pos.y + 0.6 + rng.random_range(0.0..1.1),
     );
-    let speed = unit.speed;
-    commands.spawn((
-        unit,
-        SimPosition::new(pos),
-        SimVelocity(Vec2::new(0.0, speed)),
-    ));
+    let role = match kind {
+        UnitKind::TelemetryDrone | UnitKind::UafEcho => EnemyAiRole::Skirmisher,
+        UnitKind::Root2ShellElite => EnemyAiRole::Artillery,
+        _ => EnemyAiRole::Vanguard,
+    };
+    spawn_formation_enemy(commands, pos, kind, role, hp_scale, config, rng);
 }
 
 /// Spawns and resolves telegraphed, dodgeable Boss Hazard Zones on the player's lane!

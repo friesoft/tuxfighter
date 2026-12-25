@@ -176,8 +176,9 @@ fn stage1_onboarding_editor_distro_and_firewall_breach_work() {
             &mut powerups,
         );
         assert!(
-            director.enemy_hp_scale < 0.75,
-            "Stage 1 enemy HP scale should be gentle for onboarding"
+            director.enemy_hp_scale < 1.05,
+            "Stage 1 enemy HP scale should remain approachable for onboarding (got {})",
+            director.enemy_hp_scale
         );
         assert_eq!(director.wave_size, 3);
     }
@@ -276,14 +277,21 @@ fn difficulty_modes_and_playable_tutorial_progress_cleanly() {
         difficulty: DifficultyMode::Relaxed,
         ..Default::default()
     };
-    assert!(up.enemy_hp_mult() < 0.8);
-    assert!(up.enemy_speed_mult() < 0.85);
-    assert!(up.debuff_duration_mult() < 0.6);
+    let relaxed_hp = up.enemy_hp_mult();
+    assert!(relaxed_hp < 0.95);
+    assert!(up.enemy_speed_mult() < 0.95);
+    assert!(up.debuff_duration_mult() < 0.65);
+
+    up.difficulty = DifficultyMode::Standard;
+    let std_hp = up.enemy_hp_mult();
+    assert!(std_hp > relaxed_hp);
 
     up.difficulty = DifficultyMode::RootMode;
-    assert!(up.enemy_hp_mult() > 1.25);
-    assert!(up.enemy_speed_mult() > 1.15);
-    assert!(up.commits_bonus_mult() > 1.3);
+    assert!(up.enemy_hp_mult() > std_hp && up.enemy_hp_mult() > 2.0);
+    assert!(up.enemy_speed_mult() > 1.2);
+    assert!(up.difficulty.spawn_rate_mult() > 1.5);
+    assert!(up.difficulty.counterfire_rate_mult() > 1.4);
+    assert!(up.commits_bonus_mult() >= 1.5);
 
     // 2. Stage 0 playable tutorial spawns cleanly and advances through Beat 0 -> Beat 1 on steer.
     let mut app = test_app();

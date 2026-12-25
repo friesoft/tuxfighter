@@ -386,6 +386,18 @@ pub fn interpolate_pickup_crates(
         (
             With<tuxfighter_sim::components::CursedCrate>,
             Without<tuxfighter_sim::components::WeaponCrate>,
+            Without<tuxfighter_sim::components::EnemyProjectile>,
+        ),
+    >,
+    mut enemy_bolts_q: Query<
+        (
+            &tuxfighter_sim::components::EnemyProjectile,
+            &SimPosition,
+            &mut Transform,
+        ),
+        (
+            Without<tuxfighter_sim::components::WeaponCrate>,
+            Without<tuxfighter_sim::components::CursedCrate>,
         ),
     >,
 ) {
@@ -403,5 +415,12 @@ pub fn interpolate_pickup_crates(
         let pulse = 1.0 + (elapsed * 7.5 + p.x).sin() * 0.06;
         tf.translation = Vec3::new(p.x, 0.90 + bob, p.y);
         tf.scale = Vec3::splat(pulse);
+    }
+    for (ebolt, sim_pos, mut tf) in &mut enemy_bolts_q {
+        let p = sim_pos.interpolated(alpha);
+        let base_s = if ebolt.is_boss_shot { 1.45 } else { 1.05 };
+        let pulse = 1.0 + (elapsed * 20.0 + p.x).sin() * 0.12;
+        tf.translation = Vec3::new(p.x, 0.92, p.y);
+        tf.scale = Vec3::splat(base_s * pulse);
     }
 }

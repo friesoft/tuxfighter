@@ -121,11 +121,11 @@ impl RunPerks {
     }
 
     pub fn fire_rate_mult(&self) -> f32 {
-        1.0 + (self.count(RunPerkKind::RapidOverclock) as f32) * 0.32
+        1.0 + (self.count(RunPerkKind::RapidOverclock) as f32) * 0.22
     }
 
     pub fn damage_mult(&self) -> f32 {
-        1.0 + (self.count(RunPerkKind::GiantTuxSquad) as f32) * 0.30
+        1.0 + (self.count(RunPerkKind::GiantTuxSquad) as f32) * 0.22
     }
 
     pub fn drone_count(&self) -> usize {

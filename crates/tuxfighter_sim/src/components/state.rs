@@ -255,25 +255,41 @@ impl DifficultyMode {
 
     pub fn enemy_hp_mult(self) -> f32 {
         match self {
-            DifficultyMode::Relaxed => 0.72,
-            DifficultyMode::Standard => 1.0,
-            DifficultyMode::RootMode => 1.32,
+            DifficultyMode::Relaxed => 0.85,
+            DifficultyMode::Standard => 1.35,
+            DifficultyMode::RootMode => 2.15,
         }
     }
 
     pub fn enemy_speed_mult(self) -> f32 {
         match self {
-            DifficultyMode::Relaxed => 0.80,
+            DifficultyMode::Relaxed => 0.88,
+            DifficultyMode::Standard => 1.05,
+            DifficultyMode::RootMode => 1.24,
+        }
+    }
+
+    pub fn spawn_rate_mult(self) -> f32 {
+        match self {
+            DifficultyMode::Relaxed => 0.90,
+            DifficultyMode::Standard => 1.25,
+            DifficultyMode::RootMode => 1.60,
+        }
+    }
+
+    pub fn counterfire_rate_mult(self) -> f32 {
+        match self {
+            DifficultyMode::Relaxed => 0.70,
             DifficultyMode::Standard => 1.0,
-            DifficultyMode::RootMode => 1.18,
+            DifficultyMode::RootMode => 1.45,
         }
     }
 
     pub fn debuff_mult(self) -> f32 {
         match self {
-            DifficultyMode::Relaxed => 0.55,
+            DifficultyMode::Relaxed => 0.60,
             DifficultyMode::Standard => 1.0,
-            DifficultyMode::RootMode => 1.25,
+            DifficultyMode::RootMode => 1.35,
         }
     }
 
@@ -281,7 +297,7 @@ impl DifficultyMode {
         match self {
             DifficultyMode::Relaxed => 0.90,
             DifficultyMode::Standard => 1.0,
-            DifficultyMode::RootMode => 1.35,
+            DifficultyMode::RootMode => 1.50,
         }
     }
 }

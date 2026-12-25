@@ -159,6 +159,44 @@ pub struct SwarmUnit {
     pub chill_timer: f32,
 }
 
+/// Tactical AI archetype assigned to spawned enemies & formations.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum EnemyAiRole {
+    #[default]
+    Vanguard,
+    Flanker,
+    Skirmisher,
+    Artillery,
+}
+
+/// Per-enemy AI state controlling evasive weaving, counter-fire cooldowns, and Boss phase splits.
+#[derive(Component, Debug, Clone)]
+pub struct EnemyAiState {
+    pub role: EnemyAiRole,
+    pub fire_cooldown: f32,
+    pub strafe_phase: f32,
+    pub boss_phase: u8,
+}
+
+impl Default for EnemyAiState {
+    fn default() -> Self {
+        Self {
+            role: EnemyAiRole::Vanguard,
+            fire_cooldown: 3.5,
+            strafe_phase: 0.0,
+            boss_phase: 0,
+        }
+    }
+}
+
+/// Telegraphed enemy counter-fire projectile traveling `+Z` toward the player's Tux Squad.
+#[derive(Component, Debug, Clone)]
+pub struct EnemyProjectile {
+    pub radius: f32,
+    pub lifetime: f32,
+    pub is_boss_shot: bool,
+}
+
 impl SwarmUnit {
     pub fn spawn_stats(team: Team, kind: UnitKind, hardened: bool, anim_phase: f32) -> Self {
         let (hp, dps, speed, radius) = match kind {
@@ -167,15 +205,15 @@ impl SwarmUnit {
             UnitKind::MiniFerris => (28.0, 22.0, 5.8, 0.38),
             UnitKind::CompiledTank => (70.0, 20.0, 4.0, 0.50),
             UnitKind::Champion(_) => (320.0, 38.0, 5.4, 0.88),
-            UnitKind::TelemetryDrone => (34.0, 14.0, 5.0, 0.35),
-            UnitKind::DrmLock => (58.0, 18.0, 4.3, 0.42),
-            UnitKind::BloatwareCube => (145.0, 26.0, 3.25, 0.58),
-            UnitKind::KernelOgre => (285.0, 40.0, 2.45, 0.92),
-            UnitKind::Boss(_) => (1650.0, 70.0, 1.05, 1.85),
-            UnitKind::DirtyWrapUnpriv => (32.0, 12.0, 5.1, 0.32),
-            UnitKind::DirtyWrapRoot => (230.0, 46.0, 3.6, 0.70),
-            UnitKind::Root2ShellElite => (260.0, 36.0, 3.4, 0.74),
-            UnitKind::UafEcho => (20.0, 14.0, 6.0, 0.28),
+            UnitKind::TelemetryDrone => (58.0, 16.0, 5.0, 0.35),
+            UnitKind::DrmLock => (105.0, 20.0, 4.3, 0.42),
+            UnitKind::BloatwareCube => (240.0, 28.0, 3.25, 0.58),
+            UnitKind::KernelOgre => (480.0, 44.0, 2.45, 0.92),
+            UnitKind::Boss(_) => (2800.0, 76.0, 1.05, 1.85),
+            UnitKind::DirtyWrapUnpriv => (54.0, 14.0, 5.1, 0.32),
+            UnitKind::DirtyWrapRoot => (380.0, 50.0, 3.6, 0.70),
+            UnitKind::Root2ShellElite => (420.0, 40.0, 3.4, 0.74),
+            UnitKind::UafEcho => (36.0, 16.0, 6.0, 0.28),
         };
         Self {
             team,

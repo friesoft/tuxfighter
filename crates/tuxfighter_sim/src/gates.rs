@@ -59,7 +59,7 @@ pub fn update_gates(
     }
     garrison.gate_wave_timer -= dt;
     if garrison.gate_wave_timer <= 0.0 {
-        garrison.gate_wave_timer = 10.5;
+        garrison.gate_wave_timer = 12.0;
         if active_scrolling < 2 {
             garrison.gate_wave_seq = garrison.gate_wave_seq.wrapping_add(1);
             let seq = garrison.gate_wave_seq;
@@ -71,9 +71,9 @@ pub fn update_gates(
 
             let good_kind = match seq % 4 {
                 0 => GateKind::Multiply(2),
-                1 => GateKind::Add(3),
+                1 => GateKind::Add(2),
                 2 => GateKind::Livepatch,
-                _ => GateKind::Add(4),
+                _ => GateKind::Add(3),
             };
             let risky_kind = match seq % 4 {
                 0 => GateKind::Subtract(4),
