@@ -1,0 +1,428 @@
+"""Generate glossy 9-slice painted UI chrome PNGs, metallic trophy medallions, and
+studio-shaded 3D character/enemy portrait PNGs using vectorized numpy + pure PNG encoding.
+
+Run via Blender's bundled Python (zero display/GPU needed):
+    blender --background --python-exit-code 1 --python tools/blender/gen_ui_art.py
+"""
+
+import math
+import os
+import struct
+import zlib
+import numpy as np
+
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+REPO_ROOT = os.path.abspath(os.path.join(SCRIPT_DIR, "../.."))
+CHROME_DIR = os.path.join(REPO_ROOT, "assets/ui/chrome")
+MEDAL_DIR = os.path.join(REPO_ROOT, "assets/ui/medallions")
+PORTRAIT_DIR = os.path.join(REPO_ROOT, "assets/ui/portraits")
+
+
+def save_png_rgba(path: str, img: np.ndarray) -> None:
+    """Write an (H, W, 4) float32 [0..1] RGBA array to a valid PNG file."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    h, w, _ = img.shape
+    u8 = np.clip(img * 255.0 + 0.5, 0, 255).astype(np.uint8)
+    raw = b"".join(b"\x00" + u8[y].tobytes() for y in range(h))
+
+    def chunk(ctype: bytes, data: bytes) -> bytes:
+        return (
+            struct.pack(">I", len(data))
+            + ctype
+            + data
+            + struct.pack(">I", zlib.crc32(ctype + data) & 0xFFFFFFFF)
+        )
+
+    ihdr = struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)
+    png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b"")
+    with open(path, "wb") as f:
+        f.write(png)
+
+
+def make_grid(w: int, h: int):
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32)
+    return x + 0.5, y + 0.5
+
+
+def sd_rounded_box(px, py, cx, cy, hx, hy, r):
+    dx = np.abs(px - cx) - (hx - r)
+    dy = np.abs(py - cy) - (hy - r)
+    return np.hypot(np.maximum(dx, 0.0), np.maximum(dy, 0.0)) + np.minimum(np.maximum(dx, dy), 0.0) - r
+
+
+def sd_circle(px, py, cx, cy, r):
+    return np.hypot(px - cx, py - cy) - r
+
+
+def sd_ellipse(px, py, cx, cy, rx, ry):
+    nx = (px - cx) / max(rx, 1e-4)
+    ny = (py - cy) / max(ry, 1e-4)
+    return (np.hypot(nx, ny) - 1.0) * min(rx, ry)
+
+
+def sd_segment(px, py, ax, ay, bx, by, r):
+    pax, pay = px - ax, py - ay
+    bax, bay = bx - ax, by - ay
+    denom = max(bax * bax + bay * bay, 1e-5)
+    t = np.clip((pax * bax + pay * bay) / denom, 0.0, 1.0)
+    return np.hypot(pax - bax * t, pay - bay * t) - r
+
+
+def sd_triangle(px, py, ax, ay, bx, by, cx, cy):
+    # Signed distance via edge cross products (CCW winding)
+    def edge(x0, y0, x1, y1):
+        ex, ey = x1 - x0, y1 - y0
+        wx, wy = px - x0, py - y0
+        denom = max(ex * ex + ey * ey, 1e-5)
+        t = np.clip((wx * ex + wy * ey) / denom, 0.0, 1.0)
+        d = np.hypot(wx - ex * t, wy - ey * t)
+        s = ex * wy - ey * wx
+        return d, s
+
+    d0, s0 = edge(ax, ay, bx, by)
+    d1, s1 = edge(bx, by, cx, cy)
+    d2, s2 = edge(cx, cy, ax, ay)
+    d = np.minimum(np.minimum(d0, d1), d2)
+    inside = ((s0 >= 0) & (s1 >= 0) & (s2 >= 0)) | ((s0 <= 0) & (s1 <= 0) & (s2 <= 0))
+    return np.where(inside, -d, d)
+
+
+def sd_star(px, py, cx, cy, r_outer, r_inner, points=5, rot=-math.pi * 0.5):
+    # Exact 5-point star via union of center-to-vertex triangles (crisp straight edges!)
+    d = np.full_like(px, 1e6, dtype=np.float32)
+    step = math.tau / points
+    for i in range(points):
+        a_out = rot + i * step
+        a_prev = a_out - step * 0.5
+        a_next = a_out + step * 0.5
+        ox, oy = cx + math.cos(a_out) * r_outer, cy + math.sin(a_out) * r_outer
+        px0, py0 = cx + math.cos(a_prev) * r_inner, cy + math.sin(a_prev) * r_inner
+        nx0, ny0 = cx + math.cos(a_next) * r_inner, cy + math.sin(a_next) * r_inner
+        d = np.minimum(d, sd_triangle(px, py, cx, cy, px0, py0, ox, oy))
+        d = np.minimum(d, sd_triangle(px, py, cx, cy, ox, oy, nx0, ny0))
+    return d
+
+
+def alpha_from_sd(sd, feather=1.1):
+    return np.clip(0.5 - sd / feather, 0.0, 1.0)
+
+
+def blend_over(dst: np.ndarray, rgb, alpha: np.ndarray) -> np.ndarray:
+    a = np.clip(alpha, 0.0, 1.0)[..., None]
+    src_rgb = np.asarray(rgb, dtype=np.float32)
+    if src_rgb.ndim == 1:
+        src_rgb = src_rgb[None, None, :]
+    out_a = a + dst[..., 3:4] * (1.0 - a)
+    safe_a = np.maximum(out_a, 1e-5)
+    out_rgb = (src_rgb * a + dst[..., :3] * dst[..., 3:4] * (1.0 - a)) / safe_a
+    return np.concatenate([out_rgb, out_a], axis=-1)
+
+
+def shade_sphere(canvas, px, py, cx, cy, rx, ry, base_rgb, rim_rgb=(0.55, 0.90, 1.0), spec=0.45, outline_rgb=None):
+    sd = sd_ellipse(px, py, cx, cy, rx, ry)
+    if outline_rgb is not None:
+        oa = alpha_from_sd(sd - 2.2)
+        canvas = blend_over(canvas, outline_rgb, oa)
+    nx = np.clip((px - cx) / max(rx, 1e-4), -1.0, 1.0)
+    ny = np.clip((py - cy) / max(ry, 1e-4), -1.0, 1.0)
+    nz = np.sqrt(np.clip(1.0 - nx * nx - ny * ny, 0.0, 1.0))
+    # Studio 3-point lighting: upper-left key + cool back rim
+    lx, ly, lz = -0.45, -0.58, 0.68
+    ndotl = np.clip(nx * lx + ny * ly + nz * lz, 0.0, 1.0)
+    hx, hy, hz = lx * 0.5, ly * 0.5, (lz + 1.0) * 0.5
+    hlen = math.sqrt(hx * hx + hy * hy + hz * hz)
+    ndoth = np.clip((nx * hx + ny * hy + nz * hz) / hlen, 0.0, 1.0)
+    rim = np.power(np.clip(1.0 - nz, 0.0, 1.0), 2.4) * np.clip(0.35 + 0.65 * (nx * 0.6 - ny * 0.4), 0.0, 1.0)
+    base = np.asarray(base_rgb, dtype=np.float32)[None, None, :]
+    rim_c = np.asarray(rim_rgb, dtype=np.float32)[None, None, :]
+    col = base * (0.42 + 0.72 * ndotl[..., None]) + rim_c * (rim[..., None] * 0.52)
+    col += (np.power(ndoth, 18.0) * spec)[..., None]
+    col = np.clip(col, 0.0, 1.0)
+    return blend_over(canvas, col, alpha_from_sd(sd))
+
+
+# ---- 1. Painted 9-Slice UI Chrome ----
+def build_chrome_panel(name: str, top_rgb, bot_rgb, border_top, border_bot, inner_glow, alpha_fill=0.95, radius=18.0):
+    w, h = 96, 96
+    px, py = make_grid(w, h)
+    canvas = np.zeros((h, w, 4), dtype=np.float32)
+
+    # Soft dark drop shadow rim
+    sd_outer = sd_rounded_box(px, py, w * 0.5, h * 0.5 + 1.5, w * 0.5 - 2.0, h * 0.5 - 3.0, radius)
+    canvas = blend_over(canvas, (0.01, 0.02, 0.05), alpha_from_sd(sd_outer, 2.6) * 0.58)
+
+    # Beveled metallic outer border
+    sd_main = sd_rounded_box(px, py, w * 0.5, h * 0.5 - 0.5, w * 0.5 - 2.5, h * 0.5 - 3.0, radius)
+    v = np.clip(py / h, 0.0, 1.0)[..., None]
+    bcol = np.asarray(border_top)[None, None, :] * (1.0 - v) + np.asarray(border_bot)[None, None, :] * v
+    canvas = blend_over(canvas, bcol, alpha_from_sd(sd_main, 1.0))
+
+    # Inner painted gradient fill
+    sd_in = sd_rounded_box(px, py, w * 0.5, h * 0.5 - 0.5, w * 0.5 - 5.5, h * 0.5 - 6.0, max(4.0, radius - 3.0))
+    fcol = np.asarray(top_rgb)[None, None, :] * (1.0 - v) + np.asarray(bot_rgb)[None, None, :] * v
+    # Crisp glossy top sheen band
+    sheen = np.exp(-np.power((py - 12.0) / 14.0, 2.0)) * 0.22
+    edge_glow = np.exp(-np.maximum(-sd_in, 0.0) / 6.5) * 0.24
+    fcol = np.clip(fcol + sheen[..., None] + np.asarray(inner_glow)[None, None, :] * edge_glow[..., None], 0.0, 1.0)
+    canvas = blend_over(canvas, fcol, alpha_from_sd(sd_in, 1.0) * alpha_fill)
+
+    # Crisp thin upper bevel highlight
+    sd_hi = sd_rounded_box(px, py, w * 0.5, 11.5, w * 0.5 - 10.0, 2.5, 2.0)
+    canvas = blend_over(canvas, (1.0, 1.0, 1.0), alpha_from_sd(sd_hi, 1.2) * 0.22 * alpha_from_sd(sd_in, 1.0))
+
+    save_png_rgba(os.path.join(CHROME_DIR, f"{name}.png"), canvas)
+
+
+def generate_all_chrome():
+    build_chrome_panel("panel_dark", (0.09, 0.14, 0.25), (0.04, 0.07, 0.14), (0.38, 0.78, 1.0), (0.14, 0.28, 0.52), (0.20, 0.68, 1.0), 0.94, 18.0)
+    build_chrome_panel("panel_accent", (0.11, 0.20, 0.36), (0.05, 0.09, 0.18), (0.48, 0.94, 1.0), (0.22, 0.52, 0.88), (0.35, 0.88, 1.0), 0.95, 18.0)
+    build_chrome_panel("btn_primary", (0.16, 0.84, 0.48), (0.06, 0.46, 0.26), (0.68, 1.0, 0.84), (0.04, 0.28, 0.15), (0.45, 1.0, 0.72), 1.0, 16.0)
+    build_chrome_panel("btn_secondary", (0.24, 0.34, 0.64), (0.11, 0.16, 0.36), (0.64, 0.78, 1.0), (0.09, 0.13, 0.30), (0.40, 0.68, 1.0), 1.0, 16.0)
+    build_chrome_panel("btn_gold", (0.98, 0.76, 0.18), (0.68, 0.40, 0.05), (1.0, 0.95, 0.62), (0.44, 0.24, 0.04), (1.0, 0.88, 0.35), 1.0, 16.0)
+    build_chrome_panel("btn_danger", (0.92, 0.24, 0.36), (0.52, 0.09, 0.18), (1.0, 0.64, 0.72), (0.32, 0.05, 0.11), (1.0, 0.42, 0.52), 1.0, 16.0)
+    build_chrome_panel("stage_badge", (0.10, 0.18, 0.34), (0.04, 0.08, 0.17), (1.0, 0.86, 0.30), (0.24, 0.78, 1.0), (0.45, 0.92, 1.0), 0.96, 20.0)
+    build_chrome_panel("card_frame", (0.11, 0.17, 0.29), (0.06, 0.10, 0.18), (0.36, 0.64, 0.92), (0.15, 0.24, 0.42), (0.24, 0.60, 0.98), 0.94, 14.0)
+
+
+# ---- 2. Metallic Trophy Medallions ----
+def build_medallion(name: str, outer_hi, outer_lo, face_hi, face_lo, ribbon_rgb, star_rgb):
+    w, h = 128, 128
+    px, py = make_grid(w, h)
+    canvas = np.zeros((h, w, 4), dtype=np.float32)
+
+    # Twin bottom ribbons
+    for side in (-1.0, 1.0):
+        sd_r = sd_rounded_box(px, py, 64.0 + side * 18.0, 102.0, 11.0, 22.0, 3.0)
+        v = np.clip((py - 80.0) / 44.0, 0.0, 1.0)[..., None]
+        rc = np.asarray(ribbon_rgb)[None, None, :] * (1.0 - 0.35 * v)
+        canvas = blend_over(canvas, rc, alpha_from_sd(sd_r, 1.1))
+
+    # Drop shadow
+    canvas = blend_over(canvas, (0.01, 0.02, 0.05), alpha_from_sd(sd_circle(px, py, 64.0, 62.0, 48.0), 4.0) * 0.55)
+
+    # Ribbed metallic coin rim
+    cx, cy = 64.0, 56.0
+    ang = np.arctan2(py - cy, px - cx)
+    ribs = np.sin(ang * 24.0) * 1.4
+    sd_coin = np.hypot(px - cx, py - cy) - (45.0 + ribs)
+    grad = np.clip(((px - cx) * -0.5 + (py - cy) * -0.7 + 45.0) / 90.0, 0.0, 1.0)[..., None]
+    rim_col = np.asarray(outer_hi)[None, None, :] * grad + np.asarray(outer_lo)[None, None, :] * (1.0 - grad)
+    canvas = blend_over(canvas, rim_col, alpha_from_sd(sd_coin, 1.0))
+
+    # Smooth beveled inner ring + brushed face
+    sd_bevel = sd_circle(px, py, cx, cy, 38.0)
+    canvas = blend_over(canvas, outer_lo, alpha_from_sd(sd_bevel, 1.0))
+    sd_face = sd_circle(px, py, cx, cy, 34.0)
+    face_col = np.asarray(face_hi)[None, None, :] * grad + np.asarray(face_lo)[None, None, :] * (1.0 - grad)
+    sheen = np.exp(-np.power(((py - 32.0) + (px - 52.0) * 0.35) / 14.0, 2.0)) * 0.28
+    face_col = np.clip(face_col + sheen[..., None], 0.0, 1.0)
+    canvas = blend_over(canvas, face_col, alpha_from_sd(sd_face, 1.0))
+
+    # Embossed central 5-point star + specular glint
+    sd_s = sd_star(px, py, cx, cy, 22.0, 9.5, 5)
+    canvas = blend_over(canvas, outer_lo, alpha_from_sd(sd_s - 1.4, 1.0) * 0.65)
+    star_col = np.asarray(star_rgb)[None, None, :] * (0.75 + 0.35 * grad)
+    canvas = blend_over(canvas, np.clip(star_col, 0.0, 1.0), alpha_from_sd(sd_s, 1.0))
+
+    # Top-left bright specular dot
+    glint = np.exp(-((px - 44.0) ** 2 + (py - 34.0) ** 2) / 56.0) * 0.65
+    canvas = blend_over(canvas, (1.0, 1.0, 1.0), glint * alpha_from_sd(sd_face, 1.0))
+
+    save_png_rgba(os.path.join(MEDAL_DIR, f"{name}.png"), canvas)
+
+
+def generate_all_medallions():
+    build_medallion("medal_locked", (0.34, 0.38, 0.46), (0.14, 0.16, 0.22), (0.24, 0.28, 0.36), (0.10, 0.12, 0.18), (0.22, 0.25, 0.34), (0.42, 0.46, 0.56))
+    build_medallion("medal_bronze", (0.94, 0.64, 0.34), (0.44, 0.24, 0.08), (0.86, 0.50, 0.22), (0.38, 0.18, 0.06), (0.76, 0.22, 0.20), (1.0, 0.84, 0.56))
+    build_medallion("medal_silver", (0.92, 0.96, 1.0), (0.42, 0.48, 0.58), (0.78, 0.85, 0.94), (0.34, 0.42, 0.54), (0.18, 0.50, 0.88), (1.0, 1.0, 1.0))
+    build_medallion("medal_gold", (1.0, 0.92, 0.42), (0.62, 0.38, 0.05), (1.0, 0.80, 0.18), (0.56, 0.30, 0.04), (0.88, 0.16, 0.22), (1.0, 0.98, 0.72))
+    build_medallion("medal_platinum", (0.72, 0.98, 1.0), (0.22, 0.52, 0.78), (0.68, 0.86, 1.0), (0.20, 0.34, 0.68), (0.56, 0.22, 0.94), (0.95, 1.0, 1.0))
+
+
+# ---- 3. Stylized 3D-Shaded Hero & Enemy Portraits (128x128) ----
+def portrait_bg(px, py, top_rgb, bot_rgb, glow_rgb):
+    canvas = np.zeros((128, 128, 4), dtype=np.float32)
+    sd = sd_rounded_box(px, py, 64.0, 64.0, 61.0, 61.0, 22.0)
+    v = np.clip(py / 128.0, 0.0, 1.0)[..., None]
+    col = np.asarray(top_rgb)[None, None, :] * (1.0 - v) + np.asarray(bot_rgb)[None, None, :] * v
+    halo = np.exp(-((px - 64.0) ** 2 + (py - 60.0) ** 2) / 1700.0) * 0.45
+    col = np.clip(col + np.asarray(glow_rgb)[None, None, :] * halo[..., None], 0.0, 1.0)
+    canvas = blend_over(canvas, col, alpha_from_sd(sd, 1.0))
+    # Subtle outer metallic frame ring
+    ring = np.clip(1.0 - np.abs(sd + 2.0) / 1.8, 0.0, 1.0)
+    canvas = blend_over(canvas, glow_rgb, ring * 0.85)
+    return canvas
+
+
+def draw_eyes(c, px, py, lx, rx, y, erx, ery, pupil_rgb=(0.04, 0.06, 0.10), sclera_rgb=(1.0, 1.0, 1.0)):
+    for ex in (lx, rx):
+        c = shade_sphere(c, px, py, ex, y, erx, ery, sclera_rgb, rim_rgb=sclera_rgb, spec=0.2)
+        c = shade_sphere(c, px, py, ex, y + 1.0, erx * 0.56, ery * 0.62, pupil_rgb, rim_rgb=(0.2, 0.3, 0.5), spec=0.7)
+        c = blend_over(c, (1.0, 1.0, 1.0), alpha_from_sd(sd_circle(px, py, ex - erx * 0.25, y - ery * 0.25, erx * 0.24)))
+    return c
+
+
+def generate_portraits():
+    px, py = make_grid(128, 128)
+
+    # 6 Heroes
+    # Cute Tux
+    c = portrait_bg(px, py, (0.08, 0.20, 0.38), (0.03, 0.08, 0.16), (0.24, 0.88, 1.0))
+    c = shade_sphere(c, px, py, 34, 90, 11, 22, (0.08, 0.10, 0.14), (0.4, 0.85, 1.0), 0.35)
+    c = shade_sphere(c, px, py, 94, 90, 11, 22, (0.08, 0.10, 0.14), (0.4, 0.85, 1.0), 0.35)
+    c = shade_sphere(c, px, py, 64, 88, 34, 34, (0.09, 0.11, 0.16), (0.35, 0.85, 1.0), 0.32)
+    c = shade_sphere(c, px, py, 64, 92, 24, 26, (0.97, 0.98, 1.0), (0.8, 0.95, 1.0), 0.25)
+    c = shade_sphere(c, px, py, 64, 52, 27, 25, (0.09, 0.11, 0.16), (0.35, 0.85, 1.0), 0.35)
+    c = blend_over(c, (0.18, 0.88, 1.0), alpha_from_sd(sd_rounded_box(px, py, 64, 72, 24, 6.5, 5.5)))
+    c = draw_eyes(c, px, py, 54, 74, 48, 8.5, 11.5)
+    c = shade_sphere(c, px, py, 64, 61, 14, 7.5, (1.0, 0.66, 0.08), (1.0, 0.92, 0.55), 0.55)
+    save_png_rgba(os.path.join(PORTRAIT_DIR, "hero_tux.png"), c)
+
+    # Ferris (Rust crab)
+    c = portrait_bg(px, py, (0.32, 0.12, 0.06), (0.14, 0.04, 0.03), (1.0, 0.48, 0.18))
+    for s in (-1.0, 1.0):
+        c = shade_sphere(c, px, py, 64 + s * 36, 56, 15, 18, (0.95, 0.34, 0.12), (1.0, 0.78, 0.4), 0.55)
+        c = blend_over(c, (0.14, 0.04, 0.03), alpha_from_sd(sd_triangle(px, py, 64 + s * 36, 54, 64 + s * 28, 36, 64 + s * 44, 36)))
+    c = shade_sphere(c, px, py, 64, 74, 36, 26, (0.94, 0.32, 0.10), (1.0, 0.75, 0.35), 0.5)
+    c = draw_eyes(c, px, py, 48, 80, 48, 8.5, 8.5)
+    save_png_rgba(os.path.join(PORTRAIT_DIR, "hero_ferris.png"), c)
+
+    # Konqi (KDE dragon)
+    c = portrait_bg(px, py, (0.06, 0.28, 0.16), (0.03, 0.11, 0.07), (0.28, 0.96, 0.54))
+    for s in (-1.0, 1.0):
+        c = blend_over(c, (0.98, 0.78, 0.24), alpha_from_sd(sd_triangle(px, py, 64 + s * 14, 32, 64 + s * 30, 14, 64 + s * 28, 42)))
+    c = shade_sphere(c, px, py, 64, 86, 30, 28, (0.16, 0.74, 0.38), (0.55, 1.0, 0.7), 0.38)
+    c = shade_sphere(c, px, py, 64, 52, 26, 24, (0.20, 0.80, 0.42), (0.65, 1.0, 0.75), 0.42)
+    c = shade_sphere(c, px, py, 64, 62, 16, 10, (0.95, 0.92, 0.58), (1.0, 1.0, 0.8), 0.25)
+    c = draw_eyes(c, px, py, 53, 75, 46, 7.5, 9.5)
+    save_png_rgba(os.path.join(PORTRAIT_DIR, "hero_konqi.png"), c)
+
+    # Gopher (Go)
+    c = portrait_bg(px, py, (0.06, 0.22, 0.34), (0.03, 0.10, 0.18), (0.42, 0.88, 1.0))
+    for s in (-1.0, 1.0):
+        c = shade_sphere(c, px, py, 64 + s * 28, 34, 11, 11, (0.34, 0.78, 0.94), (0.8, 0.98, 1.0), 0.35)
+    c = shade_sphere(c, px, py, 64, 72, 34, 42, (0.36, 0.80, 0.96), (0.82, 0.98, 1.0), 0.45)
+    c = draw_eyes(c, px, py, 49, 79, 54, 13.5, 13.5)
+    c = blend_over(c, (1.0, 1.0, 1.0), alpha_from_sd(sd_rounded_box(px, py, 64, 78, 9, 8, 2.5)))
+    c = shade_sphere(c, px, py, 64, 69, 9, 6, (0.28, 0.18, 0.12), (0.7, 0.55, 0.45), 0.65)
+    save_png_rgba(os.path.join(PORTRAIT_DIR, "hero_gopher.png"), c)
+
+    # Wilber (GIMP)
+    c = portrait_bg(px, py, (0.24, 0.18, 0.08), (0.10, 0.07, 0.04), (1.0, 0.78, 0.26))
+    for s in (-1.0, 1.0):
+        c = blend_over(c, (0.46, 0.38, 0.26), alpha_from_sd(sd_triangle(px, py, 64 + s * 16, 36, 64 + s * 40, 22, 64 + s * 32, 54)))
+    c = shade_sphere(c, px, py, 64, 68, 34, 30, (0.48, 0.40, 0.28), (0.98, 0.82, 0.48), 0.35)
+    c = draw_eyes(c, px, py, 51, 77, 56, 11.0, 12.0)
+    c = shade_sphere(c, px, py, 64, 76, 11, 8, (0.08, 0.06, 0.05), (0.5, 0.45, 0.4), 0.75)
+    save_png_rgba(os.path.join(PORTRAIT_DIR, "hero_wilber.png"), c)
+
+    # Beastie (BSD)
+    c = portrait_bg(px, py, (0.34, 0.06, 0.10), (0.14, 0.02, 0.04), (1.0, 0.28, 0.36))
+    for s in (-1.0, 1.0):
+        c = blend_over(c, (1.0, 0.84, 0.26), alpha_from_sd(sd_triangle(px, py, 64 + s * 12, 34, 64 + s * 30, 10, 64 + s * 28, 42)))
+    c = shade_sphere(c, px, py, 64, 70, 32, 32, (0.90, 0.16, 0.20), (1.0, 0.58, 0.52), 0.45)
+    c = draw_eyes(c, px, py, 52, 76, 56, 8.5, 10.5)
+    c = blend_over(c, (1.0, 0.96, 0.92), alpha_from_sd(sd_rounded_box(px, py, 64, 78, 16, 5, 4)))
+    save_png_rgba(os.path.join(PORTRAIT_DIR, "hero_beastie.png"), c)
+
+    # 11 Enemies & Bosses
+    # Telemetry Drone
+    c = portrait_bg(px, py, (0.28, 0.06, 0.10), (0.10, 0.02, 0.05), (1.0, 0.30, 0.36))
+    for s in (-1.0, 1.0):
+        c = blend_over(c, (0.22, 0.26, 0.36), alpha_from_sd(sd_rounded_box(px, py, 64 + s * 34, 42, 16, 4.5, 2.0)))
+    c = shade_sphere(c, px, py, 64, 64, 30, 24, (0.82, 0.14, 0.22), (1.0, 0.55, 0.35), 0.65)
+    c = shade_sphere(c, px, py, 64, 64, 15, 12, (0.06, 0.07, 0.10), (0.8, 0.2, 0.3), 0.3)
+    c = shade_sphere(c, px, py, 64, 64, 9, 9, (1.0, 0.36, 0.12), (1.0, 0.9, 0.4), 0.85)
+    save_png_rgba(os.path.join(PORTRAIT_DIR, "enemy_drone.png"), c)
+
+    # DRM Lock
+    c = portrait_bg(px, py, (0.24, 0.08, 0.24), (0.08, 0.03, 0.10), (0.94, 0.40, 0.96))
+    sd_sh = np.abs(sd_ellipse(px, py, 64, 48, 22, 26)) - 6.0
+    c = blend_over(c, (0.76, 0.82, 0.92), alpha_from_sd(sd_sh) * (py < 66))
+    c = blend_over(c, (0.58, 0.18, 0.50), alpha_from_sd(sd_rounded_box(px, py, 64, 78, 30, 26, 9.0)))
+    c = blend_over(c, (1.0, 0.82, 0.22), alpha_from_sd(sd_circle(px, py, 64, 74, 8.5)))
+    c = blend_over(c, (1.0, 0.82, 0.22), alpha_from_sd(sd_rounded_box(px, py, 64, 86, 4.5, 9.0, 2.0)))
+    save_png_rgba(os.path.join(PORTRAIT_DIR, "enemy_drm_lock.png"), c)
+
+    # Bloatware Cube
+    c = portrait_bg(px, py, (0.20, 0.12, 0.26), (0.07, 0.04, 0.12), (0.98, 0.42, 0.26))
+    c = blend_over(c, (0.22, 0.24, 0.34), alpha_from_sd(sd_rounded_box(px, py, 64, 68, 34, 34, 8.0)))
+    c = blend_over(c, (1.0, 0.32, 0.16), alpha_from_sd(sd_rounded_box(px, py, 64, 58, 26, 12, 4.0)))
+    c = blend_over(c, (0.96, 0.20, 0.46), alpha_from_sd(sd_rounded_box(px, py, 64, 84, 22, 6, 3.0)))
+    save_png_rgba(os.path.join(PORTRAIT_DIR, "enemy_bloatware.png"), c)
+
+    # Kernel Ogre
+    c = portrait_bg(px, py, (0.30, 0.07, 0.09), (0.10, 0.02, 0.04), (1.0, 0.28, 0.30))
+    for s in (-1.0, 1.0):
+        c = blend_over(c, (0.96, 0.22, 0.18), alpha_from_sd(sd_triangle(px, py, 64 + s * 18, 40, 64 + s * 38, 12, 64 + s * 34, 48)))
+    c = shade_sphere(c, px, py, 64, 72, 38, 34, (0.18, 0.16, 0.24), (1.0, 0.32, 0.38), 0.45)
+    c = shade_sphere(c, px, py, 64, 86, 14, 14, (1.0, 0.18, 0.26), (1.0, 0.85, 0.4), 0.8)
+    c = blend_over(c, (1.0, 0.34, 0.16), alpha_from_sd(sd_rounded_box(px, py, 48, 56, 10, 4.5, 2.0)))
+    c = blend_over(c, (1.0, 0.34, 0.16), alpha_from_sd(sd_rounded_box(px, py, 80, 56, 10, 4.5, 2.0)))
+    save_png_rgba(os.path.join(PORTRAIT_DIR, "enemy_kernel_ogre.png"), c)
+
+    # Dirty Wrap (Unpriv & Root)
+    for fname, crown in [("enemy_dirty_unpriv", False), ("enemy_dirty_root", True)]:
+        glow = (1.0, 0.86, 0.22) if crown else (0.58, 0.96, 0.18)
+        c = portrait_bg(px, py, (0.12, 0.24, 0.06), (0.04, 0.10, 0.03), glow)
+        c = shade_sphere(c, px, py, 64, 74, 34, 32, (0.48, 0.90, 0.14) if not crown else (0.38, 0.82, 0.18), glow, 0.45)
+        if crown:
+            c = blend_over(c, (1.0, 0.84, 0.18), alpha_from_sd(sd_triangle(px, py, 40, 44, 48, 18, 58, 44)))
+            c = blend_over(c, (1.0, 0.84, 0.18), alpha_from_sd(sd_triangle(px, py, 54, 44, 64, 14, 74, 44)))
+            c = blend_over(c, (1.0, 0.84, 0.18), alpha_from_sd(sd_triangle(px, py, 70, 44, 80, 18, 88, 44)))
+        c = draw_eyes(c, px, py, 52, 76, 68, 8.5, 9.5, pupil_rgb=(0.98, 0.16, 0.16), sclera_rgb=(0.12, 0.14, 0.10))
+        save_png_rgba(os.path.join(PORTRAIT_DIR, f"{fname}.png"), c)
+
+    # Root2Shell Elite
+    c = portrait_bg(px, py, (0.30, 0.05, 0.20), (0.10, 0.02, 0.08), (1.0, 0.18, 0.68))
+    for s in (-1.0, 1.0):
+        c = blend_over(c, (0.98, 0.12, 0.56), alpha_from_sd(sd_triangle(px, py, 64 + s * 22, 62, 64 + s * 46, 22, 64 + s * 40, 74)))
+    c = shade_sphere(c, px, py, 64, 66, 28, 36, (0.12, 0.10, 0.18), (1.0, 0.24, 0.68), 0.55)
+    c = blend_over(c, (1.0, 0.20, 0.66), alpha_from_sd(sd_rounded_box(px, py, 64, 54, 18, 5.5, 3.0)))
+    save_png_rgba(os.path.join(PORTRAIT_DIR, "enemy_root2shell.png"), c)
+
+    # UAF Echo
+    c = portrait_bg(px, py, (0.18, 0.08, 0.34), (0.06, 0.03, 0.14), (0.72, 0.36, 1.0))
+    c = blend_over(c, (0.68, 0.32, 1.0), alpha_from_sd(sd_triangle(px, py, 64, 16, 28, 66, 100, 66)) * 0.9)
+    c = blend_over(c, (0.50, 0.20, 0.92), alpha_from_sd(sd_triangle(px, py, 64, 112, 28, 66, 100, 66)) * 0.85)
+    c = shade_sphere(c, px, py, 64, 64, 14, 14, (0.92, 0.78, 1.0), (1.0, 1.0, 1.0), 0.8)
+    save_png_rgba(os.path.join(PORTRAIT_DIR, "enemy_uaf_echo.png"), c)
+
+    # Boss: Spider Mech
+    c = portrait_bg(px, py, (0.36, 0.06, 0.08), (0.12, 0.02, 0.03), (1.0, 0.28, 0.22))
+    for s in (-1.0, 1.0):
+        for y0, y1 in [(56, 34), (72, 92)]:
+            c = blend_over(c, (0.90, 0.18, 0.18), alpha_from_sd(sd_segment(px, py, 64 + s * 22, 66, 64 + s * 46, y0, 6.0)))
+            c = blend_over(c, (0.20, 0.22, 0.30), alpha_from_sd(sd_segment(px, py, 64 + s * 46, y0, 64 + s * 54, y1, 5.0)))
+    c = shade_sphere(c, px, py, 64, 66, 32, 28, (0.16, 0.16, 0.22), (1.0, 0.32, 0.26), 0.5)
+    c = shade_sphere(c, px, py, 64, 64, 15, 11, (1.0, 0.16, 0.22), (1.0, 0.85, 0.4), 0.85)
+    save_png_rgba(os.path.join(PORTRAIT_DIR, "boss_spider_mech.png"), c)
+
+    # Boss: DRM Titan
+    c = portrait_bg(px, py, (0.28, 0.08, 0.28), (0.10, 0.03, 0.12), (1.0, 0.78, 0.24))
+    sd_sh = np.abs(sd_ellipse(px, py, 64, 42, 28, 28)) - 8.5
+    c = blend_over(c, (0.84, 0.88, 0.96), alpha_from_sd(sd_sh) * (py < 60))
+    c = shade_sphere(c, px, py, 64, 76, 40, 34, (0.50, 0.14, 0.46), (1.0, 0.82, 0.28), 0.45)
+    c = shade_sphere(c, px, py, 64, 74, 18, 18, (1.0, 0.18, 0.32), (1.0, 0.90, 0.45), 0.8)
+    save_png_rgba(os.path.join(PORTRAIT_DIR, "boss_drm_titan.png"), c)
+
+    # Boss: Root2Shell Overlord
+    c = portrait_bg(px, py, (0.38, 0.04, 0.24), (0.12, 0.02, 0.08), (1.0, 0.20, 0.72))
+    for s in (-1.0, 1.0):
+        c = blend_over(c, (1.0, 0.14, 0.58), alpha_from_sd(sd_triangle(px, py, 64 + s * 18, 52, 64 + s * 52, 12, 64 + s * 44, 68)))
+        c = blend_over(c, (1.0, 0.72, 0.18), alpha_from_sd(sd_triangle(px, py, 64 + s * 16, 86, 64 + s * 42, 68, 64 + s * 36, 98)))
+    c = shade_sphere(c, px, py, 64, 66, 30, 38, (0.12, 0.08, 0.18), (1.0, 0.28, 0.74), 0.55)
+    c = blend_over(c, (1.0, 0.20, 0.72), alpha_from_sd(sd_rounded_box(px, py, 64, 56, 22, 8.0, 4.0)))
+    c = blend_over(c, (1.0, 0.96, 1.0), alpha_from_sd(sd_rounded_box(px, py, 64, 56, 14, 3.0, 2.0)))
+    save_png_rgba(os.path.join(PORTRAIT_DIR, "boss_root2shell.png"), c)
+
+
+def main():
+    generate_all_chrome()
+    generate_all_medallions()
+    generate_portraits()
+    print("Generated painted 9-slice UI chrome, trophy medallions, and 3D-shaded portraits.")
+
+
+if __name__ == "__main__":
+    main()

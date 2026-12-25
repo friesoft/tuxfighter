@@ -27,18 +27,15 @@ pub(crate) fn spawn_tab_codex(scroll: &mut ChildSpawnerCommands, ui_assets: &UiA
             // Prominent 3D Enemy Showroom launch card!
             codex
                 .spawn((
+                    super::sliced_chrome(ui_assets.chrome_btn_danger.clone(), 20.0),
                     Node {
                         width: Val::Percent(100.0),
-                        padding: UiRect::axes(Val::Px(14.0), Val::Px(11.0)),
+                        padding: UiRect::axes(Val::Px(14.0), Val::Px(12.0)),
                         justify_content: JustifyContent::Center,
                         align_items: AlignItems::Center,
                         column_gap: Val::Px(10.0),
-                        border: UiRect::all(Val::Px(2.0)),
-                        border_radius: BorderRadius::all(Val::Px(13.0)),
                         ..default()
                     },
-                    BorderColor::all(Color::srgb(0.98, 0.42, 0.56)),
-                    BackgroundColor(Color::srgb(0.36, 0.11, 0.22)),
                 ))
                 .observe(
                     |_click: On<PointerClick>,
@@ -64,10 +61,12 @@ pub(crate) fn spawn_tab_codex(scroll: &mut ChildSpawnerCommands, ui_assets: &UiA
                             font_size: FontSize::Px(14.5),
                             ..default()
                         },
-                        TextColor(Color::srgb(1.0, 0.90, 0.94)),
+                        TextColor(Color::WHITE),
                     ));
                 });
             for stage_idx in 0..10 {
+                let featured_enemy =
+                    crate::save::SHOWROOM_ENEMIES[stage_idx % crate::save::SHOWROOM_ENEMIES.len()];
                 codex
                     .spawn((
                         CodexCard(stage_idx),
@@ -76,8 +75,9 @@ pub(crate) fn spawn_tab_codex(scroll: &mut ChildSpawnerCommands, ui_assets: &UiA
                             flex_basis: Val::Px(300.0),
                             min_width: Val::Px(240.0),
                             padding: UiRect::all(Val::Px(11.0)),
-                            flex_direction: FlexDirection::Column,
-                            row_gap: Val::Px(5.0),
+                            flex_direction: FlexDirection::Row,
+                            align_items: AlignItems::Center,
+                            column_gap: Val::Px(10.0),
                             border: UiRect::all(Val::Px(1.8)),
                             border_radius: BorderRadius::all(Val::Px(12.0)),
                             ..default()
@@ -86,6 +86,15 @@ pub(crate) fn spawn_tab_codex(scroll: &mut ChildSpawnerCommands, ui_assets: &UiA
                         BackgroundColor(Color::srgb(0.09, 0.14, 0.24)),
                     ))
                     .with_children(|card| {
+                        card.spawn((
+                            ImageNode::new(ui_assets.enemy_portrait(featured_enemy)),
+                            Node {
+                                width: Val::Px(48.0),
+                                height: Val::Px(48.0),
+                                flex_shrink: 0.0,
+                                ..default()
+                            },
+                        ));
                         card.spawn((
                             CodexCardBodyText(stage_idx),
                             Text::new(format!("S{:02}", stage_idx + 1)),

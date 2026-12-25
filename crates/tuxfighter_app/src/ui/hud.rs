@@ -27,6 +27,7 @@ use crate::textures::{
 
 pub fn spawn_hud(
     mut commands: Commands,
+    asset_server: Res<AssetServer>,
     mut fonts: ResMut<Assets<Font>>,
     mut images: ResMut<Assets<Image>>,
 ) {
@@ -42,6 +43,36 @@ pub fn spawn_hud(
         icon_gear: images.add(make_ui_icon_gear()),
         countdown_ring: images.add(make_countdown_ring_texture()),
         distro_wheel: images.add(make_distro_wheel_texture()),
+        chrome_panel_dark: asset_server.load("ui/chrome/panel_dark.png"),
+        chrome_panel_accent: asset_server.load("ui/chrome/panel_accent.png"),
+        chrome_btn_primary: asset_server.load("ui/chrome/btn_primary.png"),
+        chrome_btn_secondary: asset_server.load("ui/chrome/btn_secondary.png"),
+        chrome_btn_gold: asset_server.load("ui/chrome/btn_gold.png"),
+        chrome_btn_danger: asset_server.load("ui/chrome/btn_danger.png"),
+        chrome_stage_badge: asset_server.load("ui/chrome/stage_badge.png"),
+        chrome_card_frame: asset_server.load("ui/chrome/card_frame.png"),
+        medal_locked: asset_server.load("ui/medallions/medal_locked.png"),
+        medal_bronze: asset_server.load("ui/medallions/medal_bronze.png"),
+        medal_silver: asset_server.load("ui/medallions/medal_silver.png"),
+        medal_gold: asset_server.load("ui/medallions/medal_gold.png"),
+        medal_platinum: asset_server.load("ui/medallions/medal_platinum.png"),
+        portrait_tux: asset_server.load("ui/portraits/hero_tux.png"),
+        portrait_ferris: asset_server.load("ui/portraits/hero_ferris.png"),
+        portrait_konqi: asset_server.load("ui/portraits/hero_konqi.png"),
+        portrait_gopher: asset_server.load("ui/portraits/hero_gopher.png"),
+        portrait_wilber: asset_server.load("ui/portraits/hero_wilber.png"),
+        portrait_beastie: asset_server.load("ui/portraits/hero_beastie.png"),
+        portrait_drone: asset_server.load("ui/portraits/enemy_drone.png"),
+        portrait_drm_lock: asset_server.load("ui/portraits/enemy_drm_lock.png"),
+        portrait_bloatware: asset_server.load("ui/portraits/enemy_bloatware.png"),
+        portrait_kernel_ogre: asset_server.load("ui/portraits/enemy_kernel_ogre.png"),
+        portrait_dirty_unpriv: asset_server.load("ui/portraits/enemy_dirty_unpriv.png"),
+        portrait_dirty_root: asset_server.load("ui/portraits/enemy_dirty_root.png"),
+        portrait_root2shell: asset_server.load("ui/portraits/enemy_root2shell.png"),
+        portrait_uaf_echo: asset_server.load("ui/portraits/enemy_uaf_echo.png"),
+        portrait_boss_spider: asset_server.load("ui/portraits/boss_spider_mech.png"),
+        portrait_boss_drm: asset_server.load("ui/portraits/boss_drm_titan.png"),
+        portrait_boss_root2shell: asset_server.load("ui/portraits/boss_root2shell.png"),
     };
 
     // Minimal, uncluttered top HUD bar with crisp procedural icons:
@@ -69,14 +100,13 @@ pub fn spawn_hud(
             })
             .with_children(|left| {
                 left.spawn((
+                    super::sliced_chrome(ui_assets.chrome_btn_secondary.clone(), 16.0),
                     Node {
-                        padding: UiRect::axes(Val::Px(9.0), Val::Px(6.0)),
-                        border_radius: BorderRadius::all(Val::Px(10.0)),
+                        padding: UiRect::axes(Val::Px(11.0), Val::Px(7.0)),
                         align_items: AlignItems::Center,
                         column_gap: Val::Px(5.0),
                         ..default()
                     },
-                    BackgroundColor(Color::srgba(0.10, 0.22, 0.40, 0.88)),
                 ))
                 .observe(
                     |_click: On<PointerClick>, mut queue: ResMut<StageActionQueue>| {
@@ -138,22 +168,14 @@ pub fn spawn_hud(
 
             // Prominent top-middle sticking-out Stage Crest with big Stage number + Wave/Boss bar.
             top.spawn((
+                super::sliced_chrome(ui_assets.chrome_stage_badge.clone(), 22.0),
                 Node {
                     margin: UiRect::top(Val::Px(-6.0)),
-                    padding: UiRect::new(Val::Px(12.0), Val::Px(12.0), Val::Px(5.0), Val::Px(7.0)),
-                    border: UiRect::all(Val::Px(2.0)),
-                    border_radius: BorderRadius {
-                        top_left: Val::Px(8.0).into(),
-                        top_right: Val::Px(8.0).into(),
-                        bottom_left: Val::Px(20.0).into(),
-                        bottom_right: Val::Px(20.0).into(),
-                    },
+                    padding: UiRect::new(Val::Px(14.0), Val::Px(14.0), Val::Px(7.0), Val::Px(9.0)),
                     align_items: AlignItems::Center,
                     column_gap: Val::Px(10.0),
                     ..default()
                 },
-                BorderColor::all(Color::srgba(0.32, 0.88, 1.0, 0.85)),
-                BackgroundColor(Color::srgba(0.05, 0.11, 0.22, 0.94)),
             ))
             .with_children(|crest| {
                 // Sticking-out inner Stage Number medallion.

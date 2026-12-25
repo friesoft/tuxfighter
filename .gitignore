@@ -41,3 +41,4 @@ flatpak-repo/
 platforms/web/e2e/node_modules/
 platforms/web/e2e/test-results/
 platforms/web/e2e/playwright-report/
+__pycache__/

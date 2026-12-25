@@ -5,8 +5,9 @@ use tuxfighter_sim::achievements::{ACHIEVEMENT_CATALOG, AchievementProgress};
 
 use super::{
     AchievementCard, AchievementCardBadge, AchievementCardBarFill, AchievementCardDescText,
-    AchievementCardProgText, LocalizedLabel, PlayGamesUiButton, RepoTab, RepoTabPanel,
-    RepositoryActiveTab, RepositoryMenuOpen, TrophyOverallBarFill, TrophySummaryText, UiAssets,
+    AchievementCardProgText, AchievementMedalImage, LocalizedLabel, PlayGamesUiButton, RepoTab,
+    RepoTabPanel, RepositoryActiveTab, RepositoryMenuOpen, TrophyOverallBarFill, TrophySummaryText,
+    UiAssets,
 };
 use crate::achievements::open_platform_achievements_ui;
 use crate::i18n::{ActiveLanguage, ResolvedLang, UiKey, tr_achievement_desc};
@@ -168,10 +169,12 @@ pub(crate) fn spawn_tab_trophies(scroll: &mut ChildSpawnerCommands, ui_assets: &
                             })
                             .with_children(|left| {
                                 left.spawn((
-                                    ImageNode::new(ui_assets.icon_trophy.clone()),
+                                    AchievementMedalImage(idx),
+                                    ImageNode::new(ui_assets.medal_locked.clone()),
                                     Node {
-                                        width: Val::Px(18.0),
-                                        height: Val::Px(18.0),
+                                        width: Val::Px(38.0),
+                                        height: Val::Px(38.0),
+                                        flex_shrink: 0.0,
                                         ..default()
                                     },
                                 ));
@@ -261,6 +264,8 @@ pub fn sync_visual_achievements_hall(
     active_tab: Res<RepositoryActiveTab>,
     profile: Res<SaveProfile>,
     active_lang: Res<ActiveLanguage>,
+    ui_assets: Res<UiAssets>,
+    mut medal_q: Query<(&AchievementMedalImage, &mut ImageNode)>,
     mut summary_q: Query<
         &mut Text,
         (
@@ -311,6 +316,13 @@ pub fn sync_visual_achievements_hall(
     let is_de = active_lang.is_de();
     let unlocked = profile.achievements.unlocked_count();
     let total = AchievementProgress::total_count().max(1);
+
+    for (medal, mut img) in &mut medal_q {
+        if let Some(def) = ACHIEVEMENT_CATALOG.get(medal.0) {
+            let done = profile.achievements.is_unlocked(def.id);
+            img.image = ui_assets.medal_for_reward(done, def.reward_commits);
+        }
+    }
 
     if let Ok(mut text) = summary_q.single_mut() {
         **text = if is_de {

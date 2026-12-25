@@ -1,6 +1,8 @@
 use bevy::prelude::*;
+use bevy::sprite::{BorderRect, TextureSlicer};
 use bevy::text::{FontSize, FontSource};
-use tuxfighter_sim::components::{DistroKind, EditorPath, HeroId};
+use bevy::ui::widget::NodeImageMode;
+use tuxfighter_sim::components::{BossKind, DistroKind, EditorPath, HeroId, UnitKind};
 
 use crate::i18n::{ActiveLanguage, ResolvedLang, UiKey, tr};
 use crate::save::{TuxHatStyle, TuxScarfStyle};
@@ -50,7 +52,103 @@ pub struct UiAssets {
     pub icon_gear: Handle<Image>,
     pub countdown_ring: Handle<Image>,
     pub distro_wheel: Handle<Image>,
+    // Painted 9-slice UI chrome
+    pub chrome_panel_dark: Handle<Image>,
+    pub chrome_panel_accent: Handle<Image>,
+    pub chrome_btn_primary: Handle<Image>,
+    pub chrome_btn_secondary: Handle<Image>,
+    pub chrome_btn_gold: Handle<Image>,
+    pub chrome_btn_danger: Handle<Image>,
+    pub chrome_stage_badge: Handle<Image>,
+    pub chrome_card_frame: Handle<Image>,
+    // Metallic trophy medallions
+    pub medal_locked: Handle<Image>,
+    pub medal_bronze: Handle<Image>,
+    pub medal_silver: Handle<Image>,
+    pub medal_gold: Handle<Image>,
+    pub medal_platinum: Handle<Image>,
+    // Hero portraits
+    pub portrait_tux: Handle<Image>,
+    pub portrait_ferris: Handle<Image>,
+    pub portrait_konqi: Handle<Image>,
+    pub portrait_gopher: Handle<Image>,
+    pub portrait_wilber: Handle<Image>,
+    pub portrait_beastie: Handle<Image>,
+    // Enemy & Boss portraits
+    pub portrait_drone: Handle<Image>,
+    pub portrait_drm_lock: Handle<Image>,
+    pub portrait_bloatware: Handle<Image>,
+    pub portrait_kernel_ogre: Handle<Image>,
+    pub portrait_dirty_unpriv: Handle<Image>,
+    pub portrait_dirty_root: Handle<Image>,
+    pub portrait_root2shell: Handle<Image>,
+    pub portrait_uaf_echo: Handle<Image>,
+    pub portrait_boss_spider: Handle<Image>,
+    pub portrait_boss_drm: Handle<Image>,
+    pub portrait_boss_root2shell: Handle<Image>,
 }
+
+impl UiAssets {
+    pub fn hero_portrait(&self, hero: HeroId) -> Handle<Image> {
+        match hero {
+            HeroId::CuteTux => self.portrait_tux.clone(),
+            HeroId::Ferris => self.portrait_ferris.clone(),
+            HeroId::Konqi => self.portrait_konqi.clone(),
+            HeroId::Gopher => self.portrait_gopher.clone(),
+            HeroId::Wilber => self.portrait_wilber.clone(),
+            HeroId::Beastie => self.portrait_beastie.clone(),
+        }
+    }
+
+    pub fn enemy_portrait(&self, kind: UnitKind) -> Handle<Image> {
+        match kind {
+            UnitKind::TelemetryDrone => self.portrait_drone.clone(),
+            UnitKind::DrmLock => self.portrait_drm_lock.clone(),
+            UnitKind::BloatwareCube => self.portrait_bloatware.clone(),
+            UnitKind::KernelOgre => self.portrait_kernel_ogre.clone(),
+            UnitKind::DirtyWrapUnpriv => self.portrait_dirty_unpriv.clone(),
+            UnitKind::DirtyWrapRoot => self.portrait_dirty_root.clone(),
+            UnitKind::Root2ShellElite => self.portrait_root2shell.clone(),
+            UnitKind::UafEcho => self.portrait_uaf_echo.clone(),
+            UnitKind::Boss(BossKind::SpiderMech) => self.portrait_boss_spider.clone(),
+            UnitKind::Boss(BossKind::DrmTitan) => self.portrait_boss_drm.clone(),
+            UnitKind::Boss(BossKind::Root2ShellOverlord) => self.portrait_boss_root2shell.clone(),
+            _ => self.portrait_drone.clone(),
+        }
+    }
+
+    pub fn medal_for_reward(&self, unlocked: bool, reward_commits: u32) -> Handle<Image> {
+        if !unlocked {
+            return self.medal_locked.clone();
+        }
+        if reward_commits >= 140 {
+            self.medal_platinum.clone()
+        } else if reward_commits >= 90 {
+            self.medal_gold.clone()
+        } else if reward_commits >= 55 {
+            self.medal_silver.clone()
+        } else {
+            self.medal_bronze.clone()
+        }
+    }
+}
+
+/// Builds a crisp 9-slice painted `ImageNode` so metallic borders & gloss scale cleanly at any size.
+pub(crate) fn sliced_chrome(handle: Handle<Image>, border_px: f32) -> ImageNode {
+    ImageNode::new(handle).with_mode(NodeImageMode::Sliced(TextureSlicer {
+        border: BorderRect::all(border_px),
+        ..default()
+    }))
+}
+
+#[derive(Component)]
+pub struct AchievementMedalImage(pub usize);
+
+#[derive(Component)]
+pub struct ShowroomDragZone;
+
+#[derive(Component)]
+pub struct ShowroomDragHintText;
 
 #[derive(Component, Clone, Copy)]
 pub struct LocalizedLabel(pub UiKey);
@@ -86,6 +184,9 @@ pub struct ShowroomModal {
     pub open: bool,
     pub selected_index: usize,
     pub yaw: f32,
+    pub pitch: f32,
+    pub yaw_velocity: f32,
+    pub dragging: bool,
     pub auto_spin: bool,
 }
 
@@ -95,6 +196,9 @@ impl Default for ShowroomModal {
             open: false,
             selected_index: 0,
             yaw: 0.35,
+            pitch: 0.08,
+            yaw_velocity: 0.0,
+            dragging: false,
             auto_spin: true,
         }
     }
@@ -543,5 +647,64 @@ pub fn sync_localized_labels(
     }
     for (label, mut text) in &mut labels_q {
         **text = tr(active_lang.lang, label.0).to_string();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    const ALL_UI_PNGS: [&str; 30] = [
+        "chrome/panel_dark.png",
+        "chrome/panel_accent.png",
+        "chrome/btn_primary.png",
+        "chrome/btn_secondary.png",
+        "chrome/btn_gold.png",
+        "chrome/btn_danger.png",
+        "chrome/stage_badge.png",
+        "chrome/card_frame.png",
+        "medallions/medal_locked.png",
+        "medallions/medal_bronze.png",
+        "medallions/medal_silver.png",
+        "medallions/medal_gold.png",
+        "medallions/medal_platinum.png",
+        "portraits/hero_tux.png",
+        "portraits/hero_ferris.png",
+        "portraits/hero_konqi.png",
+        "portraits/hero_gopher.png",
+        "portraits/hero_wilber.png",
+        "portraits/hero_beastie.png",
+        "portraits/enemy_drone.png",
+        "portraits/enemy_drm_lock.png",
+        "portraits/enemy_bloatware.png",
+        "portraits/enemy_kernel_ogre.png",
+        "portraits/enemy_dirty_unpriv.png",
+        "portraits/enemy_dirty_root.png",
+        "portraits/enemy_root2shell.png",
+        "portraits/enemy_uaf_echo.png",
+        "portraits/boss_spider_mech.png",
+        "portraits/boss_drm_titan.png",
+        "portraits/boss_root2shell.png",
+    ];
+
+    #[test]
+    fn all_ui_art_pngs_exist_and_have_valid_header() {
+        let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/ui");
+        let mut total_bytes: u64 = 0;
+        for rel in ALL_UI_PNGS {
+            let full = base.join(rel);
+            let data = std::fs::read(&full)
+                .unwrap_or_else(|e| panic!("missing UI PNG {}: {e}", full.display()));
+            assert!(
+                data.len() >= 24 && &data[0..8] == b"\x89PNG\r\n\x1a\n",
+                "invalid PNG header in {}",
+                full.display()
+            );
+            total_bytes += data.len() as u64;
+        }
+        assert!(
+            total_bytes < 4 * 1024 * 1024,
+            "assets/ui exceeds 4 MB budget: {total_bytes} bytes"
+        );
     }
 }

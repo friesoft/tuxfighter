@@ -97,16 +97,13 @@ pub(crate) fn spawn_title_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                 })
                 .with_children(|row| {
                     row.spawn((
+                        super::sliced_chrome(ui_assets.chrome_btn_primary.clone(), 20.0),
                         Node {
-                            padding: UiRect::axes(Val::Px(32.0), Val::Px(14.0)),
-                            border: UiRect::all(Val::Px(2.0)),
-                            border_radius: BorderRadius::all(Val::Px(14.0)),
+                            padding: UiRect::axes(Val::Px(34.0), Val::Px(15.0)),
                             align_items: AlignItems::Center,
                             column_gap: Val::Px(9.0),
                             ..default()
                         },
-                        BorderColor::all(Color::srgb(0.48, 1.0, 0.72)),
-                        BackgroundColor(Color::srgb(0.12, 0.76, 0.44)),
                     ))
                     .observe(
                         |_click: On<PointerClick>, mut queue: ResMut<StageActionQueue>| {
@@ -134,16 +131,13 @@ pub(crate) fn spawn_title_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                     });
 
                     row.spawn((
+                        super::sliced_chrome(ui_assets.chrome_btn_secondary.clone(), 20.0),
                         Node {
-                            padding: UiRect::axes(Val::Px(22.0), Val::Px(14.0)),
-                            border: UiRect::all(Val::Px(2.0)),
-                            border_radius: BorderRadius::all(Val::Px(14.0)),
+                            padding: UiRect::axes(Val::Px(24.0), Val::Px(15.0)),
                             align_items: AlignItems::Center,
                             column_gap: Val::Px(8.0),
                             ..default()
                         },
-                        BorderColor::all(Color::srgb(0.62, 0.56, 1.0)),
-                        BackgroundColor(Color::srgb(0.26, 0.22, 0.54)),
                     ))
                     .observe(
                         |_click: On<PointerClick>, mut queue: ResMut<StageActionQueue>| {
@@ -171,16 +165,13 @@ pub(crate) fn spawn_title_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                     });
 
                     row.spawn((
+                        super::sliced_chrome(ui_assets.chrome_btn_gold.clone(), 20.0),
                         Node {
-                            padding: UiRect::axes(Val::Px(20.0), Val::Px(14.0)),
-                            border: UiRect::all(Val::Px(2.0)),
-                            border_radius: BorderRadius::all(Val::Px(14.0)),
+                            padding: UiRect::axes(Val::Px(22.0), Val::Px(15.0)),
                             align_items: AlignItems::Center,
                             column_gap: Val::Px(8.0),
                             ..default()
                         },
-                        BorderColor::all(Color::srgb(1.0, 0.84, 0.28)),
-                        BackgroundColor(Color::srgb(0.42, 0.28, 0.08)),
                     ))
                     .observe(
                         |_click: On<PointerClick>,
@@ -206,21 +197,18 @@ pub(crate) fn spawn_title_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                                 font_size: FontSize::Px(18.0),
                                 ..default()
                             },
-                            TextColor(Color::srgb(1.0, 0.94, 0.62)),
+                            TextColor(Color::srgb(0.16, 0.08, 0.02)),
                         ));
                     });
 
                     row.spawn((
+                        super::sliced_chrome(ui_assets.chrome_btn_danger.clone(), 20.0),
                         Node {
-                            padding: UiRect::axes(Val::Px(20.0), Val::Px(14.0)),
-                            border: UiRect::all(Val::Px(2.0)),
-                            border_radius: BorderRadius::all(Val::Px(14.0)),
+                            padding: UiRect::axes(Val::Px(22.0), Val::Px(15.0)),
                             align_items: AlignItems::Center,
                             column_gap: Val::Px(8.0),
                             ..default()
                         },
-                        BorderColor::all(Color::srgb(0.98, 0.42, 0.56)),
-                        BackgroundColor(Color::srgb(0.42, 0.12, 0.24)),
                     ))
                     .observe(
                         |_click: On<PointerClick>, mut showroom: ResMut<ShowroomModal>| {
@@ -243,7 +231,7 @@ pub(crate) fn spawn_title_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                                 font_size: FontSize::Px(18.0),
                                 ..default()
                             },
-                            TextColor(Color::srgb(1.0, 0.88, 0.92)),
+                            TextColor(Color::WHITE),
                         ));
                     });
                 });

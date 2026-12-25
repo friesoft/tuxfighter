@@ -107,13 +107,21 @@ pub fn sync_enemy_showroom_stage(
     let dt = time.delta_secs();
     if keys.pressed(KeyCode::ArrowLeft) || keys.pressed(KeyCode::KeyA) {
         showroom.yaw -= dt * 2.2;
+        showroom.yaw_velocity = 0.0;
         showroom.auto_spin = false;
     } else if keys.pressed(KeyCode::ArrowRight) || keys.pressed(KeyCode::KeyD) {
         showroom.yaw += dt * 2.2;
+        showroom.yaw_velocity = 0.0;
         showroom.auto_spin = false;
-    } else if showroom.auto_spin {
-        showroom.yaw += dt * 0.72;
+    } else if !showroom.dragging {
+        if showroom.yaw_velocity.abs() > 0.01 {
+            showroom.yaw += showroom.yaw_velocity * dt;
+            showroom.yaw_velocity *= (-5.5 * dt).exp();
+        } else if showroom.auto_spin {
+            showroom.yaw += dt * 0.68;
+        }
     }
+    showroom.pitch = showroom.pitch.clamp(-0.21, 0.38);
 
     let idx = showroom
         .selected_index
@@ -124,7 +132,8 @@ pub fn sync_enemy_showroom_stage(
 
     if let Ok((model_entity, mut tf, children)) = model_q.single_mut() {
         tf.translation.y = 0.02;
-        tf.rotation = Quat::from_rotation_y(std::f32::consts::PI + showroom.yaw);
+        tf.rotation = Quat::from_rotation_y(std::f32::consts::PI + showroom.yaw)
+            * Quat::from_rotation_x(showroom.pitch);
         tf.scale = Vec3::splat(if unlocked { info.showroom_scale } else { 1.15 });
 
         if *last_displayed != Some((kind, unlocked)) {

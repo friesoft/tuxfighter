@@ -54,19 +54,16 @@ pub(crate) fn spawn_repository_drawer(commands: &mut Commands, ui_assets: &UiAss
         .with_children(|backdrop| {
             backdrop
                 .spawn((
+                    super::sliced_chrome(ui_assets.chrome_panel_dark.clone(), 24.0),
                     Node {
                         width: Val::Percent(96.0),
                         max_width: Val::Px(760.0),
                         max_height: Val::Vh(92.0),
-                        padding: UiRect::all(Val::Px(18.0)),
+                        padding: UiRect::all(Val::Px(20.0)),
                         flex_direction: FlexDirection::Column,
                         row_gap: Val::Px(12.0),
-                        border: UiRect::all(Val::Px(2.0)),
-                        border_radius: BorderRadius::all(Val::Px(20.0)),
                         ..default()
                     },
-                    BorderColor::all(Color::srgba(0.32, 0.82, 1.0, 0.52)),
-                    BackgroundColor(Color::srgb(0.06, 0.10, 0.18)),
                 ))
                 .with_children(|panel| {
                     // Header with Title + Commits/Stars Currency Pills + Start Menu & Resume buttons.
@@ -291,7 +288,7 @@ pub(crate) fn spawn_repository_drawer(commands: &mut Commands, ui_assets: &UiAss
                         })
                         .with_children(|scroll| {
                             tab_upgrades::spawn_tab_upgrades(scroll, ui_assets);
-                            tab_heroes::spawn_tab_heroes(scroll);
+                            tab_heroes::spawn_tab_heroes(scroll, ui_assets);
                             tab_stages::spawn_tab_stages(scroll, ui_assets);
                             tab_codex::spawn_tab_codex(scroll, ui_assets);
                             tab_trophies::spawn_tab_trophies(scroll, ui_assets);

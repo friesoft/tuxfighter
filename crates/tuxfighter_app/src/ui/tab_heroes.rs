@@ -8,12 +8,12 @@ use super::repository::{hat_accent_color, hero_accent_color};
 use super::{
     HatCard, HatCardStatusText, HeroRosterBadgeText, HeroRosterCard, HeroSynergyBannerText,
     RepoTab, RepoTabPanel, RepositoryActiveTab, RepositoryMenuOpen, ScarfCard, ScarfCardStatusText,
-    spawn_localized_btn,
+    UiAssets, spawn_localized_btn,
 };
 use crate::i18n::{ActiveLanguage, UiKey};
 use crate::save::{SaveProfile, TuxHatStyle, TuxScarfStyle, save_profile};
 
-pub(crate) fn spawn_tab_heroes(scroll: &mut ChildSpawnerCommands) {
+pub(crate) fn spawn_tab_heroes(scroll: &mut ChildSpawnerCommands, ui_assets: &UiAssets) {
     // TAB 2: HEROES, TEAM-UPS & 3D TUX COSMETICS (HATS + SCARVES)
     scroll
         .spawn((
@@ -142,18 +142,18 @@ pub(crate) fn spawn_tab_heroes(scroll: &mut ChildSpawnerCommands) {
                             })
                             .with_children(|top| {
                                 top.spawn((
+                                    ImageNode::new(ui_assets.hero_portrait(hero)),
                                     Node {
-                                        width: Val::Px(12.0),
-                                        height: Val::Px(12.0),
-                                        border_radius: BorderRadius::all(Val::Px(6.0)),
+                                        width: Val::Px(46.0),
+                                        height: Val::Px(46.0),
+                                        flex_shrink: 0.0,
                                         ..default()
                                     },
-                                    BackgroundColor(accent),
                                 ));
                                 top.spawn((
                                     Text::new(hero.display_name()),
                                     TextFont {
-                                        font_size: FontSize::Px(14.0),
+                                        font_size: FontSize::Px(14.5),
                                         ..default()
                                     },
                                     TextColor(Color::WHITE),
