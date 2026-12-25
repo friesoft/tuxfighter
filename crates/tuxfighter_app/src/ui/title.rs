@@ -21,11 +21,11 @@ pub(crate) fn spawn_title_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
                 flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(14.0),
-                padding: UiRect::all(Val::Px(24.0)),
+                row_gap: Val::Px(10.0),
+                padding: UiRect::all(Val::Px(20.0)),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.02, 0.05, 0.10, 0.56)),
+            BackgroundColor(Color::srgba(0.02, 0.05, 0.11, 0.68)),
         ))
         .with_children(|title| {
             title.spawn((
@@ -40,7 +40,7 @@ pub(crate) fn spawn_title_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                 LocalizedLabel(UiKey::TitleSubtitle),
                 Text::new("OPEN-SOURCE 3D SQUAD SHOOTER"),
                 TextFont {
-                    font_size: FontSize::Px(14.0),
+                    font_size: FontSize::Px(13.5),
                     ..default()
                 },
                 TextColor(Color::srgb(0.84, 0.90, 0.98)),
@@ -66,13 +66,13 @@ pub(crate) fn spawn_title_overlay(commands: &mut Commands, ui_assets: &UiAssets)
             title
                 .spawn((
                     Node {
-                        padding: UiRect::axes(Val::Px(12.0), Val::Px(5.0)),
+                        padding: UiRect::axes(Val::Px(14.0), Val::Px(6.0)),
                         border: UiRect::all(Val::Px(1.5)),
                         border_radius: BorderRadius::all(Val::Px(999.0)),
                         ..default()
                     },
                     BorderColor::all(Color::srgba(1.0, 0.82, 0.28, 0.72)),
-                    BackgroundColor(Color::srgba(0.14, 0.16, 0.26, 0.86)),
+                    BackgroundColor(Color::srgba(0.10, 0.14, 0.24, 0.90)),
                 ))
                 .with_children(|goal| {
                     goal.spawn((
@@ -86,22 +86,27 @@ pub(crate) fn spawn_title_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                     ));
                 });
 
+            // Vertically aligned equal-size primary action buttons (crisp on phones & desktop).
             title
                 .spawn(Node {
                     margin: UiRect::top(Val::Px(10.0)),
-                    column_gap: Val::Px(14.0),
-                    row_gap: Val::Px(12.0),
-                    flex_wrap: FlexWrap::Wrap,
-                    justify_content: JustifyContent::Center,
+                    width: Val::Px(280.0),
+                    max_width: Val::Percent(92.0),
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::Stretch,
+                    row_gap: Val::Px(10.0),
                     ..default()
                 })
-                .with_children(|row| {
-                    row.spawn((
+                .with_children(|col| {
+                    col.spawn((
                         super::sliced_chrome(ui_assets.chrome_btn_primary.clone(), 20.0),
                         Node {
-                            padding: UiRect::axes(Val::Px(34.0), Val::Px(15.0)),
+                            width: Val::Percent(100.0),
+                            height: Val::Px(52.0),
+                            padding: UiRect::axes(Val::Px(20.0), Val::Px(10.0)),
+                            justify_content: JustifyContent::Center,
                             align_items: AlignItems::Center,
-                            column_gap: Val::Px(9.0),
+                            column_gap: Val::Px(10.0),
                             ..default()
                         },
                     ))
@@ -116,6 +121,7 @@ pub(crate) fn spawn_title_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                             Node {
                                 width: Val::Px(20.0),
                                 height: Val::Px(20.0),
+                                flex_shrink: 0.0,
                                 ..default()
                             },
                         ));
@@ -123,19 +129,22 @@ pub(crate) fn spawn_title_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                             LocalizedLabel(UiKey::PlayTitleBtn),
                             Text::new("PLAY"),
                             TextFont {
-                                font_size: FontSize::Px(20.0),
+                                font_size: FontSize::Px(19.0),
                                 ..default()
                             },
                             TextColor(Color::WHITE),
                         ));
                     });
 
-                    row.spawn((
+                    col.spawn((
                         super::sliced_chrome(ui_assets.chrome_btn_secondary.clone(), 20.0),
                         Node {
-                            padding: UiRect::axes(Val::Px(24.0), Val::Px(15.0)),
+                            width: Val::Percent(100.0),
+                            height: Val::Px(52.0),
+                            padding: UiRect::axes(Val::Px(20.0), Val::Px(10.0)),
+                            justify_content: JustifyContent::Center,
                             align_items: AlignItems::Center,
-                            column_gap: Val::Px(8.0),
+                            column_gap: Val::Px(10.0),
                             ..default()
                         },
                     ))
@@ -150,6 +159,7 @@ pub(crate) fn spawn_title_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                             Node {
                                 width: Val::Px(19.0),
                                 height: Val::Px(19.0),
+                                flex_shrink: 0.0,
                                 ..default()
                             },
                         ));
@@ -157,19 +167,22 @@ pub(crate) fn spawn_title_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                             LocalizedLabel(UiKey::MenuBtn),
                             Text::new("MENU"),
                             TextFont {
-                                font_size: FontSize::Px(20.0),
+                                font_size: FontSize::Px(19.0),
                                 ..default()
                             },
                             TextColor(Color::WHITE),
                         ));
                     });
 
-                    row.spawn((
+                    col.spawn((
                         super::sliced_chrome(ui_assets.chrome_btn_gold.clone(), 20.0),
                         Node {
-                            padding: UiRect::axes(Val::Px(22.0), Val::Px(15.0)),
+                            width: Val::Percent(100.0),
+                            height: Val::Px(52.0),
+                            padding: UiRect::axes(Val::Px(20.0), Val::Px(10.0)),
+                            justify_content: JustifyContent::Center,
                             align_items: AlignItems::Center,
-                            column_gap: Val::Px(8.0),
+                            column_gap: Val::Px(10.0),
                             ..default()
                         },
                     ))
@@ -187,6 +200,7 @@ pub(crate) fn spawn_title_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                             Node {
                                 width: Val::Px(20.0),
                                 height: Val::Px(20.0),
+                                flex_shrink: 0.0,
                                 ..default()
                             },
                         ));
@@ -201,12 +215,15 @@ pub(crate) fn spawn_title_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                         ));
                     });
 
-                    row.spawn((
+                    col.spawn((
                         super::sliced_chrome(ui_assets.chrome_btn_danger.clone(), 20.0),
                         Node {
-                            padding: UiRect::axes(Val::Px(22.0), Val::Px(15.0)),
+                            width: Val::Percent(100.0),
+                            height: Val::Px(52.0),
+                            padding: UiRect::axes(Val::Px(20.0), Val::Px(10.0)),
+                            justify_content: JustifyContent::Center,
                             align_items: AlignItems::Center,
-                            column_gap: Val::Px(8.0),
+                            column_gap: Val::Px(10.0),
                             ..default()
                         },
                     ))
@@ -222,6 +239,7 @@ pub(crate) fn spawn_title_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                             Node {
                                 width: Val::Px(20.0),
                                 height: Val::Px(20.0),
+                                flex_shrink: 0.0,
                                 ..default()
                             },
                         ));
@@ -236,23 +254,28 @@ pub(crate) fn spawn_title_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                     });
                 });
 
-            // Secondary row: Editor Path & Distro Wheel + How To Play briefing.
+            // Secondary row aligned to exact same width (280px) with equal-height painted buttons.
             title
                 .spawn(Node {
-                    column_gap: Val::Px(12.0),
-                    row_gap: Val::Px(10.0),
-                    flex_wrap: FlexWrap::Wrap,
-                    justify_content: JustifyContent::Center,
+                    margin: UiRect::top(Val::Px(4.0)),
+                    width: Val::Px(280.0),
+                    max_width: Val::Percent(92.0),
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::Stretch,
+                    row_gap: Val::Px(8.0),
                     ..default()
                 })
-                .with_children(|row| {
-                    row.spawn((
+                .with_children(|col| {
+                    col.spawn((
+                        super::sliced_chrome(ui_assets.chrome_card_frame.clone(), 16.0),
                         Node {
-                            padding: UiRect::axes(Val::Px(18.0), Val::Px(10.0)),
-                            border_radius: BorderRadius::all(Val::Px(12.0)),
+                            width: Val::Percent(100.0),
+                            height: Val::Px(42.0),
+                            padding: UiRect::axes(Val::Px(16.0), Val::Px(8.0)),
+                            justify_content: JustifyContent::Center,
+                            align_items: AlignItems::Center,
                             ..default()
                         },
-                        BackgroundColor(Color::srgb(0.14, 0.48, 0.68)),
                     ))
                     .observe(
                         |_click: On<PointerClick>, mut wheel: ResMut<DistroWheelModal>| {
@@ -267,58 +290,73 @@ pub(crate) fn spawn_title_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                                 font_size: FontSize::Px(14.0),
                                 ..default()
                             },
-                            TextColor(Color::WHITE),
+                            TextColor(Color::srgb(0.76, 0.94, 1.0)),
                         ));
                     });
 
-                    row.spawn((
-                        Node {
-                            padding: UiRect::axes(Val::Px(18.0), Val::Px(10.0)),
-                            border_radius: BorderRadius::all(Val::Px(12.0)),
-                            ..default()
-                        },
-                        BackgroundColor(Color::srgb(0.20, 0.28, 0.42)),
-                    ))
-                    .observe(
-                        |_click: On<PointerClick>, mut intro: ResMut<IntroModalOpen>| {
-                            intro.0 = true;
-                        },
-                    )
-                    .with_children(|btn| {
-                        btn.spawn((
-                            LocalizedLabel(UiKey::HowToPlayBtn),
-                            Text::new("HOW TO PLAY"),
-                            TextFont {
-                                font_size: FontSize::Px(14.0),
+                    col.spawn(Node {
+                        width: Val::Percent(100.0),
+                        column_gap: Val::Px(8.0),
+                        ..default()
+                    })
+                    .with_children(|pair| {
+                        pair.spawn((
+                            super::sliced_chrome(ui_assets.chrome_card_frame.clone(), 16.0),
+                            Node {
+                                flex_grow: 1.0,
+                                flex_basis: Val::Px(0.0),
+                                height: Val::Px(42.0),
+                                padding: UiRect::axes(Val::Px(10.0), Val::Px(8.0)),
+                                justify_content: JustifyContent::Center,
+                                align_items: AlignItems::Center,
                                 ..default()
                             },
-                            TextColor(Color::WHITE),
-                        ));
-                    });
+                        ))
+                        .observe(
+                            |_click: On<PointerClick>, mut intro: ResMut<IntroModalOpen>| {
+                                intro.0 = true;
+                            },
+                        )
+                        .with_children(|btn| {
+                            btn.spawn((
+                                LocalizedLabel(UiKey::HowToPlayBtn),
+                                Text::new("HOW TO PLAY"),
+                                TextFont {
+                                    font_size: FontSize::Px(13.0),
+                                    ..default()
+                                },
+                                TextColor(Color::WHITE),
+                            ));
+                        });
 
-                    row.spawn((
-                        Node {
-                            padding: UiRect::axes(Val::Px(18.0), Val::Px(10.0)),
-                            border_radius: BorderRadius::all(Val::Px(12.0)),
-                            ..default()
-                        },
-                        BackgroundColor(Color::srgb(0.16, 0.56, 0.44)),
-                    ))
-                    .observe(
-                        |_click: On<PointerClick>, mut queue: ResMut<StageActionQueue>| {
-                            queue.start_tutorial = true;
-                        },
-                    )
-                    .with_children(|btn| {
-                        btn.spawn((
-                            LocalizedLabel(UiKey::PlayTutorialBtn),
-                            Text::new("WARM-UP"),
-                            TextFont {
-                                font_size: FontSize::Px(14.0),
+                        pair.spawn((
+                            super::sliced_chrome(ui_assets.chrome_btn_primary.clone(), 16.0),
+                            Node {
+                                flex_grow: 1.0,
+                                flex_basis: Val::Px(0.0),
+                                height: Val::Px(42.0),
+                                padding: UiRect::axes(Val::Px(10.0), Val::Px(8.0)),
+                                justify_content: JustifyContent::Center,
+                                align_items: AlignItems::Center,
                                 ..default()
                             },
-                            TextColor(Color::WHITE),
-                        ));
+                        ))
+                        .observe(
+                            |_click: On<PointerClick>, mut queue: ResMut<StageActionQueue>| {
+                                queue.start_tutorial = true;
+                            },
+                        )
+                        .with_children(|btn| {
+                            btn.spawn((
+                                LocalizedLabel(UiKey::PlayTutorialBtn),
+                                Text::new("WARM-UP"),
+                                TextFont {
+                                    font_size: FontSize::Px(13.0),
+                                    ..default()
+                                },
+                                TextColor(Color::WHITE),
+                            ));
+                        });
                     });
                 });
         });

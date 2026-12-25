@@ -52,14 +52,16 @@ pub fn step_enemy_ai_and_counterfire(
 
         let chill_mult = if unit.chill_timer > 0.0 { 0.50 } else { 1.0 };
         let eff_dt = dt * freeze_mult * chill_mult;
-        let max_x = (config.lane_half_width - unit.radius - 0.35).max(1.2);
+        let max_x = (config.lane_half_width - unit.radius - 0.85).max(1.2);
 
         // 1. Tactical lateral steering for Flankers, Skirmishers & Artillery
         if pos.current.y > config.enemy_base_z + 2.0 && pos.current.y < config.player_z - 3.5 {
             match ai.role {
                 EnemyAiRole::Flanker => {
                     let dx_fire = pos.current.x - player_x;
-                    let dodge_dir = if dx_fire.abs() < 2.6 {
+                    let dodge_dir = if pos.current.x.abs() > max_x - 0.65 {
+                        -pos.current.x.signum()
+                    } else if dx_fire.abs() < 2.6 {
                         if dx_fire >= 0.0 { 1.0 } else { -1.0 }
                     } else {
                         (elapsed * 2.2 + ai.strafe_phase).sin().signum()
@@ -71,7 +73,9 @@ pub fn step_enemy_ai_and_counterfire(
                 }
                 EnemyAiRole::Skirmisher => {
                     let dx_fire = pos.current.x - player_x;
-                    let evade = if dx_fire.abs() < 2.4 {
+                    let evade = if pos.current.x.abs() > max_x - 0.65 {
+                        -pos.current.x.signum() * 1.85
+                    } else if dx_fire.abs() < 2.4 {
                         (if dx_fire >= 0.0 { 1.0 } else { -1.0 }) * 1.85
                     } else {
                         0.0
@@ -83,9 +87,9 @@ pub fn step_enemy_ai_and_counterfire(
                 }
                 EnemyAiRole::Artillery => {
                     let desired_side = if ai.strafe_phase.sin() >= 0.0 {
-                        config.lane_half_width * 0.45
+                        (config.lane_half_width * 0.45).min(max_x)
                     } else {
-                        -config.lane_half_width * 0.45
+                        -(config.lane_half_width * 0.45).min(max_x)
                     };
                     let target_vx = ((desired_side - pos.current.x).clamp(-1.8, 1.8))
                         * freeze_mult

@@ -513,6 +513,7 @@ pub(crate) fn spawn_intro_modal(commands: &mut Commands) {
                     Node {
                         width: Val::Percent(92.0),
                         max_width: Val::Px(540.0),
+                        max_height: Val::Vh(86.0),
                         padding: UiRect::all(Val::Px(22.0)),
                         flex_direction: FlexDirection::Column,
                         align_items: AlignItems::Center,
@@ -534,14 +535,41 @@ pub(crate) fn spawn_intro_modal(commands: &mut Commands) {
                         TextColor(Color::srgb(0.42, 0.96, 1.0)),
                     ));
                     card.spawn((
-                        IntroBodyText,
-                        Text::new(""),
-                        TextFont {
-                            font_size: FontSize::Px(14.0),
+                        super::ScrollableMenuViewport,
+                        ScrollPosition::default(),
+                        Node {
+                            width: Val::Percent(100.0),
+                            flex_shrink: 1.0,
+                            min_height: Val::Px(0.0),
+                            overflow: Overflow::scroll_y(),
                             ..default()
                         },
-                        TextColor(Color::srgb(0.90, 0.94, 1.0)),
-                    ));
+                    ))
+                    .observe(
+                        |drag: On<bevy::picking::events::PointerDrag>,
+                         mut scroll_q: Query<
+                            (&mut ScrollPosition, &ComputedNode),
+                            With<super::ScrollableMenuViewport>,
+                        >| {
+                            if let Ok((mut sp, computed)) = scroll_q.get_mut(drag.event_target()) {
+                                let max_scroll = ((computed.content_size.y - computed.size.y)
+                                    .max(0.0))
+                                    * computed.inverse_scale_factor;
+                                sp.y = (sp.y - drag.delta.y).clamp(0.0, max_scroll);
+                            }
+                        },
+                    )
+                    .with_children(|scroll| {
+                        scroll.spawn((
+                            IntroBodyText,
+                            Text::new(""),
+                            TextFont {
+                                font_size: FontSize::Px(14.0),
+                                ..default()
+                            },
+                            TextColor(Color::srgb(0.90, 0.94, 1.0)),
+                        ));
+                    });
                     card.spawn((
                         Node {
                             margin: UiRect::top(Val::Px(6.0)),

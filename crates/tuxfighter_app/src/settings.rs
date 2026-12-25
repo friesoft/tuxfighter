@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 use bevy::window::PresentMode;
 use serde::{Deserialize, Serialize};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -230,6 +231,25 @@ pub fn sync_foldable_bridge(mut layout: ResMut<DisplayLayoutInfo>) {
         layout.hinge_rect_norm = update.hinge_rect_norm;
         layout.safe_insets = update.safe_insets;
     }
+}
+
+static PLATFORM_BACK_PRESSED: AtomicBool = AtomicBool::new(false);
+static AT_ROOT_TITLE: AtomicBool = AtomicBool::new(true);
+
+pub fn push_platform_back_pressed() {
+    PLATFORM_BACK_PRESSED.store(true, Ordering::Release);
+}
+
+pub fn take_platform_back_pressed() -> bool {
+    PLATFORM_BACK_PRESSED.swap(false, Ordering::AcqRel)
+}
+
+pub fn set_at_root_title(at_root: bool) {
+    AT_ROOT_TITLE.store(at_root, Ordering::Release);
+}
+
+pub fn is_at_root_title() -> bool {
+    AT_ROOT_TITLE.load(Ordering::Acquire)
 }
 
 /// Applies `AppSettings::frame_rate_mode` to the primary window when changed.

@@ -255,13 +255,13 @@ pub fn setup_render_assets_and_arena(
             .longitudes(16),
     );
     let bolt_mesh = meshes.add(
-        Capsule3d::new(0.055, 0.92)
+        Capsule3d::new(0.115, 0.98)
             .mesh()
             .latitudes(8)
             .longitudes(12),
     );
     let bolt_core_mesh = meshes.add(
-        Capsule3d::new(0.026, 0.78)
+        Capsule3d::new(0.062, 0.84)
             .mesh()
             .latitudes(6)
             .longitudes(10),
@@ -417,50 +417,50 @@ pub fn setup_render_assets_and_arena(
             ..default()
         }),
         mat_bolt_cyan: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.25, 0.92, 1.0),
-            emissive: LinearRgba::rgb(1.2, 4.2, 5.5),
+            base_color: Color::srgb(0.28, 0.96, 1.0),
+            emissive: LinearRgba::rgb(1.6, 5.6, 7.2),
             unlit: true,
             ..default()
         }),
         mat_bolt_gold: materials.add(StandardMaterial {
-            base_color: Color::srgb(1.0, 0.88, 0.32),
-            emissive: LinearRgba::rgb(4.6, 3.2, 0.6),
+            base_color: Color::srgb(1.0, 0.90, 0.28),
+            emissive: LinearRgba::rgb(6.2, 4.4, 0.7),
             unlit: true,
             ..default()
         }),
         mat_bolt_ferris: materials.add(StandardMaterial {
-            base_color: Color::srgb(1.0, 0.45, 0.18),
-            emissive: LinearRgba::rgb(4.6, 1.5, 0.3),
+            base_color: Color::srgb(1.0, 0.42, 0.14),
+            emissive: LinearRgba::rgb(6.2, 1.9, 0.3),
             unlit: true,
             ..default()
         }),
         mat_bolt_ping: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.62, 0.82, 1.0),
-            emissive: LinearRgba::rgb(1.4, 2.2, 3.8),
+            base_color: Color::srgb(0.58, 0.92, 1.0),
+            emissive: LinearRgba::rgb(1.8, 3.8, 6.4),
             unlit: true,
             ..default()
         }),
         mat_bolt_grep: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.22, 1.0, 0.56),
-            emissive: LinearRgba::rgb(0.6, 4.4, 1.8),
+            base_color: Color::srgb(0.18, 1.0, 0.48),
+            emissive: LinearRgba::rgb(0.7, 6.0, 2.2),
             unlit: true,
             ..default()
         }),
         mat_bolt_systemd: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.76, 0.36, 1.0),
-            emissive: LinearRgba::rgb(3.2, 1.1, 5.2),
+            base_color: Color::srgb(0.82, 0.36, 1.0),
+            emissive: LinearRgba::rgb(4.4, 1.4, 7.0),
             unlit: true,
             ..default()
         }),
         mat_bolt_plasma: materials.add(StandardMaterial {
-            base_color: Color::srgb(1.0, 0.24, 0.52),
-            emissive: LinearRgba::rgb(5.5, 1.1, 2.4),
+            base_color: Color::srgb(1.0, 0.22, 0.56),
+            emissive: LinearRgba::rgb(7.0, 1.3, 3.2),
             unlit: true,
             ..default()
         }),
         mat_bolt_core: materials.add(StandardMaterial {
             base_color: Color::WHITE,
-            emissive: LinearRgba::rgb(5.0, 5.0, 5.0),
+            emissive: LinearRgba::rgb(6.5, 6.5, 6.5),
             unlit: true,
             ..default()
         }),

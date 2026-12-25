@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 use bevy::sprite::{BorderRect, TextureSlicer};
 use bevy::text::{FontSize, FontSource};
+use bevy::ui::VisualBox;
 use bevy::ui::widget::NodeImageMode;
 use tuxfighter_sim::components::{BossKind, DistroKind, EditorPath, HeroId, UnitKind};
 
@@ -27,7 +28,7 @@ pub use modals::{
     BuildWheelRes, ShowcaseRes, update_intro_and_distro_wheel, update_overlay_and_toasts,
     update_perk_draft_and_fun_ui, update_showcase_popup, update_victory_debrief,
 };
-pub use repository::update_repository_drawer;
+pub use repository::{handle_menu_scrolling, update_repository_drawer};
 pub use showroom::update_showroom_ui;
 pub use tab_codex::sync_codex_panel;
 pub use tab_heroes::sync_visual_heroes_and_cosmetics;
@@ -133,12 +134,24 @@ impl UiAssets {
     }
 }
 
-/// Builds a crisp 9-slice painted `ImageNode` so metallic borders & gloss scale cleanly at any size.
+/// Builds a crisp 9-slice painted `ImageNode` spanning the full `BorderBox` so padding around
+/// text and icons is always preserved (Bevy 0.20 defaults `ImageNode` to `ContentBox`).
 pub(crate) fn sliced_chrome(handle: Handle<Image>, border_px: f32) -> ImageNode {
-    ImageNode::new(handle).with_mode(NodeImageMode::Sliced(TextureSlicer {
-        border: BorderRect::all(border_px),
-        ..default()
-    }))
+    ImageNode::new(handle)
+        .with_mode(NodeImageMode::Sliced(TextureSlicer {
+            border: BorderRect::all(border_px),
+            ..default()
+        }))
+        .with_visual_box(VisualBox::BorderBox)
+}
+
+#[derive(Component)]
+pub struct ScrollableMenuViewport;
+
+#[derive(Resource, Default)]
+pub struct MenuScrollMomentum {
+    pub velocity_y: f32,
+    pub dragging: bool,
 }
 
 #[derive(Component)]

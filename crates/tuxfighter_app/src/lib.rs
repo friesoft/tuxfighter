@@ -68,6 +68,7 @@ impl Plugin for TuxFighterAppPlugin {
             .init_resource::<RepositoryActiveTab>()
             .init_resource::<AchievementToastQueue>()
             .init_resource::<CameraShake>()
+            .init_resource::<ui::MenuScrollMomentum>()
             .init_resource::<render::CachedAnimGraphs>()
             .add_systems(
                 Startup,
@@ -157,6 +158,7 @@ impl Plugin for TuxFighterAppPlugin {
                     ui::update_showroom_ui,
                     ui::update_ultimate_button,
                     ui::update_repository_drawer,
+                    ui::handle_menu_scrolling,
                     ui::sync_visual_upgrades_and_settings,
                     ui::sync_visual_heroes_and_cosmetics,
                     ui::sync_visual_achievements_hall,
@@ -164,10 +166,79 @@ impl Plugin for TuxFighterAppPlugin {
                     ui::sync_codex_panel,
                     ui::update_overlay_and_toasts,
                     ui::update_victory_debrief,
+                    handle_back_navigation,
                     handle_stage_and_menu_actions,
                 ),
             );
     }
+}
+
+/// Unified Back button navigation across Android hardware/gesture Back, `Escape`, `BrowserBack`,
+/// and Gamepad East (`B`/`Circle`): closes topmost modals first, pauses active battle into the
+/// Repository menu, resumes if paused, or returns from Victory/KernelPanic to the Title screen.
+#[allow(clippy::too_many_arguments)]
+fn handle_back_navigation(
+    keys: Res<ButtonInput<KeyCode>>,
+    gamepads: Query<&Gamepad>,
+    state: Res<State<MatchState>>,
+    mut next_state: ResMut<NextState<MatchState>>,
+    mut showroom: ResMut<ui::ShowroomModal>,
+    mut wheel: ResMut<DistroWheelModal>,
+    mut intro_open: ResMut<IntroModalOpen>,
+    mut showcase: ResMut<ShowcasePause>,
+    mut repo_open: ResMut<RepositoryMenuOpen>,
+    mut active_tab: ResMut<RepositoryActiveTab>,
+    mut queue: ResMut<StageActionQueue>,
+) {
+    let gamepad_back = gamepads
+        .iter()
+        .any(|gp| gp.just_pressed(GamepadButton::East));
+    let back_pressed = settings::take_platform_back_pressed()
+        || keys.just_pressed(KeyCode::Escape)
+        || keys.just_pressed(KeyCode::BrowserBack)
+        || gamepad_back;
+
+    if back_pressed {
+        if showroom.open {
+            showroom.open = false;
+            showroom.dragging = false;
+        } else if wheel.open {
+            wheel.open = false;
+        } else if intro_open.0 {
+            intro_open.0 = false;
+        } else if showcase.active {
+            showcase.dismiss();
+        } else if repo_open.0 {
+            repo_open.0 = false;
+            active_tab.0 = RepoTab::Upgrades;
+            if *state.get() == MatchState::Paused {
+                next_state.set(MatchState::Playing);
+            }
+        } else {
+            match *state.get() {
+                MatchState::Playing => {
+                    repo_open.0 = true;
+                    next_state.set(MatchState::Paused);
+                }
+                MatchState::Paused => {
+                    next_state.set(MatchState::Playing);
+                }
+                MatchState::Victory | MatchState::KernelPanic => {
+                    queue.return_to_title = true;
+                }
+                MatchState::Title => {}
+            }
+        }
+    }
+
+    settings::set_at_root_title(
+        *state.get() == MatchState::Title
+            && !showroom.open
+            && !wheel.open
+            && !intro_open.0
+            && !repo_open.0
+            && !showcase.active,
+    );
 }
 
 #[allow(clippy::too_many_arguments)]

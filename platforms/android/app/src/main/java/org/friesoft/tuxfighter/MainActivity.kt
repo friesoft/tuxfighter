@@ -3,6 +3,7 @@ package org.friesoft.tuxfighter
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
+import androidx.activity.OnBackPressedCallback
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -30,6 +31,8 @@ class MainActivity : GameActivity() {
     private var lastInsetRight = 0f
 
     private external fun nativeRegisterActivityBridge(localeLanguage: String, saveDir: String)
+
+    private external fun nativeOnBackPressed(): Boolean
 
     private external fun nativeUpdateFoldableLayout(
         postureCode: Int,
@@ -99,6 +102,19 @@ class MainActivity : GameActivity() {
         )
 
         super.onCreate(savedInstanceState)
+
+        onBackPressedDispatcher.addCallback(
+            this,
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    if (!nativeOnBackPressed()) {
+                        isEnabled = false
+                        onBackPressedDispatcher.onBackPressed()
+                        isEnabled = true
+                    }
+                }
+            },
+        )
 
         playGames = PlayGamesBridge(this)
         playGames.initialize()

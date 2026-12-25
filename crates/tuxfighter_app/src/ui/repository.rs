@@ -275,17 +275,51 @@ pub(crate) fn spawn_repository_drawer(commands: &mut Commands, ui_assets: &UiAss
                         TextColor(Color::srgb(0.76, 0.86, 0.98)),
                     ));
 
-                    // Scrollable tab content viewport so cards never overflow on phones or foldables.
+                    // Scrollable tab content viewport (supports touch/mouse drag, mouse wheel, and keys).
                     panel
-                        .spawn(Node {
-                            width: Val::Percent(100.0),
-                            flex_grow: 1.0,
-                            min_height: Val::Px(0.0),
-                            flex_direction: FlexDirection::Column,
-                            overflow: Overflow::scroll_y(),
-                            padding: UiRect::right(Val::Px(4.0)),
-                            ..default()
-                        })
+                        .spawn((
+                            super::ScrollableMenuViewport,
+                            ScrollPosition::default(),
+                            Node {
+                                width: Val::Percent(100.0),
+                                flex_grow: 1.0,
+                                min_height: Val::Px(0.0),
+                                flex_direction: FlexDirection::Column,
+                                overflow: Overflow::scroll_y(),
+                                padding: UiRect::right(Val::Px(4.0)),
+                                ..default()
+                            },
+                        ))
+                        .observe(
+                            |_start: On<bevy::picking::events::PointerDragStart>,
+                             mut momentum: ResMut<super::MenuScrollMomentum>| {
+                                momentum.dragging = true;
+                                momentum.velocity_y = 0.0;
+                            },
+                        )
+                        .observe(
+                            |drag: On<bevy::picking::events::PointerDrag>,
+                             mut scroll_q: Query<
+                                (&mut ScrollPosition, &ComputedNode),
+                                With<super::ScrollableMenuViewport>,
+                            >,
+                             mut momentum: ResMut<super::MenuScrollMomentum>| {
+                                let entity = drag.event_target();
+                                if let Ok((mut sp, computed)) = scroll_q.get_mut(entity) {
+                                    let max_scroll = ((computed.content_size.y - computed.size.y)
+                                        .max(0.0))
+                                        * computed.inverse_scale_factor;
+                                    sp.y = (sp.y - drag.delta.y).clamp(0.0, max_scroll);
+                                    momentum.velocity_y = (-drag.delta.y * 28.0).clamp(-1400.0, 1400.0);
+                                }
+                            },
+                        )
+                        .observe(
+                            |_end: On<bevy::picking::events::PointerDragEnd>,
+                             mut momentum: ResMut<super::MenuScrollMomentum>| {
+                                momentum.dragging = false;
+                            },
+                        )
                         .with_children(|scroll| {
                             tab_upgrades::spawn_tab_upgrades(scroll, ui_assets);
                             tab_heroes::spawn_tab_heroes(scroll, ui_assets);
@@ -296,6 +330,73 @@ pub(crate) fn spawn_repository_drawer(commands: &mut Commands, ui_assets: &UiAss
                         });
                 });
         });
+}
+
+/// Handles mouse wheel, keyboard (`ArrowUp`/`ArrowDown`/`PageUp`/`PageDown`), inertial touch
+/// scroll momentum, and tab-change scroll resets for all `ScrollableMenuViewport` containers!
+#[allow(clippy::too_many_arguments)]
+pub fn handle_menu_scrolling(
+    time: Res<Time>,
+    keys: Res<ButtonInput<KeyCode>>,
+    mut wheel: MessageReader<bevy::input::mouse::MouseWheel>,
+    repo_open: Res<RepositoryMenuOpen>,
+    active_tab: Res<RepositoryActiveTab>,
+    mut momentum: ResMut<super::MenuScrollMomentum>,
+    mut scroll_q: Query<(&mut ScrollPosition, &ComputedNode), With<super::ScrollableMenuViewport>>,
+) {
+    let dt = time.delta_secs();
+    if active_tab.is_changed() || repo_open.is_changed() {
+        momentum.velocity_y = 0.0;
+        momentum.dragging = false;
+        for (mut sp, _) in &mut scroll_q {
+            sp.y = 0.0;
+        }
+        wheel.clear();
+        return;
+    }
+
+    let mut wheel_delta_y = 0.0_f32;
+    for ev in wheel.read() {
+        wheel_delta_y += match ev.unit {
+            bevy::input::mouse::MouseScrollUnit::Line => ev.y * 36.0,
+            bevy::input::mouse::MouseScrollUnit::Pixel => ev.y,
+        };
+    }
+
+    let mut key_scroll = 0.0_f32;
+    if keys.pressed(KeyCode::ArrowDown) {
+        key_scroll += 460.0 * dt;
+    }
+    if keys.pressed(KeyCode::ArrowUp) {
+        key_scroll -= 460.0 * dt;
+    }
+    if keys.just_pressed(KeyCode::PageDown) {
+        key_scroll += 320.0;
+    }
+    if keys.just_pressed(KeyCode::PageUp) {
+        key_scroll -= 320.0;
+    }
+
+    for (mut sp, computed) in &mut scroll_q {
+        let max_scroll =
+            ((computed.content_size.y - computed.size.y).max(0.0)) * computed.inverse_scale_factor;
+        if max_scroll <= 0.5 {
+            sp.y = 0.0;
+            continue;
+        }
+        let mut dy = -wheel_delta_y + key_scroll;
+        if !momentum.dragging && momentum.velocity_y.abs() > 2.0 {
+            dy += momentum.velocity_y * dt;
+        }
+        sp.y = (sp.y + dy).clamp(0.0, max_scroll);
+    }
+
+    if !momentum.dragging {
+        momentum.velocity_y *= (-7.0 * dt).exp();
+        if momentum.velocity_y.abs() <= 2.0 {
+            momentum.velocity_y = 0.0;
+        }
+    }
 }
 
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]

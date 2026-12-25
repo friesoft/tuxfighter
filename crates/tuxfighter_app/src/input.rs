@@ -57,7 +57,7 @@ pub fn gather_player_input(
         }
     }
 
-    if keys.just_pressed(KeyCode::Escape) || keys.just_pressed(KeyCode::KeyP) || gamepad_pause {
+    if keys.just_pressed(KeyCode::KeyP) || gamepad_pause {
         match *state.get() {
             MatchState::Playing => next_state.set(MatchState::Paused),
             MatchState::Paused => next_state.set(MatchState::Playing),
@@ -125,7 +125,7 @@ pub fn gather_player_input(
         let t = -ray.origin.y / ray.direction.y;
         if t > 0.0 {
             let world_hit = ray.origin + ray.direction * t;
-            let limit = config.lane_half_width - 0.9;
+            let limit = config.lane_half_width - 0.55;
             input.pointer_target_x = Some(world_hit.x.clamp(-limit, limit));
         }
     }

@@ -413,10 +413,9 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
 /// descriptions (showing locked `???` intel for enemies not yet fought in battle).
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_showroom_ui(
-    keys: Res<ButtonInput<KeyCode>>,
     profile: Res<SaveProfile>,
     active_lang: Res<ActiveLanguage>,
-    mut showroom: ResMut<ShowroomModal>,
+    showroom: Res<ShowroomModal>,
     mut overlay_q: Query<&mut Node, (With<ShowroomOverlay>, Without<ShowroomStatFill>)>,
     mut count_q: Query<
         &mut Text,
@@ -499,11 +498,6 @@ pub fn update_showroom_ui(
         ),
     >,
 ) {
-    if showroom.open && keys.just_pressed(KeyCode::Escape) {
-        showroom.open = false;
-        showroom.dragging = false;
-    }
-
     if let Ok(mut node) = overlay_q.single_mut() {
         node.display = if showroom.open {
             Display::Flex

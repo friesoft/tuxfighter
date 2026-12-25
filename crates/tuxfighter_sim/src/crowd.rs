@@ -48,8 +48,7 @@ pub fn update_launcher(
     launcher.previous_x = launcher.x;
     launcher.recoil = (launcher.recoil - dt * 6.0).max(0.0);
 
-    let squad_radius = garrison.squad_collision_radius();
-    let max_x = (config.lane_half_width - squad_radius.min(2.2) - 0.35).max(1.5);
+    let max_x = (config.lane_half_width - 0.55).max(2.0);
     let move_mult = powerups.move_speed_multiplier();
     if let Some(target_x) = input.pointer_target_x {
         let clamped = target_x.clamp(-max_x, max_x);
@@ -632,8 +631,8 @@ pub fn step_crowd_physics(
             }
         }
 
-        // Clamp strictly within playable lane boundaries so NO enemy can ever escape attack range!
-        let max_x = config.lane_half_width - unit.radius - 0.15;
+        // Clamp strictly within shootable lane boundaries so NO enemy can ever hug beyond fire range!
+        let max_x = (config.lane_half_width - unit.radius - 0.85).max(1.2);
         pos.current.x = pos.current.x.clamp(-max_x, max_x);
         pos.current.y = pos
             .current

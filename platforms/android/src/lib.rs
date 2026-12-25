@@ -187,3 +187,22 @@ pub extern "system" fn Java_org_friesoft_tuxfighter_MainActivity_nativeUpdateFol
         },
     });
 }
+
+/// JNI callback invoked by `org.friesoft.tuxfighter.MainActivity`'s `OnBackPressedCallback`.
+/// Returns `1` (true) when TuxFighter handles Back internally (closing modals/menus or pausing),
+/// or `0` (false) on the root Title screen so Android exits the app naturally.
+#[cfg(target_os = "android")]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_org_friesoft_tuxfighter_MainActivity_nativeOnBackPressed(
+    _env: jni::JNIEnv,
+    _class: jni::objects::JClass,
+) -> jni::sys::jboolean {
+    use tuxfighter_app::settings::{is_at_root_title, push_platform_back_pressed};
+
+    if is_at_root_title() {
+        0
+    } else {
+        push_platform_back_pressed();
+        1
+    }
+}

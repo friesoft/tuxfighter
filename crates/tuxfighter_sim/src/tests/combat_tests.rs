@@ -677,3 +677,60 @@ fn squad_dps_scales_with_diminishing_returns_and_difficulty_tiers_scale() {
             < DifficultyMode::RootMode.counterfire_rate_mult()
     );
 }
+
+#[test]
+fn player_can_shoot_enemies_hugging_lane_borders() {
+    let mut app = test_app();
+    let lane_half = app.world().resource::<SimConfig>().lane_half_width;
+    {
+        app.world_mut()
+            .resource_mut::<DefenseGarrison>()
+            .active_count = 12;
+    }
+    let launcher_ent = app
+        .world_mut()
+        .spawn(PlayerLauncher {
+            x: 0.0,
+            fire_cooldown: 0.0,
+            ..Default::default()
+        })
+        .id();
+
+    let enemy = app
+        .world_mut()
+        .spawn((
+            SwarmUnit::spawn_stats(Team::Enemy, UnitKind::TelemetryDrone, false, 0.0),
+            SimPosition::new(Vec2::new(lane_half - 0.1, 2.0)),
+            SimVelocity(Vec2::ZERO),
+        ))
+        .id();
+    let start_hp = app.world().get::<SwarmUnit>(enemy).unwrap().hp;
+
+    // Steer hard right toward the border with a big 12-Tux squad.
+    app.world_mut()
+        .resource_mut::<PlayerInputState>()
+        .pointer_target_x = Some(lane_half);
+    for _ in 0..45 {
+        step_fixed(&mut app);
+    }
+
+    let enemy_x = app
+        .world()
+        .get::<SimPosition>(enemy)
+        .map(|p| p.current.x)
+        .unwrap_or(0.0);
+    let launcher_x = app.world().get::<PlayerLauncher>(launcher_ent).unwrap().x;
+    assert!(
+        launcher_x >= enemy_x - 0.1,
+        "Player launcher ({launcher_x}) must reach enemies clamped at the lane border ({enemy_x})"
+    );
+    let after_hp = app
+        .world()
+        .get::<SwarmUnit>(enemy)
+        .map(|u| u.hp)
+        .unwrap_or(0.0);
+    assert!(
+        after_hp < start_hp,
+        "Bolts fired at the right border must hit enemies hugging that border"
+    );
+}

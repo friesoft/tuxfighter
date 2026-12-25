@@ -613,13 +613,8 @@ fn spawn_formation_enemy(
     unit.hp *= hp_scale;
     unit.max_hp *= hp_scale;
 
-    let pos = Vec2::new(
-        raw_pos.x.clamp(
-            -config.lane_half_width + unit.radius + 0.15,
-            config.lane_half_width - unit.radius - 0.15,
-        ),
-        raw_pos.y,
-    );
+    let max_x = (config.lane_half_width - unit.radius - 0.85).max(1.2);
+    let pos = Vec2::new(raw_pos.x.clamp(-max_x, max_x), raw_pos.y);
     let speed = unit.speed;
     commands.spawn((
         unit,

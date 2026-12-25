@@ -299,7 +299,7 @@ pub fn sync_arena_theme(
     let (deck_rgb, rail_rgb, rail_emissive, sky_rgb, pillar_rgb, sun_rgb, sun_lux) =
         match season.season {
             SeasonId::Christmas => (
-                Color::srgb(0.84, 0.90, 0.98),
+                Color::srgb(0.36, 0.44, 0.56),
                 Color::srgb(0.95, 0.16, 0.22),
                 LinearRgba::rgb(2.4, 0.25, 0.35),
                 Color::srgb(0.05, 0.10, 0.20),
@@ -308,7 +308,7 @@ pub fn sync_arena_theme(
                 17_000.0,
             ),
             SeasonId::NewYear => (
-                Color::srgb(0.24, 0.26, 0.42),
+                Color::srgb(0.19, 0.21, 0.34),
                 Color::srgb(1.0, 0.84, 0.24),
                 LinearRgba::rgb(3.0, 2.2, 0.32),
                 Color::srgb(0.04, 0.05, 0.14),
@@ -317,7 +317,7 @@ pub fn sync_arena_theme(
                 16_500.0,
             ),
             SeasonId::Easter => (
-                Color::srgb(0.46, 0.68, 0.52),
+                Color::srgb(0.28, 0.44, 0.34),
                 Color::srgb(1.0, 0.72, 0.86),
                 LinearRgba::rgb(2.0, 0.95, 1.45),
                 Color::srgb(0.10, 0.18, 0.26),
@@ -326,7 +326,7 @@ pub fn sync_arena_theme(
                 18_500.0,
             ),
             SeasonId::Halloween => (
-                Color::srgb(0.32, 0.22, 0.42),
+                Color::srgb(0.24, 0.17, 0.33),
                 Color::srgb(1.0, 0.44, 0.10),
                 LinearRgba::rgb(2.8, 0.95, 0.12),
                 Color::srgb(0.07, 0.03, 0.12),
@@ -335,7 +335,7 @@ pub fn sync_arena_theme(
                 14_500.0,
             ),
             SeasonId::KernelDay => (
-                Color::srgb(0.30, 0.38, 0.52),
+                Color::srgb(0.22, 0.29, 0.40),
                 Color::srgb(1.0, 0.82, 0.18),
                 LinearRgba::rgb(2.6, 1.95, 0.28),
                 Color::srgb(0.05, 0.09, 0.18),
@@ -345,7 +345,7 @@ pub fn sync_arena_theme(
             ),
             SeasonId::None if endless.active => match endless.biome {
                 ArenaBiome::KernelForge => (
-                    Color::srgb(0.30, 0.36, 0.48),
+                    Color::srgb(0.22, 0.27, 0.38),
                     Color::srgb(0.18, 0.84, 1.0),
                     LinearRgba::rgb(0.45, 2.0, 3.0),
                     Color::srgb(0.05, 0.08, 0.16),
@@ -354,7 +354,7 @@ pub fn sync_arena_theme(
                     16_500.0,
                 ),
                 ArenaBiome::ArcticGlacier => (
-                    Color::srgb(0.46, 0.62, 0.76),
+                    Color::srgb(0.28, 0.40, 0.52),
                     Color::srgb(0.48, 0.96, 1.0),
                     LinearRgba::rgb(0.75, 2.4, 3.2),
                     Color::srgb(0.06, 0.13, 0.22),
@@ -363,7 +363,7 @@ pub fn sync_arena_theme(
                     18_500.0,
                 ),
                 ArenaBiome::NeonWayland => (
-                    Color::srgb(0.30, 0.22, 0.46),
+                    Color::srgb(0.22, 0.17, 0.36),
                     Color::srgb(0.94, 0.26, 0.98),
                     LinearRgba::rgb(2.6, 0.40, 2.8),
                     Color::srgb(0.06, 0.04, 0.15),
@@ -372,7 +372,7 @@ pub fn sync_arena_theme(
                     15_500.0,
                 ),
                 ArenaBiome::ContainerDock => (
-                    Color::srgb(0.34, 0.38, 0.42),
+                    Color::srgb(0.25, 0.28, 0.32),
                     Color::srgb(1.0, 0.64, 0.16),
                     LinearRgba::rgb(2.4, 1.25, 0.20),
                     Color::srgb(0.06, 0.08, 0.11),
@@ -381,7 +381,7 @@ pub fn sync_arena_theme(
                     17_000.0,
                 ),
                 ArenaBiome::MainframeCitadel => (
-                    Color::srgb(0.34, 0.24, 0.32),
+                    Color::srgb(0.25, 0.18, 0.25),
                     Color::srgb(1.0, 0.24, 0.36),
                     LinearRgba::rgb(2.8, 0.35, 0.48),
                     Color::srgb(0.08, 0.04, 0.08),
@@ -392,9 +392,9 @@ pub fn sync_arena_theme(
             },
             // 5 Hand-Crafted 3D Campaign Biomes across Stages 1-10 (plus Stage 0 Warm-Up)!
             SeasonId::None => match stats.level_index {
-                // Stages 0-2: Boot Sector Valley — bright, welcoming sunlit sky & crisp cyan highway!
+                // Stages 0-2: Boot Sector Valley — sunlit sky with darker slate highway for crisp bolt readability!
                 0..=2 => (
-                    Color::srgb(0.42, 0.56, 0.72),
+                    Color::srgb(0.26, 0.36, 0.50),
                     Color::srgb(0.22, 0.92, 1.0),
                     LinearRgba::rgb(0.45, 2.2, 3.2),
                     Color::srgb(0.10, 0.24, 0.44),
@@ -404,7 +404,7 @@ pub fn sync_arena_theme(
                 ),
                 // Stages 3-4: Package Cloud Expressway — golden sunset highway & amber rails!
                 3..=4 => (
-                    Color::srgb(0.46, 0.42, 0.54),
+                    Color::srgb(0.28, 0.25, 0.35),
                     Color::srgb(1.0, 0.72, 0.20),
                     LinearRgba::rgb(2.8, 1.55, 0.25),
                     Color::srgb(0.20, 0.12, 0.24),
@@ -414,7 +414,7 @@ pub fn sync_arena_theme(
                 ),
                 // Stages 5-6: Firewall Foundry — dramatic volcanic obsidian & molten orange forge!
                 5..=6 => (
-                    Color::srgb(0.32, 0.24, 0.26),
+                    Color::srgb(0.24, 0.18, 0.20),
                     Color::srgb(1.0, 0.36, 0.12),
                     LinearRgba::rgb(3.2, 0.75, 0.15),
                     Color::srgb(0.14, 0.05, 0.06),
@@ -424,7 +424,7 @@ pub fn sync_arena_theme(
                 ),
                 // Stages 7-8: Root Abyss — deep bioluminescent cyber-cavern & emerald-teal glow!
                 7..=8 => (
-                    Color::srgb(0.22, 0.36, 0.40),
+                    Color::srgb(0.17, 0.28, 0.32),
                     Color::srgb(0.18, 1.0, 0.68),
                     LinearRgba::rgb(0.35, 2.8, 1.65),
                     Color::srgb(0.03, 0.10, 0.14),
@@ -432,9 +432,9 @@ pub fn sync_arena_theme(
                     Color::srgb(0.84, 1.0, 0.96),
                     15_500.0,
                 ),
-                // Stages 9-10+: Kernel Citadel — sleek pearl-and-gold orbital data cathedral!
+                // Stages 9-10+: Kernel Citadel — sleek obsidian-pearl & gold orbital data cathedral!
                 _ => (
-                    Color::srgb(0.56, 0.58, 0.68),
+                    Color::srgb(0.32, 0.35, 0.45),
                     Color::srgb(1.0, 0.84, 0.28),
                     LinearRgba::rgb(3.0, 2.2, 0.40),
                     Color::srgb(0.06, 0.08, 0.18),
