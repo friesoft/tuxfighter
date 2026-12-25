@@ -50,23 +50,29 @@ pub fn sync_enemy_showroom_stage(
             ))
             .with_children(|stage| {
                 stage.spawn((
-                    Mesh3d(assets.enemy_sphere_mesh.clone()),
-                    MeshMaterial3d(assets.mat_monolith.clone()),
-                    Transform::from_xyz(0.0, -0.32, 0.0).with_scale(Vec3::new(3.6, 0.48, 3.6)),
+                    GltfScenePending {
+                        gltf: gltf_lib.world_showroom_pedestal.clone(),
+                        scale: Vec3::splat(1.15),
+                        offset: Vec3::ZERO,
+                        initial_clip: "",
+                        initial_speed: 1.0,
+                    },
+                    Transform::default(),
+                    Visibility::default(),
                 ));
                 stage.spawn((
                     NotShadowCaster,
                     RotatingOrnament { speed: 0.9 },
                     Mesh3d(assets.crate_ring_mesh.clone()),
                     MeshMaterial3d(assets.mat_tux_scarf.clone()),
-                    Transform::from_xyz(0.0, -0.06, 0.0)
+                    Transform::from_xyz(0.0, -0.02, 0.0)
                         .with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2))
-                        .with_scale(Vec3::splat(2.35)),
+                        .with_scale(Vec3::splat(2.55)),
                 ));
                 stage.spawn((
                     PointLight {
                         color: Color::srgb(1.0, 0.96, 0.92),
-                        intensity: 680_000.0,
+                        intensity: 720_000.0,
                         range: 28.0,
                         shadow_maps_enabled: false,
                         ..default()
@@ -76,12 +82,22 @@ pub fn sync_enemy_showroom_stage(
                 stage.spawn((
                     PointLight {
                         color: Color::srgb(0.28, 0.84, 1.0),
-                        intensity: 480_000.0,
+                        intensity: 500_000.0,
                         range: 24.0,
                         shadow_maps_enabled: false,
                         ..default()
                     },
                     Transform::from_xyz(-3.8, 3.2, -3.5),
+                ));
+                stage.spawn((
+                    PointLight {
+                        color: Color::srgb(0.95, 0.30, 0.86),
+                        intensity: 380_000.0,
+                        range: 22.0,
+                        shadow_maps_enabled: false,
+                        ..default()
+                    },
+                    Transform::from_xyz(3.4, 2.8, -4.2),
                 ));
                 stage.spawn((
                     ShowroomModelRoot,

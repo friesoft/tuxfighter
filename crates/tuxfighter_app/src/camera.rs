@@ -1,3 +1,4 @@
+use bevy::light::CascadeShadowConfigBuilder;
 use bevy::post_process::bloom::Bloom;
 use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowResized};
@@ -28,11 +29,11 @@ pub fn spawn_battle_camera(mut commands: Commands) {
         smooth_sway_x: 0.0,
     });
 
-    // Bright studio ambient fill so Tux's dark feathers, orange bill/feet, and cyber-metals pop
+    // Balanced studio ambient fill so normal-mapped armor relief and directional shadows pop
     // vividly on Android mobile GPUs, WebGPU, and Desktop alike.
     commands.insert_resource(GlobalAmbientLight {
-        color: Color::srgb(0.88, 0.93, 1.0),
-        brightness: 480.0,
+        color: Color::srgb(0.86, 0.92, 1.0),
+        brightness: 420.0,
         ..default()
     });
 
@@ -48,15 +49,15 @@ pub fn spawn_battle_camera(mut commands: Commands) {
             DistanceFog {
                 color: initial_sky,
                 falloff: FogFalloff::Linear {
-                    start: 40.0,
-                    end: 98.0,
+                    start: 46.0,
+                    end: 118.0,
                 },
                 ..default()
             },
             Projection::Perspective(PerspectiveProjection {
                 fov: 43.0_f32.to_radians(),
                 near: 0.2,
-                far: 200.0,
+                far: 240.0,
                 ..default()
             }),
             Transform::from_translation(eye).looking_at(target, Vec3::Y),
@@ -78,7 +79,7 @@ pub fn spawn_battle_camera(mut commands: Commands) {
         bevy::core_pipeline::tonemapping::Tonemapping::AcesFitted,
     ));
 
-    // Warm sunlit key light casting soft shadows along the vertical lane.
+    // Warm sunlit key light casting crisp 2-cascade shadows along the vertical viaduct.
     commands.spawn((
         KeyDirectionalLight,
         DirectionalLight {
@@ -87,6 +88,14 @@ pub fn spawn_battle_camera(mut commands: Commands) {
             shadow_maps_enabled: true,
             ..default()
         },
+        CascadeShadowConfigBuilder {
+            num_cascades: 2,
+            minimum_distance: 1.0,
+            first_cascade_far_bound: 26.0,
+            maximum_distance: 78.0,
+            overlap_proportion: 0.25,
+        }
+        .build(),
         Transform::from_xyz(14.0, 32.0, 22.0).looking_at(Vec3::ZERO, Vec3::Y),
     ));
 

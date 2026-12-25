@@ -3,8 +3,8 @@ use bevy::image::{ImageAddressMode, ImageSampler, ImageSamplerDescriptor};
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
-/// Creates a seamlessly tileable vertical-scrolling cyber-highway PBR texture (512x512) with
-/// metallic floor tiles, glowing guide tracks, and forward chevrons pointing up the lane.
+/// Creates a seamlessly tileable vertical-scrolling cyber-highway PBR albedo texture (512x512) with
+/// beveled steel tiles, corner bolts, edge hazard chevrons, lane dividers, and glowing guide tracks.
 pub fn make_arena_deck_texture() -> Image {
     let w = 512_u32;
     let h = 512_u32;
@@ -14,39 +14,84 @@ pub fn make_arena_deck_texture() -> Image {
         for x in 0..w {
             let u = x as f32 / w as f32;
 
-            // Crisp tileable slate deck panels with beveled seams.
+            // Crisp tileable slate deck panels with beveled seams & subtle brushed grain.
             let tile_x = x % 64;
             let tile_y = y % 64;
-            let is_seam = tile_x < 2 || tile_y < 2;
-            let is_bevel = tile_x == 2 || tile_y == 2;
+            let is_seam = tile_x < 2 || tile_y < 2 || tile_x >= 63 || tile_y >= 63;
+            let is_bevel = !is_seam && (tile_x == 2 || tile_y == 2 || tile_x == 62 || tile_y == 62);
+            let grain =
+                (((x.wrapping_mul(374_761) ^ y.wrapping_mul(668_265)) % 13) as f32 - 6.0) * 0.9;
 
             let checker = ((x / 64) + (y / 64)) % 2 == 0;
-            let mut r = if checker { 196.0_f32 } else { 176.0 };
-            let mut g = if checker { 208.0_f32 } else { 190.0 };
-            let mut b = if checker { 228.0_f32 } else { 214.0 };
+            let mut r = (if checker { 188.0_f32 } else { 166.0 }) + grain;
+            let mut g = (if checker { 202.0_f32 } else { 182.0 }) + grain;
+            let mut b = (if checker { 224.0_f32 } else { 206.0 }) + grain;
+
+            // Corner bolts inside each deck plate.
+            let bx = (tile_x as i32 - 8).abs().min((tile_x as i32 - 56).abs());
+            let by = (tile_y as i32 - 8).abs().min((tile_y as i32 - 56).abs());
+            let bolt_d2 = bx * bx + by * by;
+            if bolt_d2 <= 6 {
+                r *= 0.68;
+                g *= 0.72;
+                b *= 0.78;
+            } else if bolt_d2 <= 10 {
+                r = (r * 1.12).min(255.0);
+                g = (g * 1.12).min(255.0);
+                b = (b * 1.12).min(255.0);
+            }
 
             if is_seam {
-                r *= 0.54;
-                g *= 0.60;
-                b *= 0.70;
+                r *= 0.42;
+                g *= 0.48;
+                b *= 0.58;
             } else if is_bevel {
-                r = (r * 1.14).min(255.0);
-                g = (g * 1.14).min(255.0);
-                b = (b * 1.14).min(255.0);
+                r = (r * 1.16).min(255.0);
+                g = (g * 1.16).min(255.0);
+                b = (b * 1.16).min(255.0);
+            }
+
+            // Subtle grating ribs down the outer shoulders.
+            let edge_dist = (u - 0.5).abs() * 2.0;
+            if edge_dist > 0.80 && (y % 8) < 3 {
+                r *= 0.78;
+                g *= 0.82;
+                b *= 0.88;
             }
 
             // Soft vignette darkening toward lane edges for strong corridor depth.
-            let edge_dist = (u - 0.5).abs() * 2.0;
-            let vignette = 1.0 - (edge_dist * edge_dist) * 0.28;
+            let vignette = 1.0 - (edge_dist * edge_dist) * 0.34;
             r *= vignette;
             g *= vignette;
             b *= vignette;
 
+            // Crisp metallic edge hazard striping on the outermost curb strip.
+            if edge_dist > 0.935 {
+                let diag = ((x + y) / 16) % 2 == 0;
+                if diag {
+                    r = (r * 0.4 + 145.0).min(255.0);
+                    g = (g * 0.4 + 122.0).min(255.0);
+                    b = (b * 0.4 + 48.0).min(255.0);
+                } else {
+                    r *= 0.48;
+                    g *= 0.52;
+                    b *= 0.60;
+                }
+            }
+
+            // Dashed center-outer lane dividers.
+            let near_div = (u - 0.32).abs() < 0.005 || (u - 0.68).abs() < 0.005;
+            if near_div && (y % 64) < 28 {
+                r = (r * 0.55 + 90.0).min(255.0);
+                g = (g * 0.55 + 115.0).min(255.0);
+                b = (b * 0.55 + 135.0).min(255.0);
+            }
+
             // Dual dashed glowing cyan highway tracks along left & right edges.
-            let near_track = (u - 0.14).abs() < 0.012 || (u - 0.86).abs() < 0.012;
-            if near_track && (y % 64) < 40 {
-                r = 115.0;
-                g = 236.0;
+            let near_track = (u - 0.14).abs() < 0.013 || (u - 0.86).abs() < 0.013;
+            if near_track && (y % 64) < 42 {
+                r = 122.0;
+                g = 240.0;
                 b = 255.0;
             }
 
@@ -54,10 +99,10 @@ pub fn make_arena_deck_texture() -> Image {
             let cx = (u - 0.5).abs();
             let chev_y = ((y + 24) % 128) as f32 / 128.0;
             let chev_band = (chev_y - (0.28 + cx * 2.1)).abs();
-            if cx < 0.16 && chev_band < 0.040 {
-                r = (r * 0.30 + 135.0).min(255.0);
-                g = (g * 0.30 + 225.0).min(255.0);
-                b = (b * 0.30 + 255.0).min(255.0);
+            if cx < 0.16 && chev_band < 0.038 {
+                r = (r * 0.25 + 140.0).min(255.0);
+                g = (g * 0.25 + 230.0).min(255.0);
+                b = (b * 0.25 + 255.0).min(255.0);
             }
 
             let idx = ((y * w + x) * 4) as usize;
@@ -77,6 +122,230 @@ pub fn make_arena_deck_texture() -> Image {
         TextureDimension::D2,
         data,
         TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+        address_mode_u: ImageAddressMode::Repeat,
+        address_mode_v: ImageAddressMode::Repeat,
+        ..default()
+    });
+    image
+}
+
+/// Companion tangent-space normal map (512x512 linear) matching `make_arena_deck_texture()`.
+pub fn make_arena_deck_normal_map() -> Image {
+    let w = 512_u32;
+    let h = 512_u32;
+    let mut height = vec![0.6_f32; (w * h) as usize];
+
+    for y in 0..h {
+        for x in 0..w {
+            let u = x as f32 / w as f32;
+            let tile_x = x % 64;
+            let tile_y = y % 64;
+            let mut hv = 0.62_f32;
+            if tile_x < 2 || tile_y < 2 || tile_x >= 63 || tile_y >= 63 {
+                hv = 0.14;
+            } else if tile_x == 2 || tile_y == 2 || tile_x == 62 || tile_y == 62 {
+                hv = 0.44;
+            }
+            let bx = (tile_x as i32 - 8).abs().min((tile_x as i32 - 56).abs());
+            let by = (tile_y as i32 - 8).abs().min((tile_y as i32 - 56).abs());
+            let bolt_d2 = bx * bx + by * by;
+            if bolt_d2 <= 6 {
+                hv = 0.88;
+            } else if bolt_d2 <= 10 {
+                hv = 0.36;
+            }
+            let edge_dist = (u - 0.5).abs() * 2.0;
+            if edge_dist > 0.80 && (y % 8) < 3 {
+                hv -= 0.18;
+            }
+            let cx = (u - 0.5).abs();
+            let chev_y = ((y + 24) % 128) as f32 / 128.0;
+            let chev_band = (chev_y - (0.28 + cx * 2.1)).abs();
+            if cx < 0.16 && chev_band < 0.038 {
+                hv = 0.82;
+            }
+            height[(y * w + x) as usize] = hv;
+        }
+    }
+
+    heightfield_to_normal_image(w, h, &height, 3.4)
+}
+
+/// Companion metallic-roughness map (512x512 linear: G=roughness, B=metallic) for the arena deck.
+pub fn make_arena_deck_mr_map() -> Image {
+    let w = 512_u32;
+    let h = 512_u32;
+    let mut data = vec![0_u8; (w * h * 4) as usize];
+
+    for y in 0..h {
+        for x in 0..w {
+            let u = x as f32 / w as f32;
+            let tile_x = x % 64;
+            let tile_y = y % 64;
+            let is_seam = tile_x < 2 || tile_y < 2 || tile_x >= 63 || tile_y >= 63;
+            let checker = ((x / 64) + (y / 64)) % 2 == 0;
+            let near_track = (u - 0.14).abs() < 0.013 || (u - 0.86).abs() < 0.013;
+            let cx = (u - 0.5).abs();
+            let chev_y = ((y + 24) % 128) as f32 / 128.0;
+            let on_chev = cx < 0.16 && (chev_y - (0.28 + cx * 2.1)).abs() < 0.038;
+
+            let (rough, metal) = if is_seam {
+                (0.86_f32, 0.12_f32)
+            } else if (near_track && (y % 64) < 42) || on_chev {
+                (0.14, 0.65)
+            } else if checker {
+                (0.36, 0.42)
+            } else {
+                (0.46, 0.30)
+            };
+
+            let idx = ((y * w + x) * 4) as usize;
+            data[idx] = 255;
+            data[idx + 1] = (rough * 255.0) as u8;
+            data[idx + 2] = (metal * 255.0) as u8;
+            data[idx + 3] = 255;
+        }
+    }
+
+    let mut image = Image::new(
+        Extent3d {
+            width: w,
+            height: h,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        data,
+        TextureFormat::Rgba8Unorm,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+        address_mode_u: ImageAddressMode::Repeat,
+        address_mode_v: ImageAddressMode::Repeat,
+        ..default()
+    });
+    image
+}
+
+/// Creates a sweeping digital-topography lower world terrain texture (512x512 sRGB, repeat).
+pub fn make_biome_terrain_texture() -> Image {
+    let w = 512_u32;
+    let h = 512_u32;
+    let mut data = vec![0_u8; (w * h * 4) as usize];
+
+    for y in 0..h {
+        for x in 0..w {
+            let u = x as f32 / w as f32;
+            let v = y as f32 / h as f32;
+            let tau = std::f32::consts::TAU;
+            let ridge = ((u * 3.0 * tau).sin() * (v * 3.0 * tau).cos()
+                + 0.45 * ((u * 6.0 + v * 4.0) * tau).sin())
+                * 0.5
+                + 0.5;
+            let terrace = (ridge * 6.0).fract();
+            let contour = terrace < 0.08;
+            let grid_major = (x % 64) < 2 || (y % 64) < 2;
+            let grid_minor = (x % 16) == 0 || (y % 16) == 0;
+
+            let mut lum = 0.52 + ridge * 0.34;
+            if grid_major {
+                lum = (lum + 0.28).min(1.0);
+            } else if grid_minor {
+                lum = (lum + 0.09).min(1.0);
+            }
+            if contour {
+                lum = (lum + 0.16).min(1.0);
+            }
+
+            let idx = ((y * w + x) * 4) as usize;
+            let r = (lum * 200.0).clamp(0.0, 255.0) as u8;
+            let g = (lum * 226.0).clamp(0.0, 255.0) as u8;
+            let b = (lum * 248.0).clamp(0.0, 255.0) as u8;
+            data[idx] = r;
+            data[idx + 1] = g;
+            data[idx + 2] = b;
+            data[idx + 3] = 255;
+        }
+    }
+
+    let mut image = Image::new(
+        Extent3d {
+            width: w,
+            height: h,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        data,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+        address_mode_u: ImageAddressMode::Repeat,
+        address_mode_v: ImageAddressMode::Repeat,
+        ..default()
+    });
+    image
+}
+
+/// Companion tangent-space normal map (512x512 linear) for the lower digital-topography terrain.
+pub fn make_biome_terrain_normal_map() -> Image {
+    let w = 512_u32;
+    let h = 512_u32;
+    let mut height = vec![0.5_f32; (w * h) as usize];
+    let tau = std::f32::consts::TAU;
+
+    for y in 0..h {
+        for x in 0..w {
+            let u = x as f32 / w as f32;
+            let v = y as f32 / h as f32;
+            let ridge = ((u * 3.0 * tau).sin() * (v * 3.0 * tau).cos()
+                + 0.45 * ((u * 6.0 + v * 4.0) * tau).sin())
+                * 0.5
+                + 0.5;
+            let stepped = (ridge * 6.0).floor() / 6.0 + (ridge * 6.0).fract().powf(0.4) * 0.08;
+            let grid_d = if (x % 64) < 2 || (y % 64) < 2 {
+                -0.14
+            } else {
+                0.0
+            };
+            height[(y * w + x) as usize] = (stepped + grid_d).clamp(0.0, 1.0);
+        }
+    }
+
+    heightfield_to_normal_image(w, h, &height, 4.2)
+}
+
+fn heightfield_to_normal_image(w: u32, h: u32, height: &[f32], strength: f32) -> Image {
+    let mut data = vec![0_u8; (w * h * 4) as usize];
+    let wi = w as usize;
+    let hi = h as usize;
+    for y in 0..hi {
+        let ym = (y + hi - 1) % hi;
+        let yp = (y + 1) % hi;
+        for x in 0..wi {
+            let xm = (x + wi - 1) % wi;
+            let xp = (x + 1) % wi;
+            let dx = (height[y * wi + xp] - height[y * wi + xm]) * 0.5 * strength;
+            let dy = (height[yp * wi + x] - height[ym * wi + x]) * 0.5 * strength;
+            let n = Vec3::new(-dx, dy, 1.0).normalize();
+            let idx = (y * wi + x) * 4;
+            data[idx] = ((n.x * 0.5 + 0.5) * 255.0).clamp(0.0, 255.0) as u8;
+            data[idx + 1] = ((n.y * 0.5 + 0.5) * 255.0).clamp(0.0, 255.0) as u8;
+            data[idx + 2] = ((n.z * 0.5 + 0.5) * 255.0).clamp(0.0, 255.0) as u8;
+            data[idx + 3] = 255;
+        }
+    }
+    let mut image = Image::new(
+        Extent3d {
+            width: w,
+            height: h,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        data,
+        TextureFormat::Rgba8Unorm,
         RenderAssetUsages::RENDER_WORLD,
     );
     image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
@@ -160,20 +429,29 @@ pub fn make_speed_pad_texture() -> Image {
     )
 }
 
-/// Creates a high-contrast cyber crate / seasonal gift-box texture.
+/// Creates a high-contrast cyber crate texture with metallic corner bumpers, latch ribs & framing.
 pub fn make_crate_texture() -> Image {
     let s = 256_u32;
     let mut data = vec![0_u8; (s * s * 4) as usize];
     for y in 0..s {
         for x in 0..s {
-            let border = x < 16 || x >= s - 16 || y < 16 || y >= s - 16;
-            let ribbon = (x as i32 - 128).abs() < 18 || (y as i32 - 128).abs() < 18;
-            let (r, g, b) = if border {
-                (235, 242, 252)
+            let border = x < 18 || x >= s - 18 || y < 18 || y >= s - 18;
+            let inner_seam = x == 22 || x == s - 23 || y == 22 || y == s - 23;
+            let corner_bumper = (x < 44 || x >= s - 44) && (y < 44 || y >= s - 44);
+            let ribbon = (x as i32 - 128).abs() < 16 || (y as i32 - 128).abs() < 16;
+            let diag = ((x as i32 - y as i32).abs() < 8) && !border && !ribbon;
+            let (r, g, b) = if corner_bumper && border {
+                (120, 136, 162)
+            } else if inner_seam {
+                (52, 62, 78)
+            } else if border {
+                (228, 238, 250)
             } else if ribbon {
-                (255, 228, 120)
+                (255, 224, 112)
+            } else if diag {
+                (148, 168, 192)
             } else {
-                (190, 205, 225)
+                (186, 202, 224)
             };
             let idx = ((y * s + x) * 4) as usize;
             data[idx] = r;

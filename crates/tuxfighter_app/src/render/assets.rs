@@ -6,11 +6,14 @@ use bevy::prelude::*;
 use tuxfighter_sim::components::SimConfig;
 use tuxfighter_sim::seasons::ActiveSeason;
 
-use super::models::spawn_cute_ferris_parts;
+use super::animations::GltfScenePending;
+use super::gltf_assets::GltfModelLibrary;
 use crate::interpolation::LauncherVisual;
 use crate::textures::{
-    make_arena_deck_texture, make_contact_shadow_texture, make_crate_texture,
-    make_gate_curtain_texture, make_hazard_stripe_texture, make_speed_pad_texture,
+    make_arena_deck_mr_map, make_arena_deck_normal_map, make_arena_deck_texture,
+    make_biome_terrain_normal_map, make_biome_terrain_texture, make_contact_shadow_texture,
+    make_crate_texture, make_gate_curtain_texture, make_hazard_stripe_texture,
+    make_speed_pad_texture,
 };
 
 /// Shared smooth high-segment PBR meshes, procedural textures, and materials so hundreds of units
@@ -42,6 +45,9 @@ pub struct BattleRenderAssets {
     pub unit_hp_bg_mesh: Handle<Mesh>,
     pub unit_hp_fill_mesh: Handle<Mesh>,
     pub mat_deck: Handle<StandardMaterial>,
+    pub mat_lower_terrain: Handle<StandardMaterial>,
+    pub mat_sky_orb: Handle<StandardMaterial>,
+    pub mat_ambient_mote: Handle<StandardMaterial>,
     pub mat_rail: Handle<StandardMaterial>,
     pub mat_pillar_body: Handle<StandardMaterial>,
     pub mat_contact_shadow: Handle<StandardMaterial>,
@@ -88,6 +94,7 @@ pub struct BattleRenderAssets {
     pub mat_hp_bg: Handle<StandardMaterial>,
     pub mat_hp_fill: Handle<StandardMaterial>,
     pub deck_scroll_v: f32,
+    pub terrain_scroll_v: f32,
     pub gate_sign_cache: HashMap<String, Handle<StandardMaterial>>,
 }
 
@@ -100,6 +107,17 @@ pub struct ScrollingDecor {
     pub speed: f32,
     pub z_min: f32,
     pub z_max: f32,
+}
+
+/// Lightweight ambient floating biome particle (snow, embers, spores, fireflies, stardust).
+#[derive(Component)]
+pub struct AmbientMote {
+    pub base_x: f32,
+    pub base_y: f32,
+    pub phase: f32,
+    pub speed: f32,
+    pub drift_x: f32,
+    pub bob_y: f32,
 }
 
 /// Animated penguin flipper mounted on Cute Tux units, Commander, and Defenders.
@@ -217,11 +235,16 @@ pub fn setup_render_assets_and_arena(
     mut commands: Commands,
     config: Res<SimConfig>,
     season: Res<ActiveSeason>,
+    gltf_lib: Res<GltfModelLibrary>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     let deck_tex = images.add(make_arena_deck_texture());
+    let deck_normal_tex = images.add(make_arena_deck_normal_map());
+    let deck_mr_tex = images.add(make_arena_deck_mr_map());
+    let terrain_tex = images.add(make_biome_terrain_texture());
+    let terrain_normal_tex = images.add(make_biome_terrain_normal_map());
     let hazard_tex = images.add(make_hazard_stripe_texture());
     let speed_tex = images.add(make_speed_pad_texture());
     let crate_tex = images.add(make_crate_texture());
@@ -290,9 +313,33 @@ pub fn setup_render_assets_and_arena(
     let deck_mat = materials.add(StandardMaterial {
         base_color: Color::srgb(0.28, 0.34, 0.46),
         base_color_texture: Some(deck_tex),
+        normal_map_texture: Some(deck_normal_tex),
+        metallic_roughness_texture: Some(deck_mr_tex),
         uv_transform: Affine2::from_scale(Vec2::new(1.0, 2.6)),
-        metallic: 0.22,
-        perceptual_roughness: 0.44,
+        metallic: 1.0,
+        perceptual_roughness: 1.0,
+        ..default()
+    });
+    let lower_terrain_mat = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.10, 0.16, 0.28),
+        base_color_texture: Some(terrain_tex),
+        normal_map_texture: Some(terrain_normal_tex),
+        emissive: LinearRgba::rgb(0.04, 0.14, 0.24),
+        uv_transform: Affine2::from_scale(Vec2::new(14.0, 14.0)),
+        metallic: 0.32,
+        perceptual_roughness: 0.62,
+        ..default()
+    });
+    let sky_orb_mat = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.65, 0.90, 1.0),
+        emissive: LinearRgba::rgb(1.4, 2.8, 4.2),
+        unlit: true,
+        ..default()
+    });
+    let ambient_mote_mat = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.75, 0.95, 1.0),
+        emissive: LinearRgba::rgb(1.8, 3.0, 4.0),
+        unlit: true,
         ..default()
     });
     let rail_mat = materials.add(StandardMaterial {
@@ -345,6 +392,9 @@ pub fn setup_render_assets_and_arena(
         unit_hp_bg_mesh,
         unit_hp_fill_mesh,
         mat_deck: deck_mat.clone(),
+        mat_lower_terrain: lower_terrain_mat.clone(),
+        mat_sky_orb: sky_orb_mat.clone(),
+        mat_ambient_mote: ambient_mote_mat.clone(),
         mat_rail: rail_mat.clone(),
         mat_pillar_body: pillar_body_mat.clone(),
         mat_contact_shadow,
@@ -633,6 +683,7 @@ pub fn setup_render_assets_and_arena(
             ..default()
         }),
         deck_scroll_v: 0.0,
+        terrain_scroll_v: 0.0,
         gate_sign_cache: HashMap::new(),
     };
 
@@ -640,19 +691,94 @@ pub fn setup_render_assets_and_arena(
     let lane_len = (config.player_z - config.enemy_base_z) + 12.0;
     let lane_center_z = (config.player_z + config.enemy_base_z) * 0.5;
 
-    // 1. Continuous under-deck scrolling cyber-highway slab + beveled under-chassis.
+    // 1. Continuous under-deck scrolling cyber-highway slab (with tangents for PBR normal mapping,
+    //    flush at y = 0.00 so it shines cleanly inside the open-center highway_segment.glb frame!)
+    let deck_mesh = Cuboid::new(lane_width + 0.6, 0.42, lane_len)
+        .mesh()
+        .build()
+        .with_generated_tangents()
+        .unwrap_or_else(|_| Cuboid::new(lane_width + 0.6, 0.42, lane_len).mesh().build());
     commands.spawn((
         BattleSceneVisual,
-        Mesh3d(meshes.add(Cuboid::new(lane_width + 0.6, 0.42, lane_len))),
+        Mesh3d(meshes.add(deck_mesh)),
         MeshMaterial3d(deck_mat),
-        Transform::from_xyz(0.0, -0.28, lane_center_z),
+        Transform::from_xyz(0.0, -0.21, lane_center_z),
     ));
     commands.spawn((
         BattleSceneVisual,
-        Mesh3d(meshes.add(Cuboid::new(lane_width + 2.6, 0.85, lane_len + 1.8))),
+        Mesh3d(meshes.add(Cuboid::new(lane_width + 1.8, 0.85, lane_len + 1.2))),
         MeshMaterial3d(pillar_body_mat.clone()),
-        Transform::from_xyz(0.0, -0.88, lane_center_z),
+        Transform::from_xyz(0.0, -0.86, lane_center_z),
     ));
+
+    // Vast scrolling digital-topography lower world terrain beneath the elevated viaduct.
+    let terrain_mesh = Plane3d::default()
+        .mesh()
+        .size(180.0, 180.0)
+        .build()
+        .with_generated_tangents()
+        .unwrap_or_else(|_| Plane3d::default().mesh().size(180.0, 180.0).build());
+    commands.spawn((
+        BattleSceneVisual,
+        Mesh3d(meshes.add(terrain_mesh)),
+        MeshMaterial3d(lower_terrain_mat),
+        Transform::from_xyz(0.0, -7.8, -6.0),
+    ));
+
+    // Distant horizon celestial sky orb + atmospheric halo ring.
+    commands
+        .spawn((
+            BattleSceneVisual,
+            Transform::from_xyz(0.0, 17.5, -56.0),
+            Visibility::default(),
+        ))
+        .with_children(|cel| {
+            cel.spawn((
+                NotShadowCaster,
+                Mesh3d(meshes.add(Sphere::new(6.8).mesh().uv(28, 18))),
+                MeshMaterial3d(sky_orb_mat.clone()),
+            ));
+            cel.spawn((
+                NotShadowCaster,
+                RotatingOrnament { speed: 0.14 },
+                Mesh3d(
+                    meshes.add(
+                        Torus::new(9.2, 9.75)
+                            .mesh()
+                            .minor_resolution(10)
+                            .major_resolution(42),
+                    ),
+                ),
+                MeshMaterial3d(rail_mat.clone()),
+                Transform::from_rotation(Quat::from_rotation_x(1.18) * Quat::from_rotation_z(0.24)),
+            ));
+        });
+
+    // 36 lightweight ambient floating biome motes (snow, embers, spores, fireflies, stardust).
+    let mote_mesh = meshes.add(Sphere::new(0.11).mesh().uv(8, 6));
+    for i in 0..36_usize {
+        let fi = i as f32;
+        let side = if i % 2 == 0 { -1.0 } else { 1.0 };
+        let base_x = side * (2.5 + ((fi * 7.13).sin().abs()) * 14.5);
+        let base_y = 1.6 + ((fi * 3.71).cos().abs()) * 6.8;
+        let z = -34.0 + (i as f32 / 36.0) * 56.0;
+        let scale = 0.65 + ((fi * 11.3).sin().abs()) * 0.95;
+        commands.spawn((
+            BattleSceneVisual,
+            NotShadowCaster,
+            AmbientMote {
+                base_x,
+                base_y,
+                phase: fi * 1.37,
+                speed: 2.2 + ((fi * 5.2).sin().abs()) * 3.4,
+                drift_x: 0.45 + ((fi * 2.9).cos().abs()) * 0.85,
+                bob_y: 0.35 + ((fi * 4.1).sin().abs()) * 0.55,
+            },
+            Mesh3d(mote_mesh.clone()),
+            MeshMaterial3d(ambient_mote_mat.clone()),
+            Transform::from_xyz(base_x, base_y, z).with_scale(Vec3::splat(scale)),
+        ));
+    }
 
     // Glowing Defender Perimeter line strip right under the Defender Sentinel wall.
     commands.spawn((
@@ -663,10 +789,9 @@ pub fn setup_render_assets_and_arena(
         Transform::from_xyz(0.0, 0.03, config.player_z - 1.95),
     ));
 
-    // 2. Stepped metallic side curbs + glowing neon guide rails flanking the modular highway tiles.
-    let curb_mesh = meshes.add(Cuboid::new(0.65, 0.48, lane_len + 0.4));
+    // Sleek glowing neon guide rails flanking the viaduct lane edges.
     let rail_mesh = meshes.add(
-        Capsule3d::new(0.14, lane_len)
+        Capsule3d::new(0.11, lane_len)
             .mesh()
             .latitudes(10)
             .longitudes(18),
@@ -674,34 +799,14 @@ pub fn setup_render_assets_and_arena(
     for side in [-1.0_f32, 1.0] {
         commands.spawn((
             BattleSceneVisual,
-            Mesh3d(curb_mesh.clone()),
-            MeshMaterial3d(pillar_body_mat.clone()),
-            Transform::from_xyz(side * (config.lane_half_width + 0.42), 0.12, lane_center_z),
-        ));
-        commands.spawn((
-            BattleSceneVisual,
             Mesh3d(rail_mesh.clone()),
             MeshMaterial3d(rail_mat.clone()),
-            Transform::from_xyz(side * (config.lane_half_width + 0.30), 0.42, lane_center_z)
+            Transform::from_xyz(side * (config.lane_half_width + 0.28), 0.38, lane_center_z)
                 .with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
         ));
     }
 
-    // Distant framing arch behind the Enemy Monolith.
-    commands.spawn((
-        BattleSceneVisual,
-        Mesh3d(meshes.add(Cuboid::new(lane_width + 6.4, 0.75, 0.95))),
-        MeshMaterial3d(pillar_body_mat.clone()),
-        Transform::from_xyz(0.0, 6.4, config.enemy_base_z - 2.2),
-    ));
-    commands.spawn((
-        BattleSceneVisual,
-        Mesh3d(meshes.add(Cuboid::new(lane_width + 4.8, 0.18, 0.24))),
-        MeshMaterial3d(rail_mat.clone()),
-        Transform::from_xyz(0.0, 5.95, config.enemy_base_z - 1.75),
-    ));
-
-    // 4. Sleek Moving Squad Formation Halo Ring + Sidecar Cute Ferris riding alongside your Tux Squad!
+    // 4. Sleek Moving Squad Formation Halo Ring + sculpted Blender Cute Ferris sidecar!
     commands
         .spawn((
             BattleSceneVisual,
@@ -724,16 +829,19 @@ pub fn setup_render_assets_and_arena(
                 Transform::from_xyz(0.0, 0.02, 0.0),
             ));
 
-            // Cute Ferris partner riding alongside your Tux Squad!
-            parent
-                .spawn((
-                    Transform::from_xyz(1.75, 0.44, 0.35)
-                        .with_rotation(Quat::from_rotation_y(std::f32::consts::PI + 0.35)),
-                    Visibility::default(),
-                ))
-                .with_children(|sidecar| {
-                    spawn_cute_ferris_parts(sidecar, &assets, Vec3::ZERO, 0.96);
-                });
+            // Sculpted, rigged, animated Blender Ferris partner riding alongside your Tux Squad!
+            parent.spawn((
+                GltfScenePending {
+                    gltf: gltf_lib.hero_ferris.clone(),
+                    scale: Vec3::splat(0.72),
+                    offset: Vec3::ZERO,
+                    initial_clip: "Run",
+                    initial_speed: 1.15,
+                },
+                Transform::from_xyz(1.75, 0.02, 0.35)
+                    .with_rotation(Quat::from_rotation_y(std::f32::consts::PI + 0.35)),
+                Visibility::default(),
+            ));
         });
 
     let _ = season;

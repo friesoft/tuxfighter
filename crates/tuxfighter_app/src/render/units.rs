@@ -251,8 +251,6 @@ pub fn attach_sim_visuals(
         );
 
         let pane_mesh = meshes.add(Cuboid::new(width, 2.0, 0.10));
-        let post_mesh = meshes.add(Cylinder::new(0.15, 2.35).mesh().resolution(20));
-        let cap_mesh = meshes.add(Sphere::new(0.22).mesh().uv(16, 12));
         let sign_w = (width * 0.94).clamp(2.4, 4.6);
         let sign_mesh = meshes.add(Rectangle::new(sign_w, sign_w * 0.32));
 
@@ -283,14 +281,15 @@ pub fn attach_sim_visuals(
                 ));
                 for side in [-1.0_f32, 1.0] {
                     parent.spawn((
-                        Mesh3d(post_mesh.clone()),
-                        MeshMaterial3d(assets.mat_gate_frame.clone()),
+                        GltfScenePending {
+                            gltf: gltf_lib.prop_gate_pylon.clone(),
+                            scale: Vec3::ONE,
+                            offset: Vec3::new(0.0, -1.05, 0.0),
+                            initial_clip: "",
+                            initial_speed: 1.0,
+                        },
                         Transform::from_xyz(side * gate.half_width, 0.0, 0.0),
-                    ));
-                    parent.spawn((
-                        Mesh3d(cap_mesh.clone()),
-                        MeshMaterial3d(pane_mat.clone()),
-                        Transform::from_xyz(side * gate.half_width, 1.24, 0.0),
+                        Visibility::default(),
                     ));
                 }
             });
@@ -362,38 +361,18 @@ pub fn attach_sim_visuals(
     }
 
     for (entity, gear, pos) in &new_gears {
-        let hub = meshes.add(
-            Cylinder::new(gear.radius * 0.44, 0.85)
-                .mesh()
-                .resolution(24),
-        );
-        let ring = meshes.add(
-            Torus::new(gear.radius * 0.56, gear.radius * 0.72)
-                .mesh()
-                .minor_resolution(12)
-                .major_resolution(28),
-        );
-        let blade = meshes.add(Cuboid::new(gear.radius * 2.05, 0.48, 0.28));
-        commands
-            .entity(entity)
-            .insert((
-                GearVisualAttached,
-                Transform::from_xyz(pos.current.x, 0.50, pos.current.y),
-                Visibility::default(),
-            ))
-            .with_children(|parent| {
-                parent.spawn((Mesh3d(hub), MeshMaterial3d(assets.mat_cron_gear.clone())));
-                parent.spawn((Mesh3d(ring), MeshMaterial3d(assets.mat_rail.clone())));
-                parent.spawn((
-                    Mesh3d(blade.clone()),
-                    MeshMaterial3d(assets.mat_cron_gear.clone()),
-                ));
-                parent.spawn((
-                    Mesh3d(blade),
-                    MeshMaterial3d(assets.mat_cron_gear.clone()),
-                    Transform::from_rotation(Quat::from_rotation_y(std::f32::consts::FRAC_PI_2)),
-                ));
-            });
+        commands.entity(entity).insert((
+            GearVisualAttached,
+            GltfScenePending {
+                gltf: gltf_lib.prop_cron_gear.clone(),
+                scale: Vec3::splat(gear.radius),
+                offset: Vec3::ZERO,
+                initial_clip: "",
+                initial_speed: 1.0,
+            },
+            Transform::from_xyz(pos.current.x, 0.50, pos.current.y),
+            Visibility::default(),
+        ));
     }
 
     for (entity, pad, pos) in &new_pads {
@@ -411,11 +390,6 @@ pub fn attach_sim_visuals(
     }
 
     for (entity, relay, pos) in &new_relays {
-        let tower = meshes.add(
-            Cylinder::new(relay.radius * 0.76, 2.2)
-                .mesh()
-                .resolution(28),
-        );
         let orb = meshes.add(Sphere::new(relay.radius * 0.52).mesh().uv(24, 16));
         let core_mat = if relay.owner == Team::Friendly {
             assets.mat_relay_friendly.clone()
@@ -426,15 +400,17 @@ pub fn attach_sim_visuals(
             .entity(entity)
             .insert((
                 RelayVisualAttached,
+                GltfScenePending {
+                    gltf: gltf_lib.prop_capture_relay.clone(),
+                    scale: Vec3::splat((relay.radius / 1.05).clamp(0.85, 1.35)),
+                    offset: Vec3::ZERO,
+                    initial_clip: "",
+                    initial_speed: 1.0,
+                },
                 Transform::from_xyz(pos.current.x, 0.0, pos.current.y),
                 Visibility::default(),
             ))
             .with_children(|parent| {
-                parent.spawn((
-                    Mesh3d(tower),
-                    MeshMaterial3d(assets.mat_monolith.clone()),
-                    Transform::from_xyz(0.0, 1.1, 0.0),
-                ));
                 parent.spawn((
                     RelayCoreVisual,
                     Mesh3d(orb),
@@ -445,9 +421,6 @@ pub fn attach_sim_visuals(
     }
 
     for (entity, base, pos) in &new_bases {
-        let plinth_mesh = meshes.add(Cylinder::new(base.radius * 1.24, 1.1).mesh().resolution(32));
-        let tower_mesh = meshes.add(Cylinder::new(base.radius * 0.94, 4.4).mesh().resolution(32));
-        let fin_mesh = meshes.add(Cuboid::new(0.42, 3.8, base.radius * 2.45));
         let core_mesh = meshes.add(Sphere::new(base.radius * 0.58).mesh().uv(28, 20));
         let ring_mesh = meshes.add(
             Torus::new(base.radius * 0.92, base.radius * 1.04)
@@ -462,31 +435,17 @@ pub fn attach_sim_visuals(
             .entity(entity)
             .insert((
                 BaseVisualAttached,
+                GltfScenePending {
+                    gltf: gltf_lib.world_monolith.clone(),
+                    scale: Vec3::splat((base.radius / 2.6).clamp(0.85, 1.35)),
+                    offset: Vec3::ZERO,
+                    initial_clip: "",
+                    initial_speed: 1.0,
+                },
                 Transform::from_xyz(pos.current.x, 0.0, pos.current.y),
                 Visibility::default(),
             ))
             .with_children(|parent| {
-                parent.spawn((
-                    Mesh3d(plinth_mesh),
-                    MeshMaterial3d(assets.mat_pillar_body.clone()),
-                    Transform::from_xyz(0.0, 0.55, 0.0),
-                ));
-                parent.spawn((
-                    Mesh3d(tower_mesh),
-                    MeshMaterial3d(assets.mat_monolith.clone()),
-                    Transform::from_xyz(0.0, 2.3, 0.0),
-                ));
-                parent.spawn((
-                    Mesh3d(fin_mesh.clone()),
-                    MeshMaterial3d(assets.mat_monolith.clone()),
-                    Transform::from_xyz(0.0, 2.1, 0.0),
-                ));
-                parent.spawn((
-                    Mesh3d(fin_mesh),
-                    MeshMaterial3d(assets.mat_monolith.clone()),
-                    Transform::from_xyz(0.0, 2.1, 0.0)
-                        .with_rotation(Quat::from_rotation_y(std::f32::consts::FRAC_PI_2)),
-                ));
                 parent.spawn((
                     Mesh3d(core_mesh),
                     MeshMaterial3d(assets.mat_monolith_core.clone()),

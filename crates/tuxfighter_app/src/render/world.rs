@@ -11,9 +11,9 @@ use tuxfighter_sim::seasons::{ActiveSeason, SeasonId};
 
 use super::animations::GltfScenePending;
 use super::assets::{
-    BattleRenderAssets, BattleSceneVisual, BossHazardVisualAttached, DefenderShieldVisual,
-    GatePaneVisual, GateSignVisual, LauncherHatAnchor, MonolithHpFillVisual, RelayCoreVisual,
-    RotatingOrnament, ScrollingDecor,
+    AmbientMote, BattleRenderAssets, BattleSceneVisual, BossHazardVisualAttached,
+    DefenderShieldVisual, GatePaneVisual, GateSignVisual, LauncherHatAnchor, MonolithHpFillVisual,
+    RelayCoreVisual, RotatingOrnament, ScrollingDecor,
 };
 use super::gltf_assets::{GltfModelLibrary, active_arena_biome};
 use super::models::spawn_seasonal_tux_hat;
@@ -29,9 +29,9 @@ pub struct ActiveVistaBiomeState {
     pub biome: Option<ArenaBiome>,
 }
 
-/// Spawns modular scrolling `highway_segment.glb` deck tiles and flanking 5-biome 3D scenic vistas
-/// (`vista_valley_tower`, `vista_cloud_island`, `vista_foundry_gantry`, `vista_abyss_pylon`,
-/// `vista_citadel_spire`), cleanly swapping the flanking scenery whenever the active biome changes.
+/// Spawns modular scrolling open-center `highway_segment.glb` viaduct frames, overhead
+/// `highway_gantry.glb` arches, sweeping `horizon_ridge.glb` skyline backdrop, and 2-depth-layer
+/// flanking 5-biome 3D scenic vistas, cleanly swapping vistas whenever the active biome changes.
 #[allow(clippy::too_many_arguments)]
 pub fn sync_biome_vista_scenery(
     mut commands: Commands,
@@ -42,7 +42,7 @@ pub fn sync_biome_vista_scenery(
     mut vista_state: Local<ActiveVistaBiomeState>,
     old_vistas_q: Query<Entity, With<BiomeVistaDecor>>,
 ) {
-    // 1. Spawn modular sculpted 3D highway curb/chevron segments once along the scrolling lane.
+    // 1. Spawn modular open-center cyber-viaduct frames, overhead gantries & horizon skyline once.
     if !vista_state.spawned {
         vista_state.spawned = true;
         let width_scale = (config.lane_half_width * 2.0 + 0.6) / 14.4;
@@ -58,7 +58,7 @@ pub fn sync_biome_vista_scenery(
                 GltfScenePending {
                     gltf: gltf_lib.world_highway.clone(),
                     scale: Vec3::new(width_scale, 1.0, 1.0),
-                    offset: Vec3::new(0.0, 0.02, 0.0),
+                    offset: Vec3::ZERO,
                     initial_clip: "",
                     initial_speed: 1.0,
                 },
@@ -66,9 +66,44 @@ pub fn sync_biome_vista_scenery(
                 Visibility::default(),
             ));
         }
+
+        // 3 overhead cyber-bridge gantry arches scrolling smoothly with the viaduct.
+        for z in [-30.0_f32, -10.0, 10.0] {
+            commands.spawn((
+                BattleSceneVisual,
+                ScrollingDecor {
+                    speed: 7.2,
+                    z_min: -34.0,
+                    z_max: 26.0,
+                },
+                GltfScenePending {
+                    gltf: gltf_lib.world_gantry.clone(),
+                    scale: Vec3::new(width_scale, 1.0, 1.0),
+                    offset: Vec3::ZERO,
+                    initial_clip: "",
+                    initial_speed: 1.0,
+                },
+                Transform::from_xyz(0.0, 0.0, z),
+                Visibility::default(),
+            ));
+        }
+
+        // Sweeping distant skyline/mountain megastructure silhouette behind the Enemy Monolith.
+        commands.spawn((
+            BattleSceneVisual,
+            GltfScenePending {
+                gltf: gltf_lib.world_horizon.clone(),
+                scale: Vec3::new(2.2, 1.8, 1.5),
+                offset: Vec3::ZERO,
+                initial_clip: "",
+                initial_speed: 1.0,
+            },
+            Transform::from_xyz(0.0, -6.5, -42.0),
+            Visibility::default(),
+        ));
     }
 
-    // 2. Swap left/right flanking 3D biome landmarks whenever the active ArenaBiome changes.
+    // 2. Swap 2 depth layers of left/right flanking 3D biome landmarks whenever ArenaBiome changes.
     let target_biome = active_arena_biome(endless.active, endless.biome, stats.level_index);
     if vista_state.biome == Some(target_biome) {
         return;
@@ -80,10 +115,11 @@ pub fn sync_biome_vista_scenery(
     }
 
     let vista_gltf = gltf_lib.biome_vista_handle(target_biome);
+    // Near depth layer flanking the highway viaduct.
     for i in 0..6 {
         let z = -32.0 + (i as f32) * 9.5;
         for side in [-1.0_f32, 1.0] {
-            let vx = side * (config.lane_half_width + 6.4 + (i % 2) as f32 * 2.2);
+            let vx = side * (config.lane_half_width + 6.8 + (i % 2) as f32 * 2.4);
             let scale = 0.85 + ((i * 7 + if side > 0.0 { 3 } else { 1 }) % 4) as f32 * 0.14;
             let yaw = if side > 0.0 {
                 -std::f32::consts::FRAC_PI_2 + (i as f32) * 0.35
@@ -105,22 +141,52 @@ pub fn sync_biome_vista_scenery(
                     initial_clip: "",
                     initial_speed: 1.0,
                 },
-                Transform::from_xyz(vx, -1.2, z).with_rotation(Quat::from_rotation_y(yaw)),
+                Transform::from_xyz(vx, -1.4, z).with_rotation(Quat::from_rotation_y(yaw)),
+                Visibility::default(),
+            ));
+        }
+    }
+
+    // Far parallax silhouette layer rising out of the lower digital terrain!
+    for i in 0..4 {
+        let z = -36.0 + (i as f32) * 14.5;
+        for side in [-1.0_f32, 1.0] {
+            let vx = side * (config.lane_half_width + 17.5 + (i % 2) as f32 * 6.0);
+            let scale = 1.65 + ((i * 5 + if side > 0.0 { 2 } else { 0 }) % 4) as f32 * 0.16;
+            let yaw = if side > 0.0 { -0.9 } else { 0.9 } + (i as f32) * 0.4;
+            commands.spawn((
+                BattleSceneVisual,
+                BiomeVistaDecor,
+                ScrollingDecor {
+                    speed: 3.2,
+                    z_min: -40.0,
+                    z_max: 24.0,
+                },
+                GltfScenePending {
+                    gltf: vista_gltf.clone(),
+                    scale: Vec3::splat(scale),
+                    offset: Vec3::ZERO,
+                    initial_clip: "",
+                    initial_speed: 1.0,
+                },
+                Transform::from_xyz(vx, -5.6, z).with_rotation(Quat::from_rotation_y(yaw)),
                 Visibility::default(),
             ));
         }
     }
 }
 
-/// Continuously scrolls the vertical cyber-highway deck UVs and flanking data-center towers/pylons
-/// whenever playing (and gently cruises on the live 3D Title screen)!
+/// Continuously scrolls the cyber-highway deck UVs, lower digital terrain parallax, flanking
+/// biome vistas, and ambient floating motes whenever playing (and cruises gently on Title!).
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn animate_scrolling_world(
     time: Res<Time>,
     state: Res<State<MatchState>>,
     showcase: Res<tuxfighter_sim::components::ShowcasePause>,
     mut assets: ResMut<BattleRenderAssets>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    mut decor_q: Query<(&ScrollingDecor, &mut Transform)>,
+    mut decor_q: Query<(&ScrollingDecor, &mut Transform), Without<AmbientMote>>,
+    mut motes_q: Query<(&AmbientMote, &mut Transform), Without<ScrollingDecor>>,
 ) {
     if showcase.active {
         return;
@@ -131,6 +197,7 @@ pub fn animate_scrolling_world(
         _ => return,
     };
     let dt = time.delta_secs() * speed_mult;
+    let elapsed = time.elapsed_secs();
 
     // Scroll highway floor texture smoothly toward the player (+Z / -V in texture space).
     assets.deck_scroll_v = (assets.deck_scroll_v + dt * 0.56).rem_euclid(1.0);
@@ -139,13 +206,30 @@ pub fn animate_scrolling_world(
             * Affine2::from_scale(Vec2::new(1.0, 2.6));
     }
 
-    // Scroll roadside server racks & light pylons smoothly down the lane and wrap cleanly.
+    // Slower parallax scroll on the vast lower world terrain plane beneath the viaduct.
+    assets.terrain_scroll_v = (assets.terrain_scroll_v + dt * 0.16).rem_euclid(1.0);
+    if let Some(mut mat) = materials.get_mut(&assets.mat_lower_terrain) {
+        mat.uv_transform = Affine2::from_translation(Vec2::new(0.0, -assets.terrain_scroll_v))
+            * Affine2::from_scale(Vec2::new(14.0, 14.0));
+    }
+
+    // Scroll viaduct frames, gantries & both layers of biome vistas smoothly down the lane.
     for (decor, mut tf) in &mut decor_q {
         tf.translation.z += decor.speed * dt;
         if tf.translation.z > decor.z_max {
             let span = decor.z_max - decor.z_min;
             tf.translation.z -= span;
         }
+    }
+
+    // Drift & bob ambient floating biome motes (snow, embers, spores, fireflies, stardust).
+    for (mote, mut tf) in &mut motes_q {
+        tf.translation.z += mote.speed * dt;
+        if tf.translation.z > 24.0 {
+            tf.translation.z -= 58.0;
+        }
+        tf.translation.x = mote.base_x + (elapsed * 0.7 + mote.phase).sin() * mote.drift_x;
+        tf.translation.y = mote.base_y + (elapsed * 1.15 + mote.phase * 1.3).cos() * mote.bob_y;
     }
 }
 
@@ -454,6 +538,42 @@ pub fn sync_arena_theme(
     }
     if let Some(mut mat) = materials.get_mut(&assets.mat_pillar_body) {
         mat.base_color = pillar_rgb;
+    }
+    if let Some(mut mat) = materials.get_mut(&assets.mat_lower_terrain) {
+        mat.base_color = pillar_rgb;
+        mat.emissive = rail_emissive * 0.08;
+    }
+    if let Some(mut mat) = materials.get_mut(&assets.mat_sky_orb) {
+        let (orb_col, orb_em) = match season.season {
+            SeasonId::Christmas => (Color::srgb(0.84, 0.94, 1.0), LinearRgba::rgb(2.0, 2.8, 4.2)),
+            SeasonId::Easter => (Color::srgb(1.0, 0.88, 0.94), LinearRgba::rgb(2.8, 1.9, 2.6)),
+            SeasonId::Halloween => (
+                Color::srgb(1.0, 0.56, 0.16),
+                LinearRgba::rgb(3.6, 1.4, 0.25),
+            ),
+            SeasonId::NewYear | SeasonId::KernelDay => (
+                Color::srgb(1.0, 0.90, 0.44),
+                LinearRgba::rgb(3.6, 2.6, 0.85),
+            ),
+            SeasonId::None => (
+                sun_rgb,
+                rail_emissive * 0.9 + LinearRgba::rgb(0.8, 0.8, 0.8),
+            ),
+        };
+        mat.base_color = orb_col;
+        mat.emissive = orb_em;
+    }
+    if let Some(mut mat) = materials.get_mut(&assets.mat_ambient_mote) {
+        let (mote_col, mote_em) = match season.season {
+            SeasonId::Christmas => (Color::srgb(0.94, 0.98, 1.0), LinearRgba::rgb(2.4, 2.8, 3.4)),
+            SeasonId::Halloween => (
+                Color::srgb(1.0, 0.62, 0.22),
+                LinearRgba::rgb(3.2, 1.4, 0.25),
+            ),
+            _ => (rail_rgb, rail_emissive * 1.15),
+        };
+        mat.base_color = mote_col;
+        mat.emissive = mote_em;
     }
     if let Ok(mut light) = key_light_q.single_mut() {
         light.color = sun_rgb;

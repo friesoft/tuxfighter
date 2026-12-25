@@ -35,13 +35,20 @@ pub struct GltfModelLibrary {
     pub hat_viking: Handle<Gltf>,
     pub hat_jetpack: Handle<Gltf>,
     pub hat_crown: Handle<Gltf>,
-    // 4 Interactive Arena Props
+    // 7 Interactive Arena Props
     pub prop_barrel: Handle<Gltf>,
     pub prop_loot_bug: Handle<Gltf>,
     pub prop_rolling_bomb: Handle<Gltf>,
     pub prop_firewall: Handle<Gltf>,
-    // Modular Highway + 5-Biome Scenic Vistas
+    pub prop_gate_pylon: Handle<Gltf>,
+    pub prop_capture_relay: Handle<Gltf>,
+    pub prop_cron_gear: Handle<Gltf>,
+    // Modular Highway Viaduct, Gantry, Monolith, Horizon, Showroom Pedestal + 5-Biome Scenic Vistas
     pub world_highway: Handle<Gltf>,
+    pub world_gantry: Handle<Gltf>,
+    pub world_monolith: Handle<Gltf>,
+    pub world_horizon: Handle<Gltf>,
+    pub world_showroom_pedestal: Handle<Gltf>,
     pub vista_valley: Handle<Gltf>,
     pub vista_cloud: Handle<Gltf>,
     pub vista_foundry: Handle<Gltf>,
@@ -163,7 +170,14 @@ pub fn setup_gltf_model_library(mut commands: Commands, asset_server: Res<AssetS
         prop_loot_bug: asset_server.load("models/props/golden_loot_bug.glb"),
         prop_rolling_bomb: asset_server.load("models/props/rolling_bomb.glb"),
         prop_firewall: asset_server.load("models/props/firewall_barricade.glb"),
+        prop_gate_pylon: asset_server.load("models/props/gate_pylon.glb"),
+        prop_capture_relay: asset_server.load("models/props/capture_relay.glb"),
+        prop_cron_gear: asset_server.load("models/props/cron_gear.glb"),
         world_highway: asset_server.load("models/world/highway_segment.glb"),
+        world_gantry: asset_server.load("models/world/highway_gantry.glb"),
+        world_monolith: asset_server.load("models/world/enemy_monolith.glb"),
+        world_horizon: asset_server.load("models/world/horizon_ridge.glb"),
+        world_showroom_pedestal: asset_server.load("models/world/showroom_pedestal.glb"),
         vista_valley: asset_server.load("models/world/vista_valley_tower.glb"),
         vista_cloud: asset_server.load("models/world/vista_cloud_island.glb"),
         vista_foundry: asset_server.load("models/world/vista_foundry_gantry.glb"),
@@ -177,7 +191,7 @@ pub fn setup_gltf_model_library(mut commands: Commands, asset_server: Res<AssetS
 mod tests {
     use std::path::Path;
 
-    const ALL_GLBS: [&str; 32] = [
+    const ALL_GLBS: [&str; 39] = [
         "heroes/cute_tux.glb",
         "heroes/ferris.glb",
         "heroes/konqi.glb",
@@ -204,7 +218,14 @@ mod tests {
         "props/golden_loot_bug.glb",
         "props/rolling_bomb.glb",
         "props/firewall_barricade.glb",
+        "props/gate_pylon.glb",
+        "props/capture_relay.glb",
+        "props/cron_gear.glb",
         "world/highway_segment.glb",
+        "world/highway_gantry.glb",
+        "world/enemy_monolith.glb",
+        "world/horizon_ridge.glb",
+        "world/showroom_pedestal.glb",
         "world/vista_valley_tower.glb",
         "world/vista_cloud_island.glb",
         "world/vista_foundry_gantry.glb",
@@ -228,8 +249,8 @@ mod tests {
             total_bytes += data.len() as u64;
         }
         assert!(
-            total_bytes < 12 * 1024 * 1024,
-            "assets/models exceeds 12 MB budget: {total_bytes} bytes"
+            total_bytes < 16 * 1024 * 1024,
+            "assets/models exceeds 16 MB budget: {total_bytes} bytes"
         );
     }
 }
