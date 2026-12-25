@@ -81,6 +81,32 @@ pub fn tick_powerups(time: Res<Time<Fixed>>, mut active: ResMut<ActivePowerUps>)
     active.overdrive_secs = (active.overdrive_secs - dt).max(0.0);
 }
 
+/// Steps the player-triggerable Active Energy Shield timers and activates full protection when requested.
+pub fn step_active_shield(
+    time: Res<Time<Fixed>>,
+    config: Res<SimConfig>,
+    mut input: ResMut<crate::components::PlayerInputState>,
+    mut garrison: ResMut<DefenseGarrison>,
+    launcher_q: Query<&PlayerLauncher>,
+    mut feedback: MessageWriter<SimFeedback>,
+) {
+    let dt = time.delta_secs();
+    garrison.shield_active_timer = (garrison.shield_active_timer - dt).max(0.0);
+    garrison.shield_cooldown = (garrison.shield_cooldown - dt).max(0.0);
+
+    if input.trigger_shield {
+        input.trigger_shield = false;
+        if garrison.can_activate_shield() {
+            garrison.shield_active_timer = DefenseGarrison::SHIELD_DURATION_SECS;
+            garrison.shield_cooldown = DefenseGarrison::SHIELD_COOLDOWN_SECS;
+            let x = launcher_q.single().map(|l| l.x).unwrap_or(0.0);
+            feedback.write(SimFeedback::ShieldActivated {
+                pos: Vec2::new(x, config.player_z - 0.85),
+            });
+        }
+    }
+}
+
 /// Scrolls rare Package Crates down the vertical highway and immediately smashes & VANISHES them
 /// when shot by a Tux Squad plasma bolt OR touched by the Tux Squad (or a friendly Champion).
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]

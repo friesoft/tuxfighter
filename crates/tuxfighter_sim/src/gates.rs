@@ -205,17 +205,21 @@ pub fn process_gate_crossings(
                     });
                 }
                 GateKind::Subtract(sub_n) if sub_n > 0 => {
-                    positive = false;
-                    let loss = if garrison.hardened_timer > 0.0 {
-                        (sub_n as usize).div_ceil(2)
-                    } else {
-                        sub_n as usize
-                    };
-                    garrison.active_count = garrison.active_count.saturating_sub(loss).max(1);
+                    if !garrison.is_shield_active() {
+                        positive = false;
+                        let loss = if garrison.hardened_timer > 0.0 {
+                            (sub_n as usize).div_ceil(2)
+                        } else {
+                            sub_n as usize
+                        };
+                        garrison.active_count = garrison.active_count.saturating_sub(loss).max(1);
+                    }
                 }
                 GateKind::Divide(div_n) if div_n > 1 => {
-                    positive = false;
-                    garrison.active_count = (garrison.active_count / (div_n as usize)).max(1);
+                    if !garrison.is_shield_active() {
+                        positive = false;
+                        garrison.active_count = (garrison.active_count / (div_n as usize)).max(1);
+                    }
                 }
                 GateKind::Livepatch => {
                     garrison.hardened_timer = garrison
@@ -229,7 +233,7 @@ pub fn process_gate_crossings(
                     disguised_mult,
                     cleansed,
                 } => {
-                    if cleansed || garrison.hardened_timer > 0.0 {
+                    if cleansed || garrison.hardened_timer > 0.0 || garrison.is_shield_active() {
                         let next = (garrison
                             .active_count
                             .saturating_mul(disguised_mult.max(2) as usize)

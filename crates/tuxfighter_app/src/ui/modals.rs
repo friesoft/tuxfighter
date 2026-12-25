@@ -14,8 +14,8 @@ use super::{
     LocalizedLabel, MatchOverlay, MatchOverlayTitle, NextStageButton, NextStageButtonText,
     PerkCardDescText, PerkCardSlot, PerkCardTitleText, PerkDraftHeaderText, PerkDraftOverlay,
     RepositoryMenuOpen, ShowcaseBadgeText, ShowcaseCard, ShowcaseCountdownText, ShowcaseDescText,
-    ShowcaseOverlay, ShowcaseTitleText, ShowcaseWaveIntelText, StageActionQueue, TitleBuildText,
-    TitleNextGoalText, UiAssets, VictoryDebriefBox, VictoryDebriefText,
+    ShowcaseOverlay, ShowcaseTitleText, ShowcaseWaveIntelText, StageActionQueue, TitleNextGoalText,
+    UiAssets, VictoryDebriefBox, VictoryDebriefText,
 };
 use crate::achievements::AchievementToastQueue;
 use crate::i18n::{ActiveLanguage, UiKey, tr, tr_kernel_module_desc, tr_stage_debrief};
@@ -527,12 +527,13 @@ pub(crate) fn spawn_intro_modal(commands: &mut Commands) {
                 ))
                 .with_children(|card| {
                     card.spawn((
-                        Text::new("MISSION BRIEFING // TUXFIGHTER"),
+                        LocalizedLabel(UiKey::HowToPlayBtn),
+                        Text::new("HOW TO PLAY"),
                         TextFont {
                             font_size: FontSize::Px(20.0),
                             ..default()
                         },
-                        TextColor(Color::srgb(0.42, 0.96, 1.0)),
+                        TextColor(Color::srgb(0.46, 0.94, 1.0)),
                     ));
                     card.spawn((
                         super::ScrollableMenuViewport,
@@ -570,36 +571,75 @@ pub(crate) fn spawn_intro_modal(commands: &mut Commands) {
                             TextColor(Color::srgb(0.90, 0.94, 1.0)),
                         ));
                     });
-                    card.spawn((
-                        Node {
-                            margin: UiRect::top(Val::Px(6.0)),
-                            padding: UiRect::axes(Val::Px(28.0), Val::Px(13.0)),
-                            border_radius: BorderRadius::all(Val::Px(13.0)),
-                            ..default()
-                        },
-                        BackgroundColor(Color::srgb(0.14, 0.80, 0.46)),
-                    ))
-                    .observe(
-                        |_click: On<PointerClick>,
-                         mut intro: ResMut<IntroModalOpen>,
-                         mut profile: ResMut<SaveProfile>| {
-                            intro.0 = false;
-                            if !profile.intro_seen {
-                                profile.intro_seen = true;
-                                save_profile(&profile);
-                            }
-                        },
-                    )
-                    .with_children(|btn| {
-                        btn.spawn((
-                            LocalizedLabel(UiKey::BootKernelBtn),
-                            Text::new("BOOT KERNEL ->"),
-                            TextFont {
-                                font_size: FontSize::Px(17.0),
+                    card.spawn(Node {
+                        margin: UiRect::top(Val::Px(6.0)),
+                        flex_wrap: FlexWrap::Wrap,
+                        justify_content: JustifyContent::Center,
+                        column_gap: Val::Px(10.0),
+                        row_gap: Val::Px(8.0),
+                        ..default()
+                    })
+                    .with_children(|row| {
+                        row.spawn((
+                            Node {
+                                padding: UiRect::axes(Val::Px(24.0), Val::Px(12.0)),
+                                border_radius: BorderRadius::all(Val::Px(11.0)),
                                 ..default()
                             },
-                            TextColor(Color::WHITE),
-                        ));
+                            BackgroundColor(Color::srgb(0.14, 0.66, 0.39)),
+                        ))
+                        .observe(
+                            |_click: On<PointerClick>,
+                             mut intro: ResMut<IntroModalOpen>,
+                             mut profile: ResMut<SaveProfile>| {
+                                intro.0 = false;
+                                if !profile.intro_seen {
+                                    profile.intro_seen = true;
+                                    save_profile(&profile);
+                                }
+                            },
+                        )
+                        .with_children(|btn| {
+                            btn.spawn((
+                                LocalizedLabel(UiKey::BootKernelBtn),
+                                Text::new("LET'S GO!"),
+                                TextFont {
+                                    font_size: FontSize::Px(16.0),
+                                    ..default()
+                                },
+                                TextColor(Color::WHITE),
+                            ));
+                        });
+
+                        row.spawn((
+                            Node {
+                                padding: UiRect::axes(Val::Px(20.0), Val::Px(12.0)),
+                                border_radius: BorderRadius::all(Val::Px(11.0)),
+                                border: UiRect::all(Val::Px(1.5)),
+                                ..default()
+                            },
+                            BorderColor::all(Color::srgb(0.36, 0.52, 0.72)),
+                            BackgroundColor(Color::srgb(0.14, 0.20, 0.30)),
+                        ))
+                        .observe(
+                            |_click: On<PointerClick>,
+                             mut intro: ResMut<IntroModalOpen>,
+                             mut queue: ResMut<StageActionQueue>| {
+                                intro.0 = false;
+                                queue.start_tutorial = true;
+                            },
+                        )
+                        .with_children(|btn| {
+                            btn.spawn((
+                                LocalizedLabel(UiKey::PlayTutorialBtn),
+                                Text::new("WARM-UP"),
+                                TextFont {
+                                    font_size: FontSize::Px(15.5),
+                                    ..default()
+                                },
+                                TextColor(Color::WHITE),
+                            ));
+                        });
                     });
                 });
         });
@@ -1297,7 +1337,6 @@ pub fn update_intro_and_distro_wheel(
         &mut Text,
         (
             With<IntroBodyText>,
-            Without<TitleBuildText>,
             Without<EditorPathBonusText>,
             Without<DistroWheelResultText>,
         ),
@@ -1305,21 +1344,11 @@ pub fn update_intro_and_distro_wheel(
     mut wheel_overlay_q: Query<&mut Node, (With<DistroWheelOverlay>, Without<IntroOverlay>)>,
     mut wheel_graphic_q: Query<&mut UiTransform, With<DistroWheelGraphic>>,
     mut path_btns_q: Query<(&EditorPathBtn, &mut BackgroundColor)>,
-    mut title_build_q: Query<
-        &mut Text,
-        (
-            With<TitleBuildText>,
-            Without<IntroBodyText>,
-            Without<EditorPathBonusText>,
-            Without<DistroWheelResultText>,
-        ),
-    >,
     mut path_bonus_q: Query<
         &mut Text,
         (
             With<EditorPathBonusText>,
             Without<IntroBodyText>,
-            Without<TitleBuildText>,
             Without<DistroWheelResultText>,
         ),
     >,
@@ -1328,24 +1357,13 @@ pub fn update_intro_and_distro_wheel(
         (
             With<DistroWheelResultText>,
             Without<IntroBodyText>,
-            Without<TitleBuildText>,
             Without<EditorPathBonusText>,
         ),
     >,
 ) {
     let is_de = res.active_lang.is_de();
 
-    // Sync compact active build summary on the Title screen.
-    if let Ok(mut t) = title_build_q.single_mut() {
-        **t = format!(
-            "{}  ·  {}  ·  {}",
-            res.upgrades.difficulty.display_name(is_de),
-            res.upgrades.editor_path.display_name(),
-            res.upgrades.active_distro.display_name(),
-        );
-    }
-
-    // 1. First-Run / How-To-Play Mission Briefing modal.
+    // 1. First-Run / How-To-Play guide modal.
     if let Ok(mut node) = intro_overlay_q.single_mut() {
         node.display = if res.intro_open.0 {
             Display::Flex
@@ -1357,23 +1375,23 @@ pub fn update_intro_and_distro_wheel(
         && let Ok(mut body) = intro_body_q.single_mut()
     {
         **body = if is_de {
-            "WARUM WIR KÄMPFEN:\n\
-             Proprietäre Bloatware, DRM-Locks und echte Sicherheitslücken (CVEs wie Fork Bomb, XZ Backdoor, Root2Shell & Heartbleed) greifen den Open-Source Kernel an! Führe dein Tux-Squad an und verteidige den Quellcode.\n\n\
-             STEUERUNG & TAKTIK:\n\
-             • Ziehen (Touch/Maus) oder A / D / Pfeiltasten zum Steuern — dein Squad feuert automatisch.\n\
-             • Blaue Gates (+N, x2) vergrößern dein Tux-Squad; rote Gates & rote Cursed-Crates meiden!\n\
-             • Blaue GET:-Waffenkisten abschießen/berühren für stärkere Waffen (grep, gcc -O3, systemd, rm -rf).\n\
-             • Solide iptables-Wände mit HP-Balken sprengen: löst Firewall Breach AoE + +1 Tux aus!\n\
-             • Nutze PATH & DISTRO für deinen Editor-Pfad (Nano/Vim/Emacs) und das Distro-Rad!"
+            "ZIEL:\n\
+             Führe dein Tux-Team durch jede Stage und besiege die Gegnerwellen sowie den Boss!\n\n\
+             STEUERUNG:\n\
+             • Ziehen (Touch/Maus) oder A / D / Pfeiltasten zum Steuern — dein Team feuert automatisch.\n\
+             • Blaue Tore (+N, x2) vergrößern dein Team; rote Tore & Fallen meiden!\n\
+             • Schieße auf blaue Waffenkisten für stärkere Blaster und auf Wände für Bonus-Treffer.\n\
+             • Drücke Q (oder den Schild-Button) für 4 Sekunden Vollschutz!\n\
+             • Mit zwei Fingern (Pinch) oder Mausrad kannst du leicht hinein- und herauszoomen."
         } else {
-            "WHY WE FIGHT:\n\
-             Proprietary Bloatware, DRM Locks, and real-world security vulnerabilities (CVEs like Fork Bomb, XZ Backdoor, Root2Shell & Heartbleed) are storming the Open-Source Kernel! Lead your Tux squad to patch and defend the codebase.\n\n\
-             CONTROLS & TACTICS:\n\
-             • Drag (Touch/Mouse) or press A / D / Arrows to steer — your Tux squad auto-fires.\n\
-             • Pass through blue Gates (+N, x2) to grow your squad; avoid red Gates & red Cursed Crates!\n\
-             • Shoot or touch glowing blue GET: Weapon Crates to upgrade (grep, gcc -O3, systemd, rm -rf).\n\
-             • Destroy solid iptables walls (with HP bars) to trigger a Firewall Breach blast + +1 Tux!\n\
-             • Open PATH & DISTRO to pick your Editor Path (Nano/Vim/Emacs) and spin the Distro Wheel!"
+            "GOAL:\n\
+             Lead your Tux squad through every stage and defeat the waves and boss!\n\n\
+             CONTROLS:\n\
+             • Drag (Touch/Mouse) or press A / D / Arrows to steer — your squad auto-fires.\n\
+             • Pass through blue Gates (+N, x2) to grow your squad; avoid red Gates and traps!\n\
+             • Shoot glowing blue Weapon Crates for stronger blasters and break walls for bonus blasts.\n\
+             • Tap Shield (or press Q) for 4 seconds of full protection!\n\
+             • Pinch with two fingers (or use the scroll wheel) to zoom slightly in or out."
         }
         .to_string();
     }

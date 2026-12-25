@@ -270,7 +270,7 @@ pub fn step_enemy_projectiles(
             let hit_r = squad_r + bolt.radius;
             if spos.distance_squared(pos.current) <= hit_r * hit_r {
                 commands.entity(ent).despawn();
-                if garrison.hardened_timer > 0.0 {
+                if garrison.is_shield_active() || garrison.hardened_timer > 0.0 {
                     feedback.write(SimFeedback::DefenderClash {
                         defender_pos: spos,
                         enemy_pos: pos.current,

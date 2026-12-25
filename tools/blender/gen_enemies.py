@@ -493,7 +493,6 @@ def build_root2shell_elite():
         (add_extruded_plate("ScytheL", (-0.30, 0.10, 0.74), scythe_outline, 0.045, m_mag, rot=(1.35, 0.0, math.pi), bevel_width=0.012), "wing_l"),
         (add_curved_tube("HiltR", [(0.24, 0.06, 0.72), (0.54, 0.14, 0.88), (0.86, 0.18, 0.92)], [0.042, 0.035, 0.022], m_obs, verts=8), "wing_r"),
         (add_extruded_plate("ScytheR", (0.30, 0.10, 0.74), scythe_outline, 0.045, m_mag, rot=(1.35, 0.0, 0.0), bevel_width=0.012), "wing_r"),
-        (add_torus("GlitchRing", (0, 0, 0.58), 0.64, 0.038, m_mag, major_seg=24, minor_seg=8, rot=(0.55, 0, 0)), "spin"),
     ]
     for i in range(4):
         ang = i * (math.tau / 4.0)
@@ -536,8 +535,8 @@ def build_uaf_echo():
         (add_faceted_crystal("CrystalBot", (0, 0, 0.28), 0.28, 0.48, m_vio, sides=6, rot=(math.pi, 0, 0), double_ended=False), "body"),
         (add_faceted_crystal("ShardL", (-0.50, 0, 0.52), 0.11, 0.34, m_vio, sides=5, rot=(0, -1.2, 0)), "wing_l"),
         (add_faceted_crystal("ShardR", (0.50, 0, 0.52), 0.11, 0.34, m_vio, sides=5, rot=(0, 1.2, 0)), "wing_r"),
-        (add_torus("DataRing1", (0, 0, 0.50), 0.48, 0.032, m_cyan, major_seg=22, minor_seg=8, rot=(0.45, 0.35, 0)), "spin"),
-        (add_torus("DataRing2", (0, 0, 0.50), 0.38, 0.024, m_vio, major_seg=20, minor_seg=6, rot=(-0.55, 0.65, 0)), "spin"),
+        (add_faceted_crystal("MicroA", (0.44, 0.12, 0.56), 0.065, 0.18, m_cyan, sides=5, rot=(0.45, 0.25, 0)), "spin"),
+        (add_faceted_crystal("MicroB", (-0.44, -0.12, 0.44), 0.065, 0.18, m_obs, sides=5, rot=(-0.45, -0.25, 0)), "spin"),
     ]
     mesh = bind_parts_to_bones(arm, parts)
     add_fly_anims(arm, flap_amp=0.55, has_rotor=True)
@@ -596,10 +595,11 @@ def build_boss_spider_mech():
         (add_torus("ShroudL", (-0.88, -0.68, 0.72), 0.16, 0.032, m_crim, major_seg=14, minor_seg=6, rot=(math.pi * 0.5, 0, 0)), "arm_l"),
         (add_cylinder("PodR", (0.88, -0.18, 0.72), 0.19, 0.42, m_dark, verts=14, rot=(math.pi * 0.5, 0, 0)), "arm_r"),
         (add_torus("ShroudR", (0.88, -0.68, 0.72), 0.16, 0.032, m_crim, major_seg=14, minor_seg=6, rot=(math.pi * 0.5, 0, 0)), "arm_r"),
-        # Spinning phased-array radar dish
-        (add_torus("Radar", (0, 0, 1.38), 0.46, 0.055, m_eye, major_seg=22, minor_seg=8), "spin"),
-        (add_beveled_box("RadarBar", (0, 0, 1.38), (0.84, 0.09, 0.06), m_chrome, bevel_width=0.015), "spin"),
-        (add_cylinder("RadarMast", (0, 0, 1.56), 0.035, 0.34, m_chrome, verts=8), "spin"),
+        # Spinning metallic parabolic radar dish
+        (add_cone("RadarDish", (0, -0.04, 1.46), 0.10, 0.44, 0.18, m_chrome, verts=20, rot=(-0.65, 0, 0)), "spin"),
+        (add_cone("RadarBacking", (0, 0.04, 1.42), 0.08, 0.40, 0.12, m_dark, verts=20, rot=(-0.65, 0, 0)), "spin"),
+        (add_cylinder("RadarMast", (0, -0.18, 1.56), 0.028, 0.34, m_chrome, verts=8, rot=(-0.65, 0, 0)), "spin"),
+        (add_sphere("RadarTip", (0, -0.28, 1.69), (0.055, 0.055, 0.055), m_eye, 10, 8), "spin"),
     ]
     for side, bname in ((-1.0, "arm_l"), (1.0, "arm_r")):
         for ang in (0.0, math.tau / 3.0, math.tau * 2.0 / 3.0):
@@ -674,7 +674,6 @@ def build_boss_drm_titan():
              (0.30, 0, 1.88), (0.48, 0, 1.62), (0.48, 0, 1.28)],
             [0.10, 0.10, 0.095, 0.095, 0.095, 0.10, 0.10], m_chrome, verts=12,
         ), "spin"),
-        (add_torus("CrownHalo", (0, 0, 1.38), 0.62, 0.048, m_eye, major_seg=22, minor_seg=8), "spin"),
         # Heavy knuckle-plated vault-door gauntlets & shackles
         (add_beveled_box("GauntL", (-0.98, -0.22, 0.68), (0.56, 0.62, 0.56), m_gold, bevel_width=0.08), "arm_l"),
         (add_torus("ShkL", (-0.98, -0.22, 0.68), 0.38, 0.045, m_eye, major_seg=16, minor_seg=6), "arm_l"),
@@ -742,10 +741,10 @@ def build_boss_root2shell_overlord():
         (add_extruded_plate("FeaR1", (0.46, 0.16, 1.10), feather_outline, 0.045, m_mag, rot=(1.38, -0.18, 0.0), bevel_width=0.012), "wing_r"),
         (add_extruded_plate("FeaR2", (0.42, 0.14, 0.84), feather_outline, 0.042, m_red, rot=(1.32, 0.06, 0.0), bevel_width=0.012), "wing_r"),
         (add_extruded_plate("FeaR3", (0.36, 0.12, 0.58), feather_outline, 0.038, m_mag, rot=(1.26, 0.32, 0.0), bevel_width=0.012), "wing_r"),
-        # Triple counter-rotating glitch-rune rings
-        (add_torus("Ring1", (0, 0, 0.74), 0.98, 0.055, m_mag, major_seg=24, minor_seg=8, rot=(0.55, 0, 0)), "spin"),
-        (add_torus("Ring2", (0, 0, 0.74), 0.82, 0.045, m_red, major_seg=22, minor_seg=8, rot=(0, 0.72, 0)), "spin"),
-        (add_torus("Ring3", (0, 0, 0.74), 0.68, 0.036, m_gold, major_seg=20, minor_seg=6, rot=(-0.48, -0.45, 0)), "spin"),
+        # 3 small floating dark-obsidian crown shards orbiting above the shoulders
+        (add_faceted_crystal("CrownShard0", (0.0, 0.26, 1.98), 0.09, 0.32, m_obs, sides=5, rot=(0.25, 0.0, 0.0)), "spin"),
+        (add_faceted_crystal("CrownShard1", (-0.42, 0.08, 1.88), 0.08, 0.28, m_obs, sides=5, rot=(-0.22, 0.28, 0.35)), "spin"),
+        (add_faceted_crystal("CrownShard2", (0.42, 0.08, 1.88), 0.08, 0.28, m_obs, sides=5, rot=(-0.22, -0.28, -0.35)), "spin"),
     ]
     mesh = bind_parts_to_bones(arm, parts)
     add_fly_anims(arm, flap_amp=0.40, has_rotor=True)

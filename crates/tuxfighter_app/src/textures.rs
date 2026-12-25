@@ -953,7 +953,7 @@ pub fn make_contact_shadow_texture() -> Image {
         if r >= 1.0 {
             [0, 0, 0, 0]
         } else {
-            let alpha = ((1.0 - r * r).powf(1.6) * 145.0).clamp(0.0, 145.0) as u8;
+            let alpha = ((1.0 - r * r).powf(2.4) * 80.0).clamp(0.0, 80.0) as u8;
             [6, 10, 20, alpha]
         }
     })

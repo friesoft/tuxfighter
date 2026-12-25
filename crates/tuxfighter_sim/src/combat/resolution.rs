@@ -686,7 +686,9 @@ pub fn resolve_combat_and_victory(
                         | UnitKind::DirtyWrapRoot => 2,
                         _ => 1,
                     };
-                    let loss = if garrison.hardened_timer > 0.0 {
+                    let loss = if garrison.is_shield_active() {
+                        0
+                    } else if garrison.hardened_timer > 0.0 {
                         if raw_loss > 1 {
                             raw_loss.div_ceil(2)
                         } else if rng.0.random_bool(0.5) {

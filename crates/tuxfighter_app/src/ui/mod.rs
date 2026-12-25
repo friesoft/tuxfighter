@@ -12,7 +12,6 @@ pub mod hud;
 pub mod modals;
 pub mod repository;
 pub mod showroom;
-pub mod tab_codex;
 pub mod tab_heroes;
 pub mod tab_settings;
 pub mod tab_stages;
@@ -21,8 +20,8 @@ pub mod tab_upgrades;
 pub mod title;
 
 pub use hud::{
-    spawn_hud, update_defender_badge, update_hud_status, update_tutorial_banner,
-    update_ultimate_button, update_weapon_and_title_ui,
+    spawn_hud, update_defender_badge, update_hud_status, update_shield_button,
+    update_tutorial_banner, update_ultimate_button, update_weapon_and_title_ui,
 };
 pub use modals::{
     BuildWheelRes, ShowcaseRes, update_intro_and_distro_wheel, update_overlay_and_toasts,
@@ -30,7 +29,6 @@ pub use modals::{
 };
 pub use repository::{handle_menu_scrolling, update_repository_drawer};
 pub use showroom::update_showroom_ui;
-pub use tab_codex::sync_codex_panel;
 pub use tab_heroes::sync_visual_heroes_and_cosmetics;
 pub use tab_settings::sync_visual_upgrades_and_settings;
 pub use tab_stages::{StageStarLabel, sync_world_map_stars};
@@ -201,6 +199,8 @@ pub struct ShowroomModal {
     pub yaw_velocity: f32,
     pub dragging: bool,
     pub auto_spin: bool,
+    pub zoom: f32,
+    pub swipe_accum_x: f32,
 }
 
 impl Default for ShowroomModal {
@@ -213,6 +213,8 @@ impl Default for ShowroomModal {
             yaw_velocity: 0.0,
             dragging: false,
             auto_spin: true,
+            zoom: 1.0,
+            swipe_accum_x: 0.0,
         }
     }
 }
@@ -284,13 +286,10 @@ pub enum RepoTab {
     Upgrades,
     Heroes,
     Stages,
-    Codex,
     Trophies,
     Settings,
+    Dev,
 }
-
-#[derive(Component)]
-pub struct RepositoryCodexText;
 
 #[derive(Resource, Default)]
 pub struct RepositoryActiveTab(pub RepoTab);
@@ -341,6 +340,15 @@ pub struct WeaponBadgePill;
 pub struct WeaponBadgeText;
 
 #[derive(Component)]
+pub struct HudBottomActions;
+
+#[derive(Component)]
+pub struct ShieldButton;
+
+#[derive(Component)]
+pub struct ShieldButtonText;
+
+#[derive(Component)]
 pub struct UltimateButton;
 
 #[derive(Component)]
@@ -351,9 +359,6 @@ pub struct TitleOverlay;
 
 #[derive(Component)]
 pub struct TitleStageText;
-
-#[derive(Component)]
-pub struct TitleBuildText;
 
 #[derive(Component)]
 pub struct TitleNextGoalText;
@@ -495,12 +500,6 @@ pub struct ScarfCard(pub TuxScarfStyle);
 
 #[derive(Component, Clone, Copy)]
 pub struct ScarfCardStatusText(pub TuxScarfStyle);
-
-#[derive(Component, Clone, Copy)]
-pub struct CodexCard(pub usize);
-
-#[derive(Component, Clone, Copy)]
-pub struct CodexCardBodyText(pub usize);
 
 #[derive(Component)]
 pub struct TrophySummaryText;

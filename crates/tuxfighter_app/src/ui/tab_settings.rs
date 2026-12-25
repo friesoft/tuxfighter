@@ -188,6 +188,23 @@ pub(crate) fn spawn_tab_settings(scroll: &mut ChildSpawnerCommands) {
                     save_profile(&profile);
                 },
             );
+            spawn_setting_tile(
+                row,
+                11,
+                UiKey::ToggleDevMode,
+                Color::srgb(0.32, 0.40, 0.54),
+                |_click: On<PointerClick>,
+                 mut settings: ResMut<AppSettings>,
+                 mut active_tab: ResMut<RepositoryActiveTab>,
+                 mut profile: ResMut<SaveProfile>| {
+                    settings.dev_mode = !settings.dev_mode;
+                    if !settings.dev_mode && active_tab.0 == RepoTab::Dev {
+                        active_tab.0 = RepoTab::Settings;
+                    }
+                    profile.settings = settings.clone();
+                    save_profile(&profile);
+                },
+            );
         });
 }
 
@@ -328,7 +345,8 @@ pub fn sync_visual_upgrades_and_settings(
                 7 => format!("{}%", (settings.screen_shake * 100.0).round() as u32),
                 8 => on_off(settings.master_volume > 0.01).to_string(),
                 9 => on_off(settings.music_enabled).to_string(),
-                _ => on_off(settings.haptics_enabled).to_string(),
+                10 => on_off(settings.haptics_enabled).to_string(),
+                _ => on_off(settings.dev_mode).to_string(),
             };
         }
     }

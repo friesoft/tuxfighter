@@ -747,14 +747,22 @@ pub fn tick_boss_hazard_zones(
         if zone.fuse_remaining <= 0.0 {
             let dist = squad_pos.distance(pos.current);
             if dist <= zone.radius + 0.35 && garrison.active_count > 0 {
-                let loss = if garrison.hardened_timer > 0.0 { 1 } else { 2 };
-                garrison.active_count = garrison.active_count.saturating_sub(loss).max(1);
-                stats.flow_streak = 0;
-                feedback.write(SimFeedback::DefenderClash {
-                    defender_pos: squad_pos,
-                    enemy_pos: pos.current,
-                    defender_fell: true,
-                });
+                if garrison.is_shield_active() {
+                    feedback.write(SimFeedback::DefenderClash {
+                        defender_pos: squad_pos,
+                        enemy_pos: pos.current,
+                        defender_fell: false,
+                    });
+                } else {
+                    let loss = if garrison.hardened_timer > 0.0 { 1 } else { 2 };
+                    garrison.active_count = garrison.active_count.saturating_sub(loss).max(1);
+                    stats.flow_streak = 0;
+                    feedback.write(SimFeedback::DefenderClash {
+                        defender_pos: squad_pos,
+                        enemy_pos: pos.current,
+                        defender_fell: true,
+                    });
+                }
             } else {
                 stats.commits_earned += 15 * stats.flow_mult();
                 stats.flow_streak = stats.flow_streak.saturating_add(4);

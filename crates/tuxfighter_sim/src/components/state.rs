@@ -54,6 +54,8 @@ pub struct PlayerInputState {
     pub firing: bool,
     /// One-shot trigger to unleash the Hero / Team-Up Ultimate when charged.
     pub trigger_ultimate: bool,
+    /// One-shot trigger to raise the Active Energy Shield when off cooldown.
+    pub trigger_shield: bool,
 }
 
 /// Unlockable Package Manager Launchers with distinct firing profiles.
@@ -592,6 +594,9 @@ pub enum SimFeedback {
     TeamUpUnleashed {
         title: String,
         team_up: Option<crate::heroes::TeamUpKind>,
+    },
+    ShieldActivated {
+        pos: Vec2,
     },
     CveAdvisory {
         cve_id: String,

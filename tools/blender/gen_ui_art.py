@@ -141,47 +141,76 @@ def shade_sphere(canvas, px, py, cx, cy, rx, ry, base_rgb, rim_rgb=(0.55, 0.90, 
     return blend_over(canvas, col, alpha_from_sd(sd))
 
 
-# ---- 1. Painted 9-Slice UI Chrome ----
-def build_chrome_panel(name: str, top_rgb, bot_rgb, border_top, border_bot, inner_glow, alpha_fill=0.95, radius=18.0):
+# ---- 1. Matte-Tactile Flat-Geometric 9-Slice UI Chrome ----
+def build_chrome_panel(
+    name: str,
+    fill_rgb,
+    border_rgb,
+    lip_rgb=None,
+    alpha_fill=0.95,
+    radius=12.0,
+    border_px=1.6,
+    lip_px=0.0,
+):
     w, h = 96, 96
     px, py = make_grid(w, h)
     canvas = np.zeros((h, w, 4), dtype=np.float32)
 
-    # Soft dark drop shadow rim
-    sd_outer = sd_rounded_box(px, py, w * 0.5, h * 0.5 + 1.5, w * 0.5 - 2.0, h * 0.5 - 3.0, radius)
-    canvas = blend_over(canvas, (0.01, 0.02, 0.05), alpha_from_sd(sd_outer, 2.6) * 0.58)
+    # Subtle crisp drop shadow underneath tactile buttons or floating panels
+    shadow_y = 2.4 if lip_px > 0.0 else 1.8
+    sd_shadow = sd_rounded_box(px, py, w * 0.5, h * 0.5 + shadow_y, w * 0.5 - 2.5, h * 0.5 - 3.0, radius)
+    canvas = blend_over(canvas, (0.01, 0.02, 0.04), alpha_from_sd(sd_shadow, 1.8) * 0.34)
 
-    # Beveled metallic outer border
-    sd_main = sd_rounded_box(px, py, w * 0.5, h * 0.5 - 0.5, w * 0.5 - 2.5, h * 0.5 - 3.0, radius)
-    v = np.clip(py / h, 0.0, 1.0)[..., None]
-    bcol = np.asarray(border_top)[None, None, :] * (1.0 - v) + np.asarray(border_bot)[None, None, :] * v
-    canvas = blend_over(canvas, bcol, alpha_from_sd(sd_main, 1.0))
+    # Bottom physical bevel lip for push-buttons (darker solid base strip)
+    top_inset = 2.0
+    bot_inset = 3.0
+    outer_cy = h * 0.5 - 0.5
+    outer_hh = h * 0.5 - max(top_inset, bot_inset)
+    if lip_px > 0.0 and lip_rgb is not None:
+        sd_lip = sd_rounded_box(px, py, w * 0.5, outer_cy, w * 0.5 - 2.5, outer_hh, radius)
+        canvas = blend_over(canvas, lip_rgb, alpha_from_sd(sd_lip, 0.9) * alpha_fill)
 
-    # Inner painted gradient fill
-    sd_in = sd_rounded_box(px, py, w * 0.5, h * 0.5 - 0.5, w * 0.5 - 5.5, h * 0.5 - 6.0, max(4.0, radius - 3.0))
-    fcol = np.asarray(top_rgb)[None, None, :] * (1.0 - v) + np.asarray(bot_rgb)[None, None, :] * v
-    # Crisp glossy top sheen band
-    sheen = np.exp(-np.power((py - 12.0) / 14.0, 2.0)) * 0.22
-    edge_glow = np.exp(-np.maximum(-sd_in, 0.0) / 6.5) * 0.24
-    fcol = np.clip(fcol + sheen[..., None] + np.asarray(inner_glow)[None, None, :] * edge_glow[..., None], 0.0, 1.0)
-    canvas = blend_over(canvas, fcol, alpha_from_sd(sd_in, 1.0) * alpha_fill)
+    # Main crisp hairline border body (shifted up by lip_px for tactile buttons)
+    body_cy = outer_cy - lip_px * 0.5
+    body_hh = outer_hh - lip_px * 0.5
+    sd_main = sd_rounded_box(px, py, w * 0.5, body_cy, w * 0.5 - 2.5, body_hh, radius)
+    canvas = blend_over(canvas, border_rgb, alpha_from_sd(sd_main, 0.9) * min(1.0, alpha_fill + 0.03))
 
-    # Crisp thin upper bevel highlight
-    sd_hi = sd_rounded_box(px, py, w * 0.5, 11.5, w * 0.5 - 10.0, 2.5, 2.0)
-    canvas = blend_over(canvas, (1.0, 1.0, 1.0), alpha_from_sd(sd_hi, 1.2) * 0.22 * alpha_from_sd(sd_in, 1.0))
+    # Crisp matte inner fill with subtle <=5% top-to-bottom tone depth (no blurry gloss sheen!)
+    inner_r = max(3.0, radius - border_px)
+    sd_in = sd_rounded_box(
+        px,
+        py,
+        w * 0.5,
+        body_cy,
+        w * 0.5 - 2.5 - border_px,
+        body_hh - border_px,
+        inner_r,
+    )
+    v = np.clip((py - (body_cy - body_hh)) / max(body_hh * 2.0, 1.0), 0.0, 1.0)[..., None]
+    base = np.asarray(fill_rgb, dtype=np.float32)[None, None, :]
+    fcol = np.clip(base * (1.03 - 0.06 * v), 0.0, 1.0)
+    canvas = blend_over(canvas, fcol, alpha_from_sd(sd_in, 0.9) * alpha_fill)
+
+    # Crisp 1px matte top inner highlight on buttons for tactile keycap clarity
+    if lip_px > 0.0:
+        top_edge_y = body_cy - body_hh + border_px + 1.0
+        sd_hi = sd_rounded_box(px, py, w * 0.5, top_edge_y, w * 0.5 - 2.5 - border_px - 3.0, 0.65, 0.6)
+        canvas = blend_over(canvas, (1.0, 1.0, 1.0), alpha_from_sd(sd_hi, 0.8) * 0.22 * alpha_from_sd(sd_in, 0.9))
 
     save_png_rgba(os.path.join(CHROME_DIR, f"{name}.png"), canvas)
 
 
 def generate_all_chrome():
-    build_chrome_panel("panel_dark", (0.09, 0.14, 0.25), (0.04, 0.07, 0.14), (0.38, 0.78, 1.0), (0.14, 0.28, 0.52), (0.20, 0.68, 1.0), 0.94, 18.0)
-    build_chrome_panel("panel_accent", (0.11, 0.20, 0.36), (0.05, 0.09, 0.18), (0.48, 0.94, 1.0), (0.22, 0.52, 0.88), (0.35, 0.88, 1.0), 0.95, 18.0)
-    build_chrome_panel("btn_primary", (0.16, 0.84, 0.48), (0.06, 0.46, 0.26), (0.68, 1.0, 0.84), (0.04, 0.28, 0.15), (0.45, 1.0, 0.72), 1.0, 16.0)
-    build_chrome_panel("btn_secondary", (0.24, 0.34, 0.64), (0.11, 0.16, 0.36), (0.64, 0.78, 1.0), (0.09, 0.13, 0.30), (0.40, 0.68, 1.0), 1.0, 16.0)
-    build_chrome_panel("btn_gold", (0.98, 0.76, 0.18), (0.68, 0.40, 0.05), (1.0, 0.95, 0.62), (0.44, 0.24, 0.04), (1.0, 0.88, 0.35), 1.0, 16.0)
-    build_chrome_panel("btn_danger", (0.92, 0.24, 0.36), (0.52, 0.09, 0.18), (1.0, 0.64, 0.72), (0.32, 0.05, 0.11), (1.0, 0.42, 0.52), 1.0, 16.0)
-    build_chrome_panel("stage_badge", (0.10, 0.18, 0.34), (0.04, 0.08, 0.17), (1.0, 0.86, 0.30), (0.24, 0.78, 1.0), (0.45, 0.92, 1.0), 0.96, 20.0)
-    build_chrome_panel("card_frame", (0.11, 0.17, 0.29), (0.06, 0.10, 0.18), (0.36, 0.64, 0.92), (0.15, 0.24, 0.42), (0.24, 0.60, 0.98), 0.94, 14.0)
+    # Crisp solid-matte slate UI surfaces with clean 1.5px hairline borders & tactile button lips
+    build_chrome_panel("panel_dark", (0.075, 0.095, 0.145), (0.21, 0.27, 0.38), alpha_fill=0.94, radius=12.0, border_px=1.5)
+    build_chrome_panel("panel_accent", (0.095, 0.130, 0.195), (0.26, 0.52, 0.72), alpha_fill=0.95, radius=12.0, border_px=1.6)
+    build_chrome_panel("btn_primary", (0.14, 0.66, 0.39), (0.26, 0.80, 0.51), lip_rgb=(0.07, 0.38, 0.22), alpha_fill=1.0, radius=11.0, border_px=1.5, lip_px=3.6)
+    build_chrome_panel("btn_secondary", (0.17, 0.22, 0.33), (0.31, 0.40, 0.56), lip_rgb=(0.09, 0.12, 0.20), alpha_fill=1.0, radius=11.0, border_px=1.5, lip_px=3.6)
+    build_chrome_panel("btn_gold", (0.86, 0.62, 0.12), (0.98, 0.78, 0.32), lip_rgb=(0.54, 0.36, 0.05), alpha_fill=1.0, radius=11.0, border_px=1.5, lip_px=3.6)
+    build_chrome_panel("btn_danger", (0.76, 0.20, 0.27), (0.94, 0.40, 0.46), lip_rgb=(0.45, 0.09, 0.14), alpha_fill=1.0, radius=11.0, border_px=1.5, lip_px=3.6)
+    build_chrome_panel("stage_badge", (0.085, 0.115, 0.180), (0.78, 0.64, 0.24), alpha_fill=0.96, radius=14.0, border_px=1.8)
+    build_chrome_panel("card_frame", (0.095, 0.122, 0.180), (0.23, 0.31, 0.43), alpha_fill=0.95, radius=10.0, border_px=1.5)
 
 
 # ---- 2. Metallic Trophy Medallions ----

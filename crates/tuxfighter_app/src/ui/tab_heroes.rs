@@ -54,30 +54,48 @@ pub(crate) fn spawn_tab_heroes(scroll: &mut ChildSpawnerCommands, ui_assets: &Ui
                     },
                     TextColor(Color::srgb(1.0, 0.90, 0.46)),
                 ));
-                spawn_localized_btn(
-                    banner,
-                    UiKey::CyclePartner,
-                    Color::srgb(0.84, 0.42, 0.14),
-                    |_click: On<PointerClick>,
-                     mut profile: ResMut<SaveProfile>,
-                     mut loadout: ResMut<HeroLoadout>| {
-                        let unlocked = &loadout.unlocked_heroes;
-                        if unlocked.len() <= 1 {
-                            return;
-                        }
-                        let cur = loadout.partner.unwrap_or(loadout.primary);
-                        let idx = unlocked.iter().position(|&h| h == cur).unwrap_or(0);
-                        for step in 1..=unlocked.len() {
-                            let cand = unlocked[(idx + step) % unlocked.len()];
-                            if cand != loadout.primary {
-                                loadout.partner = Some(cand);
-                                break;
-                            }
-                        }
-                        profile.partner_hero = loadout.partner;
-                        save_profile(&profile);
-                    },
-                );
+                banner
+                    .spawn(Node {
+                        flex_wrap: FlexWrap::Wrap,
+                        column_gap: Val::Px(8.0),
+                        row_gap: Val::Px(6.0),
+                        ..default()
+                    })
+                    .with_children(|btns| {
+                        spawn_localized_btn(
+                            btns,
+                            UiKey::CyclePartner,
+                            Color::srgb(0.76, 0.42, 0.14),
+                            |_click: On<PointerClick>,
+                             mut profile: ResMut<SaveProfile>,
+                             mut loadout: ResMut<HeroLoadout>| {
+                                let unlocked = &loadout.unlocked_heroes;
+                                if unlocked.len() <= 1 {
+                                    return;
+                                }
+                                let cur = loadout.partner.unwrap_or(loadout.primary);
+                                let idx = unlocked.iter().position(|&h| h == cur).unwrap_or(0);
+                                for step in 1..=unlocked.len() {
+                                    let cand = unlocked[(idx + step) % unlocked.len()];
+                                    if cand != loadout.primary {
+                                        loadout.partner = Some(cand);
+                                        break;
+                                    }
+                                }
+                                profile.partner_hero = loadout.partner;
+                                save_profile(&profile);
+                            },
+                        );
+                        spawn_localized_btn(
+                        btns,
+                        UiKey::BuildWheelBtn,
+                        Color::srgb(0.18, 0.42, 0.66),
+                        |_click: On<PointerClick>,
+                         mut wheel: ResMut<super::DistroWheelModal>| {
+                            wheel.open = true;
+                        },
+                    );
+                    });
             });
 
             // 6 Visual Hero Roster Cards (Click to Unlock or Equip Primary!)

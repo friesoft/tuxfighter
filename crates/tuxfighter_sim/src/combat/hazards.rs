@@ -209,14 +209,22 @@ pub fn resolve_barrels_bugs_and_bombs(
         let hit_r = squad_r + bomb.radius;
         if pos.current.distance_squared(squad_center) <= hit_r * hit_r {
             if garrison.active_count > 0 {
-                let loss = if garrison.hardened_timer > 0.0 { 1 } else { 2 };
-                garrison.active_count = garrison.active_count.saturating_sub(loss).max(1);
-                stats.flow_streak = 0;
-                feedback.write(SimFeedback::DefenderClash {
-                    defender_pos: squad_center,
-                    enemy_pos: pos.current,
-                    defender_fell: true,
-                });
+                if garrison.is_shield_active() {
+                    feedback.write(SimFeedback::DefenderClash {
+                        defender_pos: squad_center,
+                        enemy_pos: pos.current,
+                        defender_fell: false,
+                    });
+                } else {
+                    let loss = if garrison.hardened_timer > 0.0 { 1 } else { 2 };
+                    garrison.active_count = garrison.active_count.saturating_sub(loss).max(1);
+                    stats.flow_streak = 0;
+                    feedback.write(SimFeedback::DefenderClash {
+                        defender_pos: squad_center,
+                        enemy_pos: pos.current,
+                        defender_fell: true,
+                    });
+                }
             }
             feedback.write(SimFeedback::BarrelExploded {
                 pos: pos.current,

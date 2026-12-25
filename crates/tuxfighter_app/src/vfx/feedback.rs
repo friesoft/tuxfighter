@@ -116,6 +116,34 @@ pub fn spawn_feedback_vfx(
                     &mut budget,
                 );
             }
+            SimFeedback::ShieldActivated { pos } => {
+                shake.add_trauma(0.18 * shake_mult);
+                spawn_floating_popup(
+                    &mut commands,
+                    *pos,
+                    "SHIELD!",
+                    Color::srgb(0.35, 0.96, 1.0),
+                    &mut popup_budget,
+                );
+                spawn_ring(
+                    &mut commands,
+                    &assets.ring_mesh,
+                    assets.mat_cyan.clone(),
+                    *pos,
+                    0.55,
+                    4.8,
+                    1.6,
+                );
+                spawn_burst(
+                    &mut commands,
+                    &assets.spark_mesh,
+                    assets.mat_cyan.clone(),
+                    *pos,
+                    14,
+                    7.2,
+                    &mut budget,
+                );
+            }
             SimFeedback::WeaponEquipped { pos, .. } => {
                 shake.add_trauma(0.24 * shake_mult);
                 spawn_floating_popup(

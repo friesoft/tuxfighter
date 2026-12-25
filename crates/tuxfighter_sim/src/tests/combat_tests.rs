@@ -734,3 +734,88 @@ fn player_can_shoot_enemies_hugging_lane_borders() {
         "Bolts fired at the right border must hit enemies hugging that border"
     );
 }
+
+#[test]
+fn active_shield_blocks_damage_and_respects_cooldown() {
+    let mut app = test_app();
+    let config = app.world().resource::<SimConfig>().clone();
+    app.world_mut().spawn(PlayerLauncher::default());
+    {
+        let mut garrison = app.world_mut().resource_mut::<DefenseGarrison>();
+        garrison.active_count = 5;
+        garrison.shield_active_timer = 0.0;
+        garrison.shield_cooldown = 0.0;
+    }
+
+    // Trigger shield via PlayerInputState.
+    app.world_mut()
+        .resource_mut::<PlayerInputState>()
+        .trigger_shield = true;
+    step_fixed(&mut app);
+
+    {
+        let garrison = app.world().resource::<DefenseGarrison>();
+        assert!(
+            garrison.is_shield_active(),
+            "Shield must activate on trigger"
+        );
+        assert!(
+            !garrison.can_activate_shield(),
+            "Shield must enter cooldown immediately"
+        );
+        assert!(garrison.shield_cooldown > 17.0);
+    }
+
+    // Breaching heavy enemy must deal zero squad loss while shield is active.
+    app.world_mut().spawn((
+        SwarmUnit::spawn_stats(Team::Enemy, UnitKind::BloatwareCube, false, 0.0),
+        SimPosition::new(Vec2::new(0.0, config.player_z - 0.8)),
+        SimVelocity(Vec2::new(0.0, 4.0)),
+    ));
+    step_fixed(&mut app);
+    assert_eq!(
+        app.world().resource::<DefenseGarrison>().active_count,
+        5,
+        "Active shield must block breaching enemy damage completely"
+    );
+
+    // Negative gate must deal zero squad loss while shield is active.
+    app.world_mut().spawn((
+        Gate {
+            id: 77,
+            kind: GateKind::Subtract(3),
+            half_width: 2.5,
+            depth: 0.8,
+            origin_x: 0.0,
+            sway_amplitude: 0.0,
+            sway_speed: 0.0,
+            phase: 0.0,
+            scroll_speed: 2.5,
+            hit_accumulator: 0.0,
+            row_group: 77,
+            repainted_timer: 0.0,
+            pulse_timer: 0.0,
+            trigger_count: 0,
+        },
+        SimPosition::new(Vec2::new(0.0, config.player_z - 0.85)),
+    ));
+    step_fixed(&mut app);
+    assert_eq!(
+        app.world().resource::<DefenseGarrison>().active_count,
+        5,
+        "Active shield must block negative Subtract gate damage"
+    );
+
+    // Retriggering while on cooldown must not reset duration.
+    app.world_mut()
+        .resource_mut::<DefenseGarrison>()
+        .shield_active_timer = 0.0;
+    app.world_mut()
+        .resource_mut::<PlayerInputState>()
+        .trigger_shield = true;
+    step_fixed(&mut app);
+    assert!(
+        !app.world().resource::<DefenseGarrison>().is_shield_active(),
+        "Shield must not re-activate while on cooldown"
+    );
+}

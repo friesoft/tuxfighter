@@ -31,6 +31,7 @@ pub fn gather_player_input(
     let mut gamepad_pause = false;
     let mut gamepad_axis = 0.0_f32;
     let mut gamepad_ultimate = false;
+    let mut gamepad_shield = false;
     let mut gamepad_fire = false;
     for gp in &gamepads {
         if gp.just_pressed(GamepadButton::Start) {
@@ -51,6 +52,9 @@ pub fn gather_player_input(
             || gp.just_pressed(GamepadButton::North)
         {
             gamepad_ultimate = true;
+        }
+        if gp.just_pressed(GamepadButton::LeftTrigger) {
+            gamepad_shield = true;
         }
         if gp.pressed(GamepadButton::South) || gp.pressed(GamepadButton::RightTrigger2) {
             gamepad_fire = true;
@@ -100,14 +104,19 @@ pub fn gather_player_input(
     let is_playing = *state.get() == MatchState::Playing;
 
     // Viewport-normalized pointer/touch projection onto the Y=0 battle plane.
+    // Ignore single-touch steering/firing while two fingers are performing a pinch zoom!
     let mut pointer_screen_pos: Option<Vec2> = None;
     let mut pointer_firing = false;
 
     if is_playing {
-        if let Some(touch) = touches.iter().next() {
+        let touch_count = touches.iter().count();
+        if touch_count == 1
+            && let Some(touch) = touches.iter().next()
+        {
             pointer_screen_pos = Some(touch.position());
             pointer_firing = true;
-        } else if mouse_buttons.pressed(MouseButton::Left)
+        } else if touch_count == 0
+            && mouse_buttons.pressed(MouseButton::Left)
             && let Ok(window) = window_q.single()
             && let Some(cursor) = window.cursor_position()
         {
@@ -138,5 +147,70 @@ pub fn gather_player_input(
             || gamepad_ultimate)
     {
         input.trigger_ultimate = true;
+    }
+
+    if is_playing && (keys.just_pressed(KeyCode::KeyQ) || gamepad_shield) {
+        input.trigger_shield = true;
+    }
+}
+
+/// Handles two-finger pinch-to-zoom (touch) and mouse-wheel zoom inside both the 3D Showroom
+/// (`0.55x..1.65x`) and active gameplay (`0.76x..1.18x`).
+#[allow(clippy::too_many_arguments)]
+pub fn handle_pinch_and_wheel_zoom(
+    touches: Res<Touches>,
+    mut wheel_events: MessageReader<bevy::input::mouse::MouseWheel>,
+    state: Res<State<MatchState>>,
+    repo_open: Res<crate::ui::RepositoryMenuOpen>,
+    intro_open: Res<crate::ui::IntroModalOpen>,
+    wheel_modal: Res<crate::ui::DistroWheelModal>,
+    mut showroom: ResMut<crate::ui::ShowroomModal>,
+    mut base_pose: ResMut<crate::camera::BaseCameraPose>,
+    mut prev_pinch_dist: Local<Option<f32>>,
+) {
+    let modal_blocks_battle = repo_open.0 || intro_open.0 || wheel_modal.open;
+    let is_playing = *state.get() == MatchState::Playing && !modal_blocks_battle;
+
+    // 1. Two-finger pinch gesture on touch screens.
+    let mut active_touches = touches.iter();
+    let pinch_ratio = match (active_touches.next(), active_touches.next()) {
+        (Some(t0), Some(t1)) => {
+            let dist = t0.position().distance(t1.position());
+            let ratio = prev_pinch_dist
+                .filter(|p| *p > 12.0 && dist > 12.0)
+                .map(|p| p / dist);
+            *prev_pinch_dist = Some(dist);
+            ratio
+        }
+        _ => {
+            *prev_pinch_dist = None;
+            None
+        }
+    };
+
+    if let Some(ratio) = pinch_ratio {
+        if showroom.open {
+            showroom.zoom = (showroom.zoom * ratio).clamp(0.55, 1.65);
+        } else if is_playing {
+            base_pose.battle_zoom = (base_pose.battle_zoom * ratio).clamp(0.76, 1.18);
+        }
+    }
+
+    // 2. Mouse wheel zoom (ignore when a scrollable modal drawer is open).
+    let mut wheel_delta = 0.0_f32;
+    for ev in wheel_events.read() {
+        wheel_delta += match ev.unit {
+            bevy::input::mouse::MouseScrollUnit::Line => ev.y * 0.08,
+            bevy::input::mouse::MouseScrollUnit::Pixel => ev.y * 0.002,
+        };
+    }
+
+    if wheel_delta.abs() > 1e-4 {
+        let factor = (1.0 - wheel_delta).clamp(0.78, 1.28);
+        if showroom.open {
+            showroom.zoom = (showroom.zoom * factor).clamp(0.55, 1.65);
+        } else if is_playing {
+            base_pose.battle_zoom = (base_pose.battle_zoom * factor).clamp(0.76, 1.18);
+        }
     }
 }

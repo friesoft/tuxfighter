@@ -42,6 +42,7 @@ pub struct BattleRenderAssets {
     pub enemy_cube_mesh: Handle<Mesh>,
     pub crate_box_mesh: Handle<Mesh>,
     pub crate_ring_mesh: Handle<Mesh>,
+    pub hazard_disc_mesh: Handle<Mesh>,
     pub unit_hp_bg_mesh: Handle<Mesh>,
     pub unit_hp_fill_mesh: Handle<Mesh>,
     pub mat_deck: Handle<StandardMaterial>,
@@ -62,6 +63,7 @@ pub struct BattleRenderAssets {
     pub mat_witch_purple: Handle<StandardMaterial>,
     pub mat_ferris: Handle<StandardMaterial>,
     pub mat_hardened_halo: Handle<StandardMaterial>,
+    pub mat_shield_dome: Handle<StandardMaterial>,
     pub mat_bolt_cyan: Handle<StandardMaterial>,
     pub mat_bolt_gold: Handle<StandardMaterial>,
     pub mat_bolt_ferris: Handle<StandardMaterial>,
@@ -100,6 +102,10 @@ pub struct BattleRenderAssets {
 
 #[derive(Component)]
 pub struct BattleSceneVisual;
+
+/// Translucent active energy shield dome wrapping the player squad while Shield is triggered.
+#[derive(Component)]
+pub struct SquadShieldDomeVisual;
 
 /// Vertical-scrolling roadside tower / speed arch that wraps continuously along Z.
 #[derive(Component)]
@@ -307,6 +313,7 @@ pub fn setup_render_assets_and_arena(
             .minor_resolution(12)
             .major_resolution(28),
     );
+    let hazard_disc_mesh = meshes.add(Cylinder::new(0.5, 0.04).mesh().resolution(28));
     let unit_hp_bg_mesh = meshes.add(Cuboid::new(1.50, 0.14, 0.06));
     let unit_hp_fill_mesh = meshes.add(Cuboid::new(1.42, 0.10, 0.08));
 
@@ -315,7 +322,7 @@ pub fn setup_render_assets_and_arena(
         base_color_texture: Some(deck_tex),
         normal_map_texture: Some(deck_normal_tex),
         metallic_roughness_texture: Some(deck_mr_tex),
-        uv_transform: Affine2::from_scale(Vec2::new(1.0, 2.6)),
+        uv_transform: Affine2::from_scale(Vec2::new(1.0, 5.76)),
         metallic: 1.0,
         perceptual_roughness: 1.0,
         ..default()
@@ -389,6 +396,7 @@ pub fn setup_render_assets_and_arena(
         enemy_cube_mesh,
         crate_box_mesh,
         crate_ring_mesh,
+        hazard_disc_mesh,
         unit_hp_bg_mesh,
         unit_hp_fill_mesh,
         mat_deck: deck_mat.clone(),
@@ -464,6 +472,16 @@ pub fn setup_render_assets_and_arena(
             emissive: LinearRgba::rgb(2.6, 1.9, 0.3),
             perceptual_roughness: 0.18,
             metallic: 0.7,
+            ..default()
+        }),
+        mat_shield_dome: materials.add(StandardMaterial {
+            base_color: Color::srgba(0.24, 0.84, 1.0, 0.24),
+            emissive: LinearRgba::rgb(0.35, 1.85, 2.8),
+            alpha_mode: AlphaMode::Blend,
+            double_sided: true,
+            cull_mode: None,
+            perceptual_roughness: 0.10,
+            metallic: 0.15,
             ..default()
         }),
         mat_bolt_cyan: materials.add(StandardMaterial {
@@ -687,9 +705,10 @@ pub fn setup_render_assets_and_arena(
         gate_sign_cache: HashMap::new(),
     };
 
+    let shield_dome_mat = assets.mat_shield_dome.clone();
     let lane_width = config.lane_half_width * 2.0;
-    let lane_len = (config.player_z - config.enemy_base_z) + 12.0;
-    let lane_center_z = (config.player_z + config.enemy_base_z) * 0.5;
+    let lane_len = 102.0_f32;
+    let lane_center_z = -17.0_f32;
 
     // 1. Continuous under-deck scrolling cyber-highway slab (with tangents for PBR normal mapping,
     //    flush at y = 0.00 so it shines cleanly inside the open-center highway_segment.glb frame!)
@@ -714,22 +733,22 @@ pub fn setup_render_assets_and_arena(
     // Vast scrolling digital-topography lower world terrain beneath the elevated viaduct.
     let terrain_mesh = Plane3d::default()
         .mesh()
-        .size(180.0, 180.0)
+        .size(220.0, 220.0)
         .build()
         .with_generated_tangents()
-        .unwrap_or_else(|_| Plane3d::default().mesh().size(180.0, 180.0).build());
+        .unwrap_or_else(|_| Plane3d::default().mesh().size(220.0, 220.0).build());
     commands.spawn((
         BattleSceneVisual,
         Mesh3d(meshes.add(terrain_mesh)),
         MeshMaterial3d(lower_terrain_mat),
-        Transform::from_xyz(0.0, -7.8, -6.0),
+        Transform::from_xyz(0.0, -7.8, -14.0),
     ));
 
     // Distant horizon celestial sky orb + atmospheric halo ring.
     commands
         .spawn((
             BattleSceneVisual,
-            Transform::from_xyz(0.0, 17.5, -56.0),
+            Transform::from_xyz(0.0, 18.5, -76.0),
             Visibility::default(),
         ))
         .with_children(|cel| {
@@ -806,7 +825,7 @@ pub fn setup_render_assets_and_arena(
         ));
     }
 
-    // 4. Sleek Moving Squad Formation Halo Ring + sculpted Blender Cute Ferris sidecar!
+    // 4. Clean Moving Squad Anchor (no ugly flat circle) + Active Shield Dome + Ferris partner!
     commands
         .spawn((
             BattleSceneVisual,
@@ -816,17 +835,12 @@ pub fn setup_render_assets_and_arena(
         ))
         .with_children(|parent| {
             parent.spawn((
+                SquadShieldDomeVisual,
                 NotShadowCaster,
-                Mesh3d(
-                    meshes.add(
-                        Torus::new(1.38, 1.48)
-                            .mesh()
-                            .minor_resolution(10)
-                            .major_resolution(36),
-                    ),
-                ),
-                MeshMaterial3d(rail_mat),
-                Transform::from_xyz(0.0, 0.02, 0.0),
+                Mesh3d(meshes.add(Sphere::new(1.55).mesh().uv(28, 18))),
+                MeshMaterial3d(shield_dome_mat),
+                Transform::from_xyz(0.0, 0.35, 0.0).with_scale(Vec3::new(1.0, 0.68, 1.0)),
+                Visibility::Hidden,
             ));
 
             // Sculpted, rigged, animated Blender Ferris partner riding alongside your Tux Squad!

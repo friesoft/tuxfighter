@@ -46,14 +46,14 @@ pub fn sync_biome_vista_scenery(
     if !vista_state.spawned {
         vista_state.spawned = true;
         let width_scale = (config.lane_half_width * 2.0 + 0.6) / 14.4;
-        for i in 0..7 {
-            let z = -30.0 + (i as f32) * 8.0;
+        for i in 0..11 {
+            let z = -58.0 + (i as f32) * 8.0;
             commands.spawn((
                 BattleSceneVisual,
                 ScrollingDecor {
                     speed: 7.2,
-                    z_min: -30.0,
-                    z_max: 26.0,
+                    z_min: -58.0,
+                    z_max: 30.0,
                 },
                 GltfScenePending {
                     gltf: gltf_lib.world_highway.clone(),
@@ -67,13 +67,13 @@ pub fn sync_biome_vista_scenery(
             ));
         }
 
-        // 3 overhead cyber-bridge gantry arches scrolling smoothly with the viaduct.
-        for z in [-30.0_f32, -10.0, 10.0] {
+        // 4 overhead cyber-bridge gantry arches scrolling smoothly along the extended viaduct.
+        for z in [-50.0_f32, -30.0, -10.0, 10.0] {
             commands.spawn((
                 BattleSceneVisual,
                 ScrollingDecor {
                     speed: 7.2,
-                    z_min: -34.0,
+                    z_min: -54.0,
                     z_max: 26.0,
                 },
                 GltfScenePending {
@@ -88,17 +88,17 @@ pub fn sync_biome_vista_scenery(
             ));
         }
 
-        // Sweeping distant skyline/mountain megastructure silhouette behind the Enemy Monolith.
+        // Sweeping distant skyline/mountain megastructure silhouette far behind the extended highway.
         commands.spawn((
             BattleSceneVisual,
             GltfScenePending {
                 gltf: gltf_lib.world_horizon.clone(),
-                scale: Vec3::new(2.2, 1.8, 1.5),
+                scale: Vec3::new(2.8, 1.6, 1.4),
                 offset: Vec3::ZERO,
                 initial_clip: "",
                 initial_speed: 1.0,
             },
-            Transform::from_xyz(0.0, -6.5, -42.0),
+            Transform::from_xyz(0.0, -8.2, -72.0),
             Visibility::default(),
         ));
     }
@@ -203,7 +203,7 @@ pub fn animate_scrolling_world(
     assets.deck_scroll_v = (assets.deck_scroll_v + dt * 0.56).rem_euclid(1.0);
     if let Some(mut mat) = materials.get_mut(&assets.mat_deck) {
         mat.uv_transform = Affine2::from_translation(Vec2::new(0.0, -assets.deck_scroll_v))
-            * Affine2::from_scale(Vec2::new(1.0, 2.6));
+            * Affine2::from_scale(Vec2::new(1.0, 5.76));
     }
 
     // Slower parallax scroll on the vast lower world terrain plane beneath the viaduct.
@@ -624,7 +624,7 @@ pub fn sync_arena_theme(
     }
 }
 
-/// Attaches and animates pulsing 3D crimson warning rings on the deck for telegraphed Boss strikes!
+/// Attaches and animates clean pulsing crimson danger discs on the deck for telegraphed Boss strikes!
 #[allow(clippy::type_complexity)]
 pub fn sync_boss_hazard_visuals(
     mut commands: Commands,
@@ -636,21 +636,54 @@ pub fn sync_boss_hazard_visuals(
         commands.entity(ent).insert((
             BossHazardVisualAttached,
             NotShadowCaster,
-            Mesh3d(assets.halo_torus_mesh.clone()),
+            Mesh3d(assets.hazard_disc_mesh.clone()),
             MeshMaterial3d(assets.mat_gate_negative.clone()),
-            Transform::from_xyz(pos.current.x, 0.14, pos.current.y).with_scale(Vec3::new(
-                zone.radius * 2.1,
-                0.25,
-                zone.radius * 2.1,
+            Transform::from_xyz(pos.current.x, 0.05, pos.current.y).with_scale(Vec3::new(
+                zone.radius * 2.0,
+                1.0,
+                zone.radius * 2.0,
             )),
         ));
     }
 
     for (zone, mut tf) in &mut active_zones {
         let frac = 1.0 - (zone.fuse_remaining / zone.max_fuse.max(0.1)).clamp(0.0, 1.0);
-        let pulse = 1.0 + (frac * std::f32::consts::TAU * 4.0).sin() * 0.08;
-        let s = zone.radius * 2.1 * (0.45 + 0.55 * frac) * pulse;
-        tf.scale = Vec3::new(s, 0.28 + frac * 0.35, s);
+        let pulse = 1.0 + (frac * std::f32::consts::TAU * 4.0).sin() * 0.05;
+        let s = zone.radius * 2.0 * (0.45 + 0.55 * frac) * pulse;
+        tf.scale = Vec3::new(s, 1.0 + frac * 0.6, s);
+    }
+}
+
+/// Shows and pulses the translucent 3D energy shield dome around the player squad while Shield is active.
+pub fn sync_squad_shield_dome(
+    time: Res<Time>,
+    garrison: Res<DefenseGarrison>,
+    mut dome_q: Query<
+        (&mut Visibility, &mut Transform),
+        With<super::assets::SquadShieldDomeVisual>,
+    >,
+) {
+    let active = garrison.is_shield_active();
+    let elapsed = time.elapsed_secs();
+    for (mut vis, mut tf) in &mut dome_q {
+        let desired = if active {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
+        if *vis != desired {
+            *vis = desired;
+        }
+        if active {
+            let r = (garrison.active_count as f32).sqrt() * 0.55 + 0.85;
+            let base_s = (r / 1.15).clamp(1.0, 2.35);
+            let pulse = 1.0 + (elapsed * 9.0).sin() * 0.035;
+            tf.scale = Vec3::new(
+                base_s * pulse,
+                0.68 * base_s.min(1.65) * pulse,
+                base_s * pulse,
+            );
+        }
     }
 }
 

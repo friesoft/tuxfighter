@@ -13,11 +13,23 @@ pub struct MainBattleCamera;
 #[derive(Component)]
 pub struct KeyDirectionalLight;
 
-#[derive(Resource, Default)]
+#[derive(Resource)]
 pub struct BaseCameraPose {
     pub eye: Vec3,
     pub target: Vec3,
     pub smooth_sway_x: f32,
+    pub battle_zoom: f32,
+}
+
+impl Default for BaseCameraPose {
+    fn default() -> Self {
+        Self {
+            eye: Vec3::new(0.0, 23.0, 28.5),
+            target: Vec3::new(0.0, 0.0, 0.4),
+            smooth_sway_x: 0.0,
+            battle_zoom: 1.0,
+        }
+    }
 }
 
 pub fn spawn_battle_camera(mut commands: Commands) {
@@ -27,6 +39,7 @@ pub fn spawn_battle_camera(mut commands: Commands) {
         eye,
         target,
         smooth_sway_x: 0.0,
+        battle_zoom: 1.0,
     });
 
     // Balanced studio ambient fill so normal-mapped armor relief and directional shadows pop
@@ -49,8 +62,8 @@ pub fn spawn_battle_camera(mut commands: Commands) {
             DistanceFog {
                 color: initial_sky,
                 falloff: FogFalloff::Linear {
-                    start: 46.0,
-                    end: 118.0,
+                    start: 42.0,
+                    end: 102.0,
                 },
                 ..default()
             },
@@ -231,9 +244,10 @@ pub fn update_adaptive_camera(
     // so the inspected enemy/Boss fills the upper-center viewport cleanly above the info card!
     if showroom.open {
         let aspect = layout.aspect.clamp(0.45, 2.4);
-        let dist = if aspect < 0.85 { 7.4 } else { 5.9 };
+        let base_dist = if aspect < 0.85 { 7.4 } else { 5.9 };
+        let dist = base_dist * showroom.zoom.clamp(0.55, 1.65);
         let showroom_center = Vec3::new(62.0, 0.0, 0.0);
-        let eye = showroom_center + Vec3::new(0.0, 2.35, dist);
+        let eye = showroom_center + Vec3::new(0.0, 2.35 * showroom.zoom.clamp(0.65, 1.45), dist);
         let target = showroom_center + Vec3::new(0.0, 0.35, 0.0);
         *transform = Transform::from_translation(eye).looking_at(target, Vec3::Y);
         return;
@@ -250,11 +264,17 @@ pub fn update_adaptive_camera(
     };
     base_pose.smooth_sway_x += (desired_sway - base_pose.smooth_sway_x) * (dt * 7.0).min(1.0);
 
-    // Apply subtle trauma-squared camera shake on top of the adaptive chase pose.
+    // Apply pinch/wheel zoom around the battle target, plus subtle trauma-squared camera shake.
+    let zoom = if *state.get() == tuxfighter_sim::components::MatchState::Playing {
+        base_pose.battle_zoom.clamp(0.76, 1.18)
+    } else {
+        1.0
+    };
+    let zoomed_eye = base_pose.target + (base_pose.eye - base_pose.target) * zoom;
     let mag = shake.trauma * shake.trauma * 0.45;
     let shake_offset = Vec3::new((t * 47.0).sin() * mag, (t * 53.0).cos() * mag * 0.6, 0.0);
     let sway_eye = Vec3::new(base_pose.smooth_sway_x, 0.0, 0.0);
     let sway_target = Vec3::new(base_pose.smooth_sway_x * 0.45, 0.0, 0.0);
-    *transform = Transform::from_translation(base_pose.eye + sway_eye + shake_offset)
+    *transform = Transform::from_translation(zoomed_eye + sway_eye + shake_offset)
         .looking_at(base_pose.target + sway_target + shake_offset * 0.5, Vec3::Y);
 }

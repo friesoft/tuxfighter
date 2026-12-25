@@ -22,5 +22,5 @@ pub use units::{
 };
 pub use world::{
     animate_scrolling_world, sync_arena_theme, sync_biome_vista_scenery, sync_boss_hazard_visuals,
-    sync_dynamic_materials, sync_tux_scarf_material,
+    sync_dynamic_materials, sync_squad_shield_dome, sync_tux_scarf_material,
 };

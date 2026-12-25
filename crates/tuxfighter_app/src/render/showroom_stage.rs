@@ -61,15 +61,6 @@ pub fn sync_enemy_showroom_stage(
                     Visibility::default(),
                 ));
                 stage.spawn((
-                    NotShadowCaster,
-                    RotatingOrnament { speed: 0.9 },
-                    Mesh3d(assets.crate_ring_mesh.clone()),
-                    MeshMaterial3d(assets.mat_tux_scarf.clone()),
-                    Transform::from_xyz(0.0, -0.02, 0.0)
-                        .with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2))
-                        .with_scale(Vec3::splat(2.55)),
-                ));
-                stage.spawn((
                     PointLight {
                         color: Color::srgb(1.0, 0.96, 0.92),
                         intensity: 720_000.0,

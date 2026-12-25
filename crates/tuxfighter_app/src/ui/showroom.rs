@@ -134,61 +134,138 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
                 });
             });
 
-            // Transparent full-middle interactive drag viewport (mouse + touch drag to rotate 360°!)
-            root.spawn((
-                ShowroomDragZone,
-                Node {
-                    width: Val::Percent(100.0),
-                    flex_grow: 1.0,
-                    justify_content: JustifyContent::Center,
-                    align_items: AlignItems::FlexEnd,
-                    padding: UiRect::bottom(Val::Px(8.0)),
-                    ..default()
-                },
-            ))
-            .observe(
-                |_start: On<PointerDragStart>, mut showroom: ResMut<ShowroomModal>| {
-                    showroom.dragging = true;
-                    showroom.auto_spin = false;
-                    showroom.yaw_velocity = 0.0;
-                },
-            )
-            .observe(
-                |drag: On<PointerDrag>, mut showroom: ResMut<ShowroomModal>| {
-                    let dyaw = drag.delta.x * 0.011;
-                    showroom.yaw += dyaw;
-                    showroom.yaw_velocity = (dyaw * 42.0).clamp(-8.5, 8.5);
-                    showroom.pitch = (showroom.pitch + drag.delta.y * 0.0065).clamp(-0.21, 0.38);
-                },
-            )
-            .observe(
-                |_end: On<PointerDragEnd>, mut showroom: ResMut<ShowroomModal>| {
-                    showroom.dragging = false;
-                },
-            )
-            .with_children(|zone| {
-                zone.spawn((
+            // Transparent full-middle interactive drag viewport with minimal floating edge chevrons
+            root.spawn(Node {
+                width: Val::Percent(100.0),
+                flex_grow: 1.0,
+                flex_direction: FlexDirection::Row,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::SpaceBetween,
+                ..default()
+            })
+            .with_children(|mid| {
+                // Floating left edge chevron
+                mid.spawn((
                     Node {
-                        padding: UiRect::axes(Val::Px(12.0), Val::Px(4.0)),
-                        border_radius: BorderRadius::all(Val::Px(999.0)),
+                        width: Val::Px(42.0),
+                        height: Val::Px(42.0),
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        border_radius: BorderRadius::all(Val::Px(21.0)),
+                        border: UiRect::all(Val::Px(1.5)),
+                        margin: UiRect::left(Val::Px(4.0)),
                         ..default()
                     },
-                    BackgroundColor(Color::srgba(0.04, 0.08, 0.16, 0.62)),
+                    BackgroundColor(Color::srgba(0.06, 0.09, 0.14, 0.72)),
+                    BorderColor::all(Color::srgba(0.45, 0.62, 0.80, 0.55)),
                 ))
-                .with_children(|pill| {
-                    pill.spawn((
-                        ShowroomDragHintText,
-                        Text::new("Drag to rotate 360°"),
+                .observe(
+                    |_click: On<PointerClick>, mut showroom: ResMut<ShowroomModal>| {
+                        let len = crate::save::SHOWROOM_ENEMIES.len() as isize;
+                        showroom.selected_index =
+                            (showroom.selected_index as isize - 1).rem_euclid(len) as usize;
+                    },
+                )
+                .with_children(|b| {
+                    b.spawn((
+                        Text::new("<"),
                         TextFont {
-                            font_size: FontSize::Px(11.5),
+                            font_size: FontSize::Px(20.0),
                             ..default()
                         },
-                        TextColor(Color::srgba(0.84, 0.94, 1.0, 0.90)),
+                        TextColor(Color::WHITE),
+                    ));
+                });
+
+                mid.spawn((
+                    ShowroomDragZone,
+                    Node {
+                        flex_grow: 1.0,
+                        height: Val::Percent(100.0),
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::FlexEnd,
+                        padding: UiRect::bottom(Val::Px(8.0)),
+                        ..default()
+                    },
+                ))
+                .observe(
+                    |_start: On<PointerDragStart>, mut showroom: ResMut<ShowroomModal>| {
+                        showroom.dragging = true;
+                        showroom.auto_spin = false;
+                        showroom.yaw_velocity = 0.0;
+                    },
+                )
+                .observe(
+                    |drag: On<PointerDrag>, mut showroom: ResMut<ShowroomModal>| {
+                        let dyaw = drag.delta.x * 0.011;
+                        showroom.yaw += dyaw;
+                        showroom.yaw_velocity = (dyaw * 42.0).clamp(-8.5, 8.5);
+                        showroom.pitch =
+                            (showroom.pitch + drag.delta.y * 0.0065).clamp(-0.21, 0.38);
+                    },
+                )
+                .observe(
+                    |_end: On<PointerDragEnd>, mut showroom: ResMut<ShowroomModal>| {
+                        showroom.dragging = false;
+                    },
+                )
+                .with_children(|zone| {
+                    zone.spawn((
+                        Node {
+                            padding: UiRect::axes(Val::Px(12.0), Val::Px(4.0)),
+                            border_radius: BorderRadius::all(Val::Px(999.0)),
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgba(0.05, 0.08, 0.13, 0.68)),
+                    ))
+                    .with_children(|pill| {
+                        pill.spawn((
+                            ShowroomDragHintText,
+                            Text::new("Drag to rotate · Pinch to zoom · Swipe card"),
+                            TextFont {
+                                font_size: FontSize::Px(11.0),
+                                ..default()
+                            },
+                            TextColor(Color::srgba(0.84, 0.92, 1.0, 0.88)),
+                        ));
+                    });
+                });
+
+                // Floating right edge chevron
+                mid.spawn((
+                    Node {
+                        width: Val::Px(42.0),
+                        height: Val::Px(42.0),
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        border_radius: BorderRadius::all(Val::Px(21.0)),
+                        border: UiRect::all(Val::Px(1.5)),
+                        margin: UiRect::right(Val::Px(4.0)),
+                        ..default()
+                    },
+                    BackgroundColor(Color::srgba(0.06, 0.09, 0.14, 0.72)),
+                    BorderColor::all(Color::srgba(0.45, 0.62, 0.80, 0.55)),
+                ))
+                .observe(
+                    |_click: On<PointerClick>, mut showroom: ResMut<ShowroomModal>| {
+                        let len = crate::save::SHOWROOM_ENEMIES.len() as isize;
+                        showroom.selected_index =
+                            (showroom.selected_index as isize + 1).rem_euclid(len) as usize;
+                    },
+                )
+                .with_children(|b| {
+                    b.spawn((
+                        Text::new(">"),
+                        TextFont {
+                            font_size: FontSize::Px(20.0),
+                            ..default()
+                        },
+                        TextColor(Color::WHITE),
                     ));
                 });
             });
 
-            // Bottom Inspector Card (Enemy Selector Chips with portraits + Stats + Description)
+            // Bottom Inspector Card (Swipe left/right to browse enemies!)
             root.spawn((
                 super::sliced_chrome(ui_assets.chrome_panel_dark.clone(), 22.0),
                 Node {
@@ -200,8 +277,33 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
                     ..default()
                 },
             ))
+            .observe(
+                |_start: On<PointerDragStart>, mut showroom: ResMut<ShowroomModal>| {
+                    showroom.swipe_accum_x = 0.0;
+                },
+            )
+            .observe(
+                |drag: On<PointerDrag>, mut showroom: ResMut<ShowroomModal>| {
+                    showroom.swipe_accum_x += drag.delta.x;
+                },
+            )
+            .observe(
+                |_end: On<PointerDragEnd>, mut showroom: ResMut<ShowroomModal>| {
+                    let threshold = 48.0;
+                    if showroom.swipe_accum_x <= -threshold {
+                        let len = crate::save::SHOWROOM_ENEMIES.len() as isize;
+                        showroom.selected_index =
+                            (showroom.selected_index as isize + 1).rem_euclid(len) as usize;
+                    } else if showroom.swipe_accum_x >= threshold {
+                        let len = crate::save::SHOWROOM_ENEMIES.len() as isize;
+                        showroom.selected_index =
+                            (showroom.selected_index as isize - 1).rem_euclid(len) as usize;
+                    }
+                    showroom.swipe_accum_x = 0.0;
+                },
+            )
             .with_children(|card| {
-                // Row 1: Name + Threat Role Badge + Prev / Next enemy selector buttons
+                // Row 1: Name + Threat Role Badge
                 card.spawn(Node {
                     width: Val::Percent(100.0),
                     justify_content: JustifyContent::SpaceBetween,
@@ -237,42 +339,6 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
                             },
                             TextColor(Color::srgb(1.0, 0.82, 0.34)),
                         ));
-                    });
-
-                    hdr.spawn(Node {
-                        column_gap: Val::Px(6.0),
-                        ..default()
-                    })
-                    .with_children(|nav| {
-                        for (label, delta_idx) in [("< PREV", -1_isize), ("NEXT >", 1_isize)] {
-                            nav.spawn((
-                                super::sliced_chrome(ui_assets.chrome_btn_secondary.clone(), 12.0),
-                                Node {
-                                    padding: UiRect::axes(Val::Px(12.0), Val::Px(6.0)),
-                                    ..default()
-                                },
-                            ))
-                            .observe(
-                                move |_click: On<PointerClick>,
-                                      mut showroom: ResMut<ShowroomModal>| {
-                                    let len = crate::save::SHOWROOM_ENEMIES.len() as isize;
-                                    let next = (showroom.selected_index as isize + delta_idx)
-                                        .rem_euclid(len)
-                                        as usize;
-                                    showroom.selected_index = next;
-                                },
-                            )
-                            .with_children(|b| {
-                                b.spawn((
-                                    Text::new(label),
-                                    TextFont {
-                                        font_size: FontSize::Px(11.5),
-                                        ..default()
-                                    },
-                                    TextColor(Color::WHITE),
-                                ));
-                            });
-                        }
                     });
                 });
 
@@ -512,9 +578,9 @@ pub fn update_showroom_ui(
     let is_de = active_lang.is_de();
     if let Ok(mut hint) = hint_q.single_mut() {
         **hint = if is_de {
-            "Ziehen zum 360°-Drehen".to_string()
+            "Ziehen: Drehen · Pinch: Zoom · Karte wischen".to_string()
         } else {
-            "Drag to rotate 360°".to_string()
+            "Drag to rotate · Pinch to zoom · Swipe card".to_string()
         };
     }
     let total = crate::save::SHOWROOM_ENEMIES.len();

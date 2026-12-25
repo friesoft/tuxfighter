@@ -8,10 +8,11 @@ use super::{
     RepoTabPanel, RepositoryActiveTab, RepositoryDrawer, RepositoryHeaderText, RepositoryMenuOpen,
     RepositoryTabInfoText, StageActionQueue, UiAssets, spawn_localized_btn,
 };
-use super::{tab_codex, tab_heroes, tab_settings, tab_stages, tab_trophies, tab_upgrades};
+use super::{tab_heroes, tab_settings, tab_stages, tab_trophies, tab_upgrades};
 use crate::achievements::platform_achievements_available;
 use crate::i18n::{ActiveLanguage, ResolvedLang, UiKey, tr};
 use crate::save::{SaveProfile, TuxHatStyle};
+use crate::settings::AppSettings;
 
 pub(crate) fn hero_accent_color(hero: HeroId) -> Color {
     match hero {
@@ -87,14 +88,14 @@ pub(crate) fn spawn_repository_drawer(commands: &mut Commands, ui_assets: &UiAss
                             .with_children(|left| {
                                 left.spawn((
                                     RepositoryHeaderText,
-                                    Text::new("THE REPOSITORY"),
+                                    Text::new("SETTINGS"),
                                     TextFont {
                                         font_size: FontSize::Px(19.0),
                                         ..default()
                                     },
                                     TextColor(Color::srgb(0.48, 0.94, 1.0)),
                                 ));
-                                // Gold Commits Pill
+                                // Gold Coins Pill
                                 left.spawn((
                                     Node {
                                         padding: UiRect::axes(Val::Px(10.0), Val::Px(5.0)),
@@ -186,7 +187,7 @@ pub(crate) fn spawn_repository_drawer(commands: &mut Commands, ui_assets: &UiAss
                             });
                         });
 
-                    // Visual 6-tab navigation bar with procedural icons & active borders.
+                    // Clean 5-tab navigation bar (plus opt-in Dev tab hidden unless enabled in Settings).
                     panel
                         .spawn(Node {
                             flex_wrap: FlexWrap::Wrap,
@@ -211,7 +212,6 @@ pub(crate) fn spawn_repository_drawer(commands: &mut Commands, ui_assets: &UiAss
                                     UiKey::TabStages,
                                     ui_assets.icon_fortress.clone(),
                                 ),
-                                (RepoTab::Codex, UiKey::TabCodex, ui_assets.icon_menu.clone()),
                                 (
                                     RepoTab::Trophies,
                                     UiKey::TrophiesBtn,
@@ -222,6 +222,7 @@ pub(crate) fn spawn_repository_drawer(commands: &mut Commands, ui_assets: &UiAss
                                     UiKey::TabSettings,
                                     ui_assets.icon_gear.clone(),
                                 ),
+                                (RepoTab::Dev, UiKey::TabDev, ui_assets.icon_menu.clone()),
                             ] {
                                 tabs.spawn((
                                     RepoTabButton(tab),
@@ -231,6 +232,11 @@ pub(crate) fn spawn_repository_drawer(commands: &mut Commands, ui_assets: &UiAss
                                         border_radius: BorderRadius::all(Val::Px(10.0)),
                                         align_items: AlignItems::Center,
                                         column_gap: Val::Px(6.0),
+                                        display: if tab == RepoTab::Dev {
+                                            Display::None
+                                        } else {
+                                            Display::Flex
+                                        },
                                         ..default()
                                     },
                                     BorderColor::all(Color::srgba(0.35, 0.52, 0.78, 0.40)),
@@ -324,9 +330,9 @@ pub(crate) fn spawn_repository_drawer(commands: &mut Commands, ui_assets: &UiAss
                             tab_upgrades::spawn_tab_upgrades(scroll, ui_assets);
                             tab_heroes::spawn_tab_heroes(scroll, ui_assets);
                             tab_stages::spawn_tab_stages(scroll, ui_assets);
-                            tab_codex::spawn_tab_codex(scroll, ui_assets);
                             tab_trophies::spawn_tab_trophies(scroll, ui_assets);
                             tab_settings::spawn_tab_settings(scroll);
+                            tab_stages::spawn_tab_dev(scroll);
                         });
                 });
         });
@@ -402,6 +408,7 @@ pub fn handle_menu_scrolling(
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_repository_drawer(
     profile: Res<SaveProfile>,
+    settings: Res<AppSettings>,
     active_lang: Res<ActiveLanguage>,
     repo_open: Res<RepositoryMenuOpen>,
     active_tab: Res<RepositoryActiveTab>,
@@ -411,25 +418,53 @@ pub fn update_repository_drawer(
             With<RepositoryDrawer>,
             Without<RepoTabPanel>,
             Without<PlayGamesUiButton>,
+            Without<RepoTabButton>,
         ),
     >,
     mut tab_panels_q: Query<
         (&RepoTabPanel, &mut Node),
-        (Without<RepositoryDrawer>, Without<PlayGamesUiButton>),
+        (
+            Without<RepositoryDrawer>,
+            Without<PlayGamesUiButton>,
+            Without<RepoTabButton>,
+        ),
     >,
-    mut tab_btns_q: Query<(&RepoTabButton, &mut BackgroundColor, &mut BorderColor)>,
+    mut tab_btns_q: Query<
+        (
+            &RepoTabButton,
+            &mut Node,
+            &mut BackgroundColor,
+            &mut BorderColor,
+        ),
+        (
+            Without<RepositoryDrawer>,
+            Without<RepoTabPanel>,
+            Without<PlayGamesUiButton>,
+        ),
+    >,
     mut play_btn_q: Query<
         &mut Node,
         (
             With<PlayGamesUiButton>,
             Without<RepositoryDrawer>,
             Without<RepoTabPanel>,
+            Without<RepoTabButton>,
+        ),
+    >,
+    mut header_text_q: Query<
+        &mut Text,
+        (
+            With<RepositoryHeaderText>,
+            Without<RepoCommitsText>,
+            Without<RepoStarsText>,
+            Without<RepositoryTabInfoText>,
         ),
     >,
     mut commits_text_q: Query<
         &mut Text,
         (
             With<RepoCommitsText>,
+            Without<RepositoryHeaderText>,
             Without<RepoStarsText>,
             Without<RepositoryTabInfoText>,
         ),
@@ -438,6 +473,7 @@ pub fn update_repository_drawer(
         &mut Text,
         (
             With<RepoStarsText>,
+            Without<RepositoryHeaderText>,
             Without<RepoCommitsText>,
             Without<RepositoryTabInfoText>,
         ),
@@ -446,6 +482,7 @@ pub fn update_repository_drawer(
         &mut Text,
         (
             With<RepositoryTabInfoText>,
+            Without<RepositoryHeaderText>,
             Without<RepoCommitsText>,
             Without<RepoStarsText>,
         ),
@@ -463,7 +500,24 @@ pub fn update_repository_drawer(
     }
 
     let is_de = active_lang.is_de();
-    let current = active_tab.0;
+    let lang = active_lang.lang;
+    let current = if !settings.dev_mode && active_tab.0 == RepoTab::Dev {
+        RepoTab::Settings
+    } else {
+        active_tab.0
+    };
+
+    if let Ok(mut hdr) = header_text_q.single_mut() {
+        let key = match current {
+            RepoTab::Upgrades => UiKey::TabUpgrades,
+            RepoTab::Heroes => UiKey::TabHeroes,
+            RepoTab::Stages => UiKey::TabStages,
+            RepoTab::Trophies => UiKey::TrophiesBtn,
+            RepoTab::Settings => UiKey::TabSettings,
+            RepoTab::Dev => UiKey::TabDev,
+        };
+        **hdr = tr(lang, key).to_string();
+    }
 
     for (panel, mut node) in &mut tab_panels_q {
         node.display = if panel.0 == current {
@@ -472,13 +526,20 @@ pub fn update_repository_drawer(
             Display::None
         };
     }
-    for (btn, mut bg, mut border) in &mut tab_btns_q {
+    for (btn, mut node, mut bg, mut border) in &mut tab_btns_q {
+        if btn.0 == RepoTab::Dev {
+            node.display = if settings.dev_mode {
+                Display::Flex
+            } else {
+                Display::None
+            };
+        }
         if btn.0 == current {
-            bg.0 = Color::srgb(0.16, 0.54, 0.92);
-            *border = BorderColor::all(Color::srgb(0.58, 0.94, 1.0));
+            bg.0 = Color::srgb(0.16, 0.44, 0.72);
+            *border = BorderColor::all(Color::srgb(0.54, 0.88, 1.0));
         } else {
-            bg.0 = Color::srgb(0.11, 0.17, 0.28);
-            *border = BorderColor::all(Color::srgba(0.32, 0.46, 0.70, 0.40));
+            bg.0 = Color::srgb(0.11, 0.15, 0.23);
+            *border = BorderColor::all(Color::srgba(0.32, 0.44, 0.62, 0.42));
         }
     }
     if let Ok(mut pg_node) = play_btn_q.single_mut() {
@@ -499,20 +560,16 @@ pub fn update_repository_drawer(
     if let Ok(mut text) = info_text_q.single_mut() {
         **text = match (current, is_de) {
             (RepoTab::Upgrades, true) => {
-                "Tippe auf eine Karte zum Upgraden! Blaue GET:-Crates im Spiel schalten neue Waffen frei."
-                    .to_string()
+                "Tippe auf eine Karte, um deine Werte mit Münzen zu verbessern!".to_string()
             }
             (RepoTab::Upgrades, false) => {
-                "Tap any card to upgrade! Shoot glowing blue GET: crates in battle for stronger weapons."
-                    .to_string()
+                "Tap any card to spend Coins and upgrade your squad!".to_string()
             }
             (RepoTab::Heroes, true) => {
-                "Wähle deinen FOSS-Helden, deinen Team-Up-Partner sowie 3D-Tux-Hüte & Schals!"
-                    .to_string()
+                "Wähle deinen Helden, Partner, 3D-Hüte, Schals & das Bonus-Rad!".to_string()
             }
             (RepoTab::Heroes, false) => {
-                "Pick your FOSS Hero, Team-Up Partner, 3D Tux Hats, and Scarf colors!"
-                    .to_string()
+                "Pick your Hero, Team-Up Partner, 3D Hats, Scarves, and Bonus Wheel!".to_string()
             }
             (RepoTab::Stages, true) => format!(
                 "Aktuell: Stage {:02}  ·  Sterne: {}/30  ·  Bestes Endless: S{:02}",
@@ -526,27 +583,24 @@ pub fn update_repository_drawer(
                 profile.total_stars(),
                 profile.highest_endless_stage.max(10),
             ),
-            (RepoTab::Codex, true) => format!(
-                "Security Field Guide: {}/10 Einträge freigeschaltet",
-                profile.highest_unlocked_stage.clamp(1, 10)
-            ),
-            (RepoTab::Codex, false) => format!(
-                "Security Field Guide: {}/10 Entries Unlocked",
-                profile.highest_unlocked_stage.clamp(1, 10)
-            ),
             (RepoTab::Trophies, true) => {
-                "Sammle Trophäen für extra Commits & schalte neue 3D-Hüte für Tux frei!"
-                    .to_string()
+                "Sammle Erfolge für Bonus-Münzen & schalte neue 3D-Hüte für Tux frei!".to_string()
             }
             (RepoTab::Trophies, false) => {
-                "Unlock Trophies to earn bonus Commits and show off your Open-Source mastery!"
-                    .to_string()
+                "Unlock Trophies to earn bonus Coins and new 3D Hats for Tux!".to_string()
             }
             (RepoTab::Settings, true) => {
                 "Tippe auf eine Kachel, um die Einstellung sofort zu ändern.".to_string()
             }
             (RepoTab::Settings, false) => {
                 "Tap any tile below to change settings immediately.".to_string()
+            }
+            (RepoTab::Dev, true) => {
+                "Entwickler-Werkzeuge: Stage-Sprung, Münzen, Showroom & Tutorial.".to_string()
+            }
+            (RepoTab::Dev, false) => {
+                "Developer tools: stage jump, test Coins, Showroom unlock & tutorial reset."
+                    .to_string()
             }
         };
     }

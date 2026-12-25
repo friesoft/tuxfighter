@@ -434,46 +434,94 @@ pub fn spawn_hud(
             ));
         });
 
-    // Bottom-right Team-Up Ultimate button (hinge-safe corner placement).
+    // Bottom-right Active Shield + Team-Up Ultimate controls (hinge-safe corner placement).
     commands
         .spawn((
-            UltimateButton,
+            super::HudBottomActions,
             Node {
                 position_type: PositionType::Absolute,
                 bottom: Val::Px(22.0),
                 right: Val::Px(20.0),
-                padding: UiRect::axes(Val::Px(14.0), Val::Px(11.0)),
-                border_radius: BorderRadius::all(Val::Px(16.0)),
                 align_items: AlignItems::Center,
-                column_gap: Val::Px(7.0),
+                column_gap: Val::Px(10.0),
                 display: Display::None,
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.10, 0.18, 0.30, 0.86)),
         ))
-        .observe(
-            |_click: On<PointerClick>, mut input: ResMut<PlayerInputState>| {
-                input.trigger_ultimate = true;
-            },
-        )
-        .with_children(|btn| {
-            btn.spawn((
-                ImageNode::new(ui_assets.icon_bolt.clone()),
-                Node {
-                    width: Val::Px(18.0),
-                    height: Val::Px(18.0),
-                    ..default()
-                },
-            ));
-            btn.spawn((
-                UltimateButtonText,
-                Text::new("TEAM-UP 0%"),
-                TextFont {
-                    font_size: FontSize::Px(15.0),
-                    ..default()
-                },
-                TextColor(Color::WHITE),
-            ));
+        .with_children(|actions| {
+            actions
+                .spawn((
+                    super::ShieldButton,
+                    Node {
+                        padding: UiRect::axes(Val::Px(14.0), Val::Px(11.0)),
+                        border_radius: BorderRadius::all(Val::Px(11.0)),
+                        align_items: AlignItems::Center,
+                        column_gap: Val::Px(6.0),
+                        ..default()
+                    },
+                    BackgroundColor(Color::srgba(0.11, 0.36, 0.56, 0.92)),
+                ))
+                .observe(
+                    |_click: On<PointerClick>, mut input: ResMut<PlayerInputState>| {
+                        input.trigger_shield = true;
+                    },
+                )
+                .with_children(|btn| {
+                    btn.spawn((
+                        ImageNode::new(ui_assets.icon_shield.clone()),
+                        Node {
+                            width: Val::Px(18.0),
+                            height: Val::Px(18.0),
+                            ..default()
+                        },
+                    ));
+                    btn.spawn((
+                        super::ShieldButtonText,
+                        Text::new("SHIELD [Q]"),
+                        TextFont {
+                            font_size: FontSize::Px(14.0),
+                            ..default()
+                        },
+                        TextColor(Color::WHITE),
+                    ));
+                });
+
+            actions
+                .spawn((
+                    UltimateButton,
+                    Node {
+                        padding: UiRect::axes(Val::Px(14.0), Val::Px(11.0)),
+                        border_radius: BorderRadius::all(Val::Px(11.0)),
+                        align_items: AlignItems::Center,
+                        column_gap: Val::Px(7.0),
+                        ..default()
+                    },
+                    BackgroundColor(Color::srgba(0.10, 0.16, 0.25, 0.92)),
+                ))
+                .observe(
+                    |_click: On<PointerClick>, mut input: ResMut<PlayerInputState>| {
+                        input.trigger_ultimate = true;
+                    },
+                )
+                .with_children(|btn| {
+                    btn.spawn((
+                        ImageNode::new(ui_assets.icon_bolt.clone()),
+                        Node {
+                            width: Val::Px(18.0),
+                            height: Val::Px(18.0),
+                            ..default()
+                        },
+                    ));
+                    btn.spawn((
+                        UltimateButtonText,
+                        Text::new("TEAM-UP 0%"),
+                        TextFont {
+                            font_size: FontSize::Px(14.0),
+                            ..default()
+                        },
+                        TextColor(Color::WHITE),
+                    ));
+                });
         });
 
     title::spawn_title_overlay(&mut commands, &ui_assets);
@@ -691,7 +739,7 @@ pub fn update_weapon_and_title_ui(
         (
             With<TitleOverlay>,
             Without<HudTopBar>,
-            Without<UltimateButton>,
+            Without<super::HudBottomActions>,
             Without<WeaponBadgePill>,
         ),
     >,
@@ -701,14 +749,14 @@ pub fn update_weapon_and_title_ui(
         (
             With<HudTopBar>,
             Without<TitleOverlay>,
-            Without<UltimateButton>,
+            Without<super::HudBottomActions>,
             Without<WeaponBadgePill>,
         ),
     >,
     mut ult_node_q: Query<
         &mut Node,
         (
-            With<UltimateButton>,
+            With<super::HudBottomActions>,
             Without<TitleOverlay>,
             Without<HudTopBar>,
             Without<WeaponBadgePill>,
@@ -720,7 +768,7 @@ pub fn update_weapon_and_title_ui(
             With<WeaponBadgePill>,
             Without<TitleOverlay>,
             Without<HudTopBar>,
-            Without<UltimateButton>,
+            Without<super::HudBottomActions>,
         ),
     >,
     mut weapon_text_q: Query<&mut Text, (With<WeaponBadgeText>, Without<TitleStageText>)>,
@@ -752,8 +800,8 @@ pub fn update_weapon_and_title_ui(
     if let Ok(mut top) = top_bar_q.single_mut() {
         top.display = battle_display;
     }
-    if let Ok(mut ult) = ult_node_q.single_mut() {
-        ult.display = battle_display;
+    if let Ok(mut actions) = ult_node_q.single_mut() {
+        actions.display = battle_display;
     }
 
     if let Ok((mut pill_node, mut pill_bg)) = weapon_pill_q.single_mut() {
@@ -814,11 +862,39 @@ pub fn update_ultimate_button(
         }
         if let Ok(mut bg) = ult_btn_q.single_mut() {
             bg.0 = if ready {
-                Color::srgb(0.98, 0.62, 0.10)
+                Color::srgb(0.86, 0.56, 0.12)
             } else {
-                Color::srgba(0.10, 0.18, 0.30, 0.86)
+                Color::srgba(0.10, 0.16, 0.25, 0.92)
             };
         }
+    }
+}
+
+/// Updates the player-triggerable Active Energy Shield button readout and matte tint.
+pub fn update_shield_button(
+    active_lang: Res<ActiveLanguage>,
+    garrison: Res<DefenseGarrison>,
+    mut btn_q: Query<&mut BackgroundColor, With<super::ShieldButton>>,
+    mut text_q: Query<&mut Text, With<super::ShieldButtonText>>,
+) {
+    let label = tr(active_lang.lang, UiKey::ShieldBtn);
+    if let Ok(mut text) = text_q.single_mut() {
+        **text = if garrison.is_shield_active() {
+            format!("{label} {:.1}s", garrison.shield_active_timer)
+        } else if garrison.shield_cooldown > 0.0 {
+            format!("{}s", garrison.shield_cooldown.ceil() as u32)
+        } else {
+            format!("{label} [Q]")
+        };
+    }
+    if let Ok(mut bg) = btn_q.single_mut() {
+        bg.0 = if garrison.is_shield_active() {
+            Color::srgb(0.12, 0.62, 0.78)
+        } else if garrison.can_activate_shield() {
+            Color::srgb(0.12, 0.44, 0.66)
+        } else {
+            Color::srgba(0.10, 0.14, 0.20, 0.88)
+        };
     }
 }
 

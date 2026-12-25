@@ -110,6 +110,8 @@ pub struct AppSettings {
     pub music_enabled: bool,
     #[serde(default = "default_true")]
     pub haptics_enabled: bool,
+    #[serde(default)]
+    pub dev_mode: bool,
 }
 
 impl Default for AppSettings {
@@ -125,6 +127,7 @@ impl Default for AppSettings {
             screen_shake: 1.0,
             music_enabled: true,
             haptics_enabled: true,
+            dev_mode: false,
         }
     }
 }

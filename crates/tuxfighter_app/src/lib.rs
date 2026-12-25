@@ -99,6 +99,7 @@ impl Plugin for TuxFighterAppPlugin {
                     camera::apply_graphics_quality,
                     camera::update_adaptive_camera,
                     input::gather_player_input,
+                    input::handle_pinch_and_wheel_zoom,
                     render::attach_sim_visuals,
                     render::attach_projectile_visuals,
                     render::attach_pickup_visuals,
@@ -115,6 +116,7 @@ impl Plugin for TuxFighterAppPlugin {
                     render::sync_dynamic_materials,
                     render::sync_unit_hp_bars,
                     render::sync_boss_hazard_visuals,
+                    render::sync_squad_shield_dome,
                     render::sync_tux_scarf_material,
                     render::sync_arena_theme,
                 ),
@@ -156,6 +158,7 @@ impl Plugin for TuxFighterAppPlugin {
                     ui::update_showcase_popup,
                     ui::update_perk_draft_and_fun_ui,
                     ui::update_showroom_ui,
+                    ui::update_shield_button,
                     ui::update_ultimate_button,
                     ui::update_repository_drawer,
                     ui::handle_menu_scrolling,
@@ -163,7 +166,6 @@ impl Plugin for TuxFighterAppPlugin {
                     ui::sync_visual_heroes_and_cosmetics,
                     ui::sync_visual_achievements_hall,
                     ui::sync_world_map_stars,
-                    ui::sync_codex_panel,
                     ui::update_overlay_and_toasts,
                     ui::update_victory_debrief,
                     handle_back_navigation,
@@ -648,7 +650,7 @@ pub fn build_app() -> App {
             })
             .set(WindowPlugin {
                 primary_window: Some(Window {
-                    title: "TuxFighter — Open-Source Swarm Siege".to_string(),
+                    title: "TuxFighter".to_string(),
                     present_mode: settings.frame_rate_mode.to_present_mode(),
                     #[cfg(target_arch = "wasm32")]
                     canvas: Some("#tuxfighter-canvas".to_string()),
