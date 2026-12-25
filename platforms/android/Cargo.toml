@@ -13,4 +13,4 @@ tuxfighter_app = { workspace = true }
 bevy = { workspace = true, features = ["3d", "ui", "ui_picking", "audio", "wav", "android-game-activity"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
-jni = "0.21"
+jni = "0.22"
