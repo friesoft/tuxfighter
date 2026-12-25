@@ -2,8 +2,9 @@ use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use tuxfighter_sim::components::{SwarmUnit, Team, UnitKind};
 
+use super::animations::GltfScenePending;
 use super::assets::{BattleRenderAssets, RotatingOrnament};
-use super::models::spawn_enemy_model_parts;
+use super::gltf_assets::GltfModelLibrary;
 
 #[derive(Component)]
 pub struct ShowroomStageRoot;
@@ -19,6 +20,7 @@ pub fn sync_enemy_showroom_stage(
     time: Res<Time>,
     keys: Res<ButtonInput<KeyCode>>,
     assets: Res<BattleRenderAssets>,
+    gltf_lib: Res<GltfModelLibrary>,
     mut profile: ResMut<crate::save::SaveProfile>,
     mut showroom: ResMut<crate::ui::ShowroomModal>,
     new_enemies_q: Query<&SwarmUnit, Added<SwarmUnit>>,
@@ -47,13 +49,11 @@ pub fn sync_enemy_showroom_stage(
                 Visibility::Hidden,
             ))
             .with_children(|stage| {
-                // Sleek obsidian circular turntable base
                 stage.spawn((
                     Mesh3d(assets.enemy_sphere_mesh.clone()),
                     MeshMaterial3d(assets.mat_monolith.clone()),
                     Transform::from_xyz(0.0, -0.32, 0.0).with_scale(Vec3::new(3.6, 0.48, 3.6)),
                 ));
-                // Glowing cyan neon rim ring around the turntable
                 stage.spawn((
                     NotShadowCaster,
                     RotatingOrnament { speed: 0.9 },
@@ -63,11 +63,10 @@ pub fn sync_enemy_showroom_stage(
                         .with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2))
                         .with_scale(Vec3::splat(2.35)),
                 ));
-                // Studio key light + cyan rim light for dramatic 3D inspection
                 stage.spawn((
                     PointLight {
                         color: Color::srgb(1.0, 0.96, 0.92),
-                        intensity: 620_000.0,
+                        intensity: 680_000.0,
                         range: 28.0,
                         shadow_maps_enabled: false,
                         ..default()
@@ -77,17 +76,16 @@ pub fn sync_enemy_showroom_stage(
                 stage.spawn((
                     PointLight {
                         color: Color::srgb(0.28, 0.84, 1.0),
-                        intensity: 440_000.0,
+                        intensity: 480_000.0,
                         range: 24.0,
                         shadow_maps_enabled: false,
                         ..default()
                     },
                     Transform::from_xyz(-3.8, 3.2, -3.5),
                 ));
-                // Rotating model pivot root
                 stage.spawn((
                     ShowroomModelRoot,
-                    Transform::from_xyz(0.0, 0.88, 0.0),
+                    Transform::from_xyz(0.0, 0.02, 0.0),
                     Visibility::default(),
                 ));
             });
@@ -125,8 +123,7 @@ pub fn sync_enemy_showroom_stage(
     let info = crate::save::enemy_showroom_info(kind);
 
     if let Ok((model_entity, mut tf, children)) = model_q.single_mut() {
-        let bob = (time.elapsed_secs() * 2.1).sin() * 0.08;
-        tf.translation.y = 0.92 + bob;
+        tf.translation.y = 0.02;
         tf.rotation = Quat::from_rotation_y(std::f32::consts::PI + showroom.yaw);
         tf.scale = Vec3::splat(if unlocked { info.showroom_scale } else { 1.15 });
 
@@ -139,20 +136,29 @@ pub fn sync_enemy_showroom_stage(
             }
             commands.entity(model_entity).with_children(|p| {
                 if unlocked {
-                    spawn_enemy_model_parts(p, &assets, kind, 0.0, false);
+                    p.spawn((
+                        GltfScenePending {
+                            gltf: gltf_lib.enemy_handle(kind),
+                            scale: Vec3::ONE,
+                            offset: Vec3::ZERO,
+                            initial_clip: "Move",
+                            initial_speed: 1.0,
+                        },
+                        Transform::default(),
+                        Visibility::default(),
+                    ));
                 } else {
-                    // Mysterious locked silhouette hologram until encountered in battle!
                     p.spawn((
                         Mesh3d(assets.enemy_sphere_mesh.clone()),
                         MeshMaterial3d(assets.mat_tux_dark.clone()),
-                        Transform::from_xyz(0.0, 0.24, 0.0).with_scale(Vec3::new(1.1, 1.35, 1.1)),
+                        Transform::from_xyz(0.0, 0.85, 0.0).with_scale(Vec3::new(1.1, 1.35, 1.1)),
                     ));
                     p.spawn((
                         NotShadowCaster,
                         RotatingOrnament { speed: 2.2 },
                         Mesh3d(assets.halo_torus_mesh.clone()),
                         MeshMaterial3d(assets.mat_tux_scarf.clone()),
-                        Transform::from_xyz(0.0, 0.28, 0.0)
+                        Transform::from_xyz(0.0, 0.85, 0.0)
                             .with_rotation(Quat::from_rotation_x(0.65))
                             .with_scale(Vec3::splat(1.35)),
                     ));

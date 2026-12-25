@@ -1,13 +1,15 @@
 use bevy::prelude::*;
 use tuxfighter_sim::components::{DefenderSentinel, DefenseGarrison, SimPosition};
 
+use super::animations::GltfScenePending;
 use super::assets::{
     BattleRenderAssets, FunArenaVisualAttached, OrbitDroneVisual, SyncedLeadAccessoryState,
     TuxLeadAccessory,
 };
+use super::gltf_assets::GltfModelLibrary;
 
-/// Attaches and animates 3D meshes for Explosive Red Barrels, the Golden Loot Bug, Boss Rolling
-/// Bombs, and Orbiting Mini-Drones (`OrbitDrones` perk)!
+/// Attaches and animates Blender glTF 3D models for Explosive Red Barrels, the Golden Loot Bug,
+/// Boss Rolling Bombs, and Orbiting Mini-Drones (`OrbitDrones` perk)!
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn attach_and_sync_fun_visuals(
     mut commands: Commands,
@@ -15,6 +17,7 @@ pub fn attach_and_sync_fun_visuals(
     config: Res<tuxfighter_sim::components::SimConfig>,
     perks: Res<tuxfighter_sim::components::RunPerks>,
     assets: Res<BattleRenderAssets>,
+    gltf_lib: Res<GltfModelLibrary>,
     launcher_q: Query<&tuxfighter_sim::components::PlayerLauncher>,
     new_barrels: Query<
         (
@@ -87,92 +90,66 @@ pub fn attach_and_sync_fun_visuals(
 ) {
     let elapsed = time.elapsed_secs();
 
-    // 1. Explosive Red Barrels (glowing crimson drum + hazard band + warning cap)
+    // 1. Explosive Red Barrels (Blender sculpted drum)
     for (ent, _barrel, pos) in &new_barrels {
-        commands
-            .entity(ent)
-            .insert((
-                FunArenaVisualAttached,
-                Transform::from_xyz(pos.current.x, 0.72, pos.current.y),
-                Visibility::default(),
-            ))
-            .with_children(|p| {
-                p.spawn((
-                    Mesh3d(assets.unit_body_mesh.clone()),
-                    MeshMaterial3d(assets.mat_gate_negative.clone()),
-                    Transform::from_scale(Vec3::new(1.35, 1.65, 1.35)),
-                ));
-                p.spawn((
-                    Mesh3d(assets.halo_torus_mesh.clone()),
-                    MeshMaterial3d(assets.mat_hardened_halo.clone()),
-                    Transform::from_xyz(0.0, 0.08, 0.0).with_scale(Vec3::new(1.15, 1.6, 1.15)),
-                ));
-                p.spawn((
-                    Mesh3d(assets.unit_head_mesh.clone()),
-                    MeshMaterial3d(assets.mat_tux_beak.clone()),
-                    Transform::from_xyz(0.0, 0.62, 0.0).with_scale(Vec3::splat(0.65)),
-                ));
-            });
+        commands.entity(ent).insert((
+            FunArenaVisualAttached,
+            GltfScenePending {
+                gltf: gltf_lib.prop_barrel.clone(),
+                scale: Vec3::splat(1.25),
+                offset: Vec3::ZERO,
+                initial_clip: "",
+                initial_speed: 1.0,
+            },
+            Transform::from_xyz(pos.current.x, 0.02, pos.current.y),
+            Visibility::default(),
+        ));
     }
     for (barrel, pos, mut tf) in &mut active_barrels {
         let pulse =
-            1.0 + (elapsed * 9.0).sin() * 0.06 + if barrel.hit_timer > 0.0 { 0.16 } else { 0.0 };
-        tf.translation = Vec3::new(pos.current.x, 0.72, pos.current.y);
-        tf.rotation = Quat::from_rotation_y(elapsed * 1.4);
+            1.0 + (elapsed * 9.0).sin() * 0.05 + if barrel.hit_timer > 0.0 { 0.14 } else { 0.0 };
+        tf.translation = Vec3::new(pos.current.x, 0.02, pos.current.y);
+        tf.rotation = Quat::from_rotation_y(elapsed * 0.85);
         tf.scale = Vec3::splat(pulse);
     }
 
-    // 2. Golden Loot Bug (shimmering gold beetle + spinning halo)
+    // 2. Golden Loot Bug (rigged + animated wings & scurrying legs!)
     for (ent, _bug, pos) in &new_bugs {
-        commands
-            .entity(ent)
-            .insert((
-                FunArenaVisualAttached,
-                Transform::from_xyz(pos.current.x, 0.65, pos.current.y),
-                Visibility::default(),
-            ))
-            .with_children(|p| {
-                p.spawn((
-                    Mesh3d(assets.unit_body_mesh.clone()),
-                    MeshMaterial3d(assets.mat_hardened_halo.clone()),
-                    Transform::from_scale(Vec3::new(1.45, 0.95, 1.65)),
-                ));
-                p.spawn((
-                    Mesh3d(assets.halo_torus_mesh.clone()),
-                    MeshMaterial3d(assets.mat_tux_beak.clone()),
-                    Transform::from_xyz(0.0, 0.55, 0.0).with_scale(Vec3::splat(0.95)),
-                ));
-            });
+        commands.entity(ent).insert((
+            FunArenaVisualAttached,
+            GltfScenePending {
+                gltf: gltf_lib.prop_loot_bug.clone(),
+                scale: Vec3::splat(1.55),
+                offset: Vec3::ZERO,
+                initial_clip: "Move",
+                initial_speed: 1.8,
+            },
+            Transform::from_xyz(pos.current.x, 0.25, pos.current.y),
+            Visibility::default(),
+        ));
     }
     for (bug, pos, mut tf) in &mut active_bugs {
-        let hop = (elapsed * 16.0).sin().abs() * 0.28;
+        let hop = (elapsed * 12.0).sin().abs() * 0.24;
         let hit_pop = if bug.hit_timer > 0.0 { 1.22 } else { 1.0 };
-        tf.translation = Vec3::new(pos.current.x, 0.60 + hop, pos.current.y);
-        tf.rotation = Quat::from_rotation_y(if bug.dir_x > 0.0 { 1.2 } else { -1.2 });
+        tf.translation = Vec3::new(pos.current.x, 0.22 + hop, pos.current.y);
+        tf.rotation = Quat::from_rotation_y(if bug.dir_x > 0.0 { -1.35 } else { 1.35 });
         tf.scale = Vec3::splat(hit_pop);
     }
 
     // 3. Boss Rolling Bowling Bombs
     for (ent, _bomb, pos) in &new_bombs {
-        commands
-            .entity(ent)
-            .insert((
-                FunArenaVisualAttached,
-                Transform::from_xyz(pos.current.x, 0.78, pos.current.y),
-                Visibility::default(),
-            ))
-            .with_children(|p| {
-                p.spawn((
-                    Mesh3d(assets.unit_head_mesh.clone()),
-                    MeshMaterial3d(assets.mat_monolith.clone()),
-                    Transform::from_scale(Vec3::splat(2.35)),
-                ));
-                p.spawn((
-                    Mesh3d(assets.halo_torus_mesh.clone()),
-                    MeshMaterial3d(assets.mat_gate_negative.clone()),
-                    Transform::from_scale(Vec3::splat(1.45)),
-                ));
-            });
+        commands.entity(ent).insert((
+            FunArenaVisualAttached,
+            GltfScenePending {
+                gltf: gltf_lib.prop_rolling_bomb.clone(),
+                scale: Vec3::splat(1.35),
+                offset: Vec3::new(0.0, -0.58, 0.0),
+                initial_clip: "",
+                initial_speed: 1.0,
+            },
+            Transform::from_xyz(pos.current.x, 0.78, pos.current.y),
+            Visibility::default(),
+        ));
     }
     for (pos, mut tf) in &mut active_bombs {
         tf.translation = Vec3::new(pos.current.x, 0.78, pos.current.y);
@@ -223,14 +200,15 @@ pub fn attach_and_sync_fun_visuals(
     }
 }
 
-/// Syncs unlockable 3D Tux Hats (`Cool Shades`, `Wizard Hat`, `Viking Helmet`, `Turbo Jetpack`,
-/// `Royal Crown`) and the Commander Tux Evolution Crown (when Squad >= 8 Tuxes) onto the lead Tux!
+/// Syncs unlockable sculpted 3D Tux Hats (`Cool Shades`, `Wizard Hat`, `Viking Helmet`, `Turbo Jetpack`,
+/// `Royal Crown`) and the Commander Tux Evolution Crown (when Squad >= 8 Tuxes) onto the lead Hero!
 #[allow(clippy::too_many_arguments)]
 pub fn sync_tux_commander_and_hats(
     mut commands: Commands,
     profile: Res<crate::save::SaveProfile>,
     garrison: Res<DefenseGarrison>,
     assets: Res<BattleRenderAssets>,
+    gltf_lib: Res<GltfModelLibrary>,
     mut synced: Local<SyncedLeadAccessoryState>,
     defenders_q: Query<(Entity, &DefenderSentinel)>,
     accessories_q: Query<Entity, With<TuxLeadAccessory>>,
@@ -259,102 +237,36 @@ pub fn sync_tux_commander_and_hats(
     };
 
     commands.entity(lead_ent).with_children(|p| {
-        // Commander Tux Evolution golden crown halo when squad reaches 8+ Tuxes!
         if commander {
             p.spawn((
                 TuxLeadAccessory,
                 Mesh3d(assets.halo_torus_mesh.clone()),
                 MeshMaterial3d(assets.mat_hardened_halo.clone()),
-                Transform::from_xyz(0.0, 0.88, -0.02).with_scale(Vec3::new(0.62, 1.35, 0.62)),
+                Transform::from_xyz(0.0, 1.42, -0.02).with_scale(Vec3::new(0.62, 1.35, 0.62)),
             ));
         }
 
-        // Equipped unlockable 3D Tux Hat / Gear!
-        match hat {
-            crate::save::TuxHatStyle::None => {}
-            crate::save::TuxHatStyle::Sunglasses => {
-                for side in [-1.0_f32, 1.0] {
-                    p.spawn((
-                        TuxLeadAccessory,
-                        Mesh3d(assets.unit_body_mesh.clone()),
-                        MeshMaterial3d(assets.mat_tux_pupil.clone()),
-                        Transform::from_xyz(side * 0.10, 0.49, -0.34)
-                            .with_scale(Vec3::new(0.32, 0.16, 0.08)),
-                    ));
-                }
-                p.spawn((
-                    TuxLeadAccessory,
-                    Mesh3d(assets.unit_beak_mesh.clone()),
-                    MeshMaterial3d(assets.mat_hardened_halo.clone()),
-                    Transform::from_xyz(0.0, 0.50, -0.34).with_scale(Vec3::new(0.85, 0.12, 0.18)),
-                ));
-            }
-            crate::save::TuxHatStyle::WizardHat => {
-                p.spawn((
-                    TuxLeadAccessory,
-                    Mesh3d(assets.halo_torus_mesh.clone()),
-                    MeshMaterial3d(assets.mat_tux_scarf.clone()),
-                    Transform::from_xyz(0.0, 0.68, -0.02).with_scale(Vec3::new(0.75, 0.35, 0.75)),
-                ));
-                p.spawn((
-                    TuxLeadAccessory,
-                    Mesh3d(assets.unit_beak_mesh.clone()),
-                    MeshMaterial3d(assets.mat_tux_scarf.clone()),
-                    Transform::from_xyz(0.0, 0.96, -0.02)
-                        .with_rotation(Quat::from_rotation_x(-1.45))
-                        .with_scale(Vec3::new(1.5, 1.6, 2.2)),
-                ));
-            }
-            crate::save::TuxHatStyle::VikingHelmet => {
-                p.spawn((
-                    TuxLeadAccessory,
-                    Mesh3d(assets.unit_head_mesh.clone()),
-                    MeshMaterial3d(assets.mat_monolith.clone()),
-                    Transform::from_xyz(0.0, 0.62, -0.02).with_scale(Vec3::new(1.18, 0.58, 1.12)),
-                ));
-                for side in [-1.0_f32, 1.0] {
-                    p.spawn((
-                        TuxLeadAccessory,
-                        Mesh3d(assets.unit_beak_mesh.clone()),
-                        MeshMaterial3d(assets.mat_tux_belly.clone()),
-                        Transform::from_xyz(side * 0.34, 0.72, -0.02)
-                            .with_rotation(Quat::from_rotation_z(-side * 0.75))
-                            .with_scale(Vec3::new(0.65, 1.4, 0.65)),
-                    ));
-                }
-            }
-            crate::save::TuxHatStyle::Jetpack => {
-                for side in [-1.0_f32, 1.0] {
-                    p.spawn((
-                        TuxLeadAccessory,
-                        Mesh3d(assets.unit_body_mesh.clone()),
-                        MeshMaterial3d(assets.mat_monolith.clone()),
-                        Transform::from_xyz(side * 0.16, 0.08, 0.36)
-                            .with_scale(Vec3::new(0.32, 0.68, 0.32)),
-                    ));
-                    p.spawn((
-                        TuxLeadAccessory,
-                        Mesh3d(assets.unit_head_mesh.clone()),
-                        MeshMaterial3d(assets.mat_tux_scarf.clone()),
-                        Transform::from_xyz(side * 0.16, -0.22, 0.38)
-                            .with_scale(Vec3::new(0.28, 0.48, 0.28)),
-                    ));
-                }
-            }
-            crate::save::TuxHatStyle::Crown => {
-                p.spawn((
-                    TuxLeadAccessory,
-                    Mesh3d(assets.halo_torus_mesh.clone()),
-                    MeshMaterial3d(assets.mat_hardened_halo.clone()),
-                    Transform::from_xyz(0.0, 0.74, -0.02).with_scale(Vec3::new(0.55, 1.45, 0.55)),
-                ));
-                p.spawn((
-                    TuxLeadAccessory,
-                    Mesh3d(assets.unit_head_mesh.clone()),
-                    MeshMaterial3d(assets.mat_gate_negative.clone()),
-                    Transform::from_xyz(0.0, 0.84, -0.20).with_scale(Vec3::splat(0.26)),
-                ));
-            }
+        if let Some(gltf) = gltf_lib.hat_handle(hat) {
+            let offset = match hat {
+                crate::save::TuxHatStyle::Sunglasses => Vec3::new(0.0, 1.05, 0.0),
+                crate::save::TuxHatStyle::Jetpack => Vec3::new(0.0, 0.56, 0.36),
+                crate::save::TuxHatStyle::WizardHat => Vec3::new(0.0, 1.24, 0.0),
+                crate::save::TuxHatStyle::VikingHelmet => Vec3::new(0.0, 1.18, 0.0),
+                crate::save::TuxHatStyle::Crown => Vec3::new(0.0, 1.32, 0.0),
+                crate::save::TuxHatStyle::None => Vec3::ZERO,
+            };
+            p.spawn((
+                TuxLeadAccessory,
+                GltfScenePending {
+                    gltf,
+                    scale: Vec3::splat(1.12),
+                    offset,
+                    initial_clip: "",
+                    initial_speed: 1.0,
+                },
+                Transform::default(),
+                Visibility::default(),
+            ));
         }
     });
 }

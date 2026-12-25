@@ -6,8 +6,8 @@ use tuxfighter_sim::components::{
     WeaponCrate, WeaponKind,
 };
 use tuxfighter_sim::heroes::HeroLoadout;
-use tuxfighter_sim::seasons::ActiveSeason;
 
+use super::animations::GltfScenePending;
 use super::assets::{
     BaseVisualAttached, BattleRenderAssets, CrateVisualAttached, CursedCrateVisualAttached,
     DefenderShieldVisual, DefenderVisualAttached, GatePaneVisual, GateSignVisual,
@@ -16,7 +16,7 @@ use super::assets::{
     RotatingOrnament, SpawnPopAnim, SpeedPadVisualAttached, UnitHpFillVisual, UnitVisualAttached,
     WeaponCrateVisualAttached,
 };
-use super::models::{spawn_cute_ferris_parts, spawn_cute_tux_parts, spawn_enemy_model_parts};
+use super::gltf_assets::{GltfModelLibrary, is_flying_unit};
 use crate::textures::make_gate_banner_texture;
 
 pub(crate) fn gate_banner_spec(gate: &Gate, reveal_trojans: bool) -> (String, [u8; 4], [u8; 4]) {
@@ -102,14 +102,14 @@ pub(crate) fn get_or_create_gate_sign_material(
     (cache_key, mat)
 }
 
-/// Attaches sculpted smooth PBR 3D meshes, readable 3D gate signs, and fortress HP bars to newly
-/// spawned simulation entities.
+/// Attaches Blender glTF sculpted/animated 3D models, readable 3D gate signs, and fortress HP bars
+/// to newly spawned simulation entities.
 #[allow(clippy::too_many_arguments)]
 pub fn attach_sim_visuals(
     mut commands: Commands,
     mut assets: ResMut<BattleRenderAssets>,
+    gltf_lib: Res<GltfModelLibrary>,
     loadout: Res<HeroLoadout>,
-    season: Res<ActiveSeason>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
@@ -129,6 +129,22 @@ pub fn attach_sim_visuals(
     let reveal_trojans = loadout.modifiers().reveal_trojans;
 
     for (entity, unit, pos) in &new_units {
+        let is_friendly = unit.team == Team::Friendly;
+        let gltf = if is_friendly {
+            match unit.kind {
+                UnitKind::MiniFerris | UnitKind::Champion(HeroId::Ferris) => {
+                    gltf_lib.hero_handle(HeroId::Ferris)
+                }
+                UnitKind::Champion(hero) => gltf_lib.hero_handle(hero),
+                _ => gltf_lib.hero_handle(loadout.primary),
+            }
+        } else {
+            gltf_lib.enemy_handle(unit.kind)
+        };
+        let flying = !is_friendly && is_flying_unit(unit.kind);
+        let init_clip = if is_friendly { "Run" } else { "Move" };
+        let start_y = if flying { 1.05 } else { 0.04 };
+
         let mut ec = commands.entity(entity);
         ec.insert((
             UnitVisualAttached,
@@ -136,38 +152,73 @@ pub fn attach_sim_visuals(
                 age: 0.0,
                 duration: 0.24,
             },
-            Transform::from_xyz(pos.current.x, 0.42, pos.current.y),
+            GltfScenePending {
+                gltf,
+                scale: Vec3::ONE,
+                offset: Vec3::ZERO,
+                initial_clip: init_clip,
+                initial_speed: (unit.speed / 3.8).clamp(0.85, 1.65),
+            },
+            Transform::from_xyz(pos.current.x, start_y, pos.current.y),
             Visibility::default(),
         ));
 
         ec.with_children(|parent| {
-            if unit.team == Team::Friendly {
-                match unit.kind {
-                    UnitKind::MiniFerris | UnitKind::Champion(HeroId::Ferris) => {
-                        spawn_cute_ferris_parts(parent, &assets, Vec3::ZERO, 1.0);
-                        if unit.hardened {
-                            parent.spawn((
-                                NotShadowCaster,
-                                Mesh3d(assets.halo_torus_mesh.clone()),
-                                MeshMaterial3d(assets.mat_hardened_halo.clone()),
-                                Transform::from_xyz(0.0, 0.04, 0.0),
-                            ));
-                        }
-                    }
-                    _ => {
-                        spawn_cute_tux_parts(
-                            parent,
-                            &assets,
-                            Vec3::ZERO,
-                            1.0,
-                            unit.hardened,
-                            season.season,
-                            unit.anim_phase,
-                        );
-                    }
-                }
-            } else {
-                spawn_enemy_model_parts(parent, &assets, unit.kind, unit.anim_phase, true);
+            // Soft contact shadow disc (pulled down to the deck for flying air units!)
+            let base_scale = match unit.kind {
+                UnitKind::Boss(_) => 2.55,
+                UnitKind::Champion(_) => 2.25,
+                UnitKind::KernelOgre => 1.92,
+                UnitKind::Root2ShellElite | UnitKind::DirtyWrapRoot => 1.65,
+                UnitKind::CompiledTank | UnitKind::BloatwareCube => 1.38,
+                UnitKind::DirtyWrapUnpriv | UnitKind::UafEcho => 0.82,
+                _ => 1.06,
+            };
+            let shadow_y = if flying { -1.02 / base_scale } else { -0.01 };
+            parent.spawn((
+                NotShadowCaster,
+                Mesh3d(assets.shadow_disc_mesh.clone()),
+                MeshMaterial3d(assets.mat_contact_shadow.clone()),
+                Transform::from_xyz(0.0, shadow_y, 0.0).with_scale(Vec3::splat(1.05)),
+            ));
+
+            if is_friendly && unit.hardened {
+                parent.spawn((
+                    NotShadowCaster,
+                    Mesh3d(assets.halo_torus_mesh.clone()),
+                    MeshMaterial3d(assets.mat_hardened_halo.clone()),
+                    Transform::from_xyz(0.0, 0.08, 0.0),
+                ));
+            }
+
+            if unit.kind == UnitKind::KernelOgre {
+                parent.spawn((
+                    NotShadowCaster,
+                    Mesh3d(assets.unit_hp_bg_mesh.clone()),
+                    MeshMaterial3d(assets.mat_hp_bg.clone()),
+                    Transform::from_xyz(0.0, 1.92, 0.0),
+                ));
+                parent.spawn((
+                    NotShadowCaster,
+                    UnitHpFillVisual { half_width: 0.71 },
+                    Mesh3d(assets.unit_hp_fill_mesh.clone()),
+                    MeshMaterial3d(assets.mat_hp_fill.clone()),
+                    Transform::from_xyz(0.0, 1.92, -0.03),
+                ));
+            } else if matches!(unit.kind, UnitKind::Boss(_)) {
+                parent.spawn((
+                    NotShadowCaster,
+                    Mesh3d(assets.unit_hp_bg_mesh.clone()),
+                    MeshMaterial3d(assets.mat_hp_bg.clone()),
+                    Transform::from_xyz(0.0, 2.25, 0.0).with_scale(Vec3::new(1.45, 1.35, 1.0)),
+                ));
+                parent.spawn((
+                    NotShadowCaster,
+                    UnitHpFillVisual { half_width: 1.03 },
+                    Mesh3d(assets.unit_hp_fill_mesh.clone()),
+                    MeshMaterial3d(assets.mat_hp_fill.clone()),
+                    Transform::from_xyz(0.0, 2.25, -0.04).with_scale(Vec3::new(1.45, 1.35, 1.0)),
+                ));
             }
         });
     }
@@ -245,15 +296,11 @@ pub fn attach_sim_visuals(
             });
     }
 
-    // SOLID destructible armored barricade walls: chunky opaque dark-steel bunker block + hazard
-    // stripe core + heavy side steel buttresses + floating 3D HP bar (unmistakably SOLID vs
-    // translucent energy Gates!).
+    // SOLID destructible armored barricade walls: sculpted Blender firewall barricade + floating
+    // 3D HP bar (unmistakably SOLID vs translucent energy Gates!).
     for (entity, obs, pos) in &new_obstacles {
         let w = obs.half_extents.x * 2.0;
         let d = obs.half_extents.y * 2.0;
-        let core_mesh = meshes.add(Cuboid::new(w, 1.48, d));
-        let cap_mesh = meshes.add(Cuboid::new(w + 0.24, 0.24, d + 0.22));
-        let buttress_mesh = meshes.add(Cuboid::new(0.32, 1.62, d + 0.26));
         let hp_w = (w * 0.92).clamp(1.6, 3.2);
         let hp_bg_mesh = meshes.add(Cuboid::new(hp_w + 0.12, 0.20, 0.08));
         let hp_fill_mesh = meshes.add(Cuboid::new(hp_w, 0.14, 0.11));
@@ -262,40 +309,23 @@ pub fn attach_sim_visuals(
             .entity(entity)
             .insert((
                 ObstacleVisualAttached,
-                Transform::from_xyz(pos.current.x, 0.74, pos.current.y),
+                GltfScenePending {
+                    gltf: gltf_lib.prop_firewall.clone(),
+                    scale: Vec3::new((w / 2.6).max(0.65), 1.15, (d / 0.72).max(0.95)),
+                    offset: Vec3::ZERO,
+                    initial_clip: "",
+                    initial_speed: 1.0,
+                },
+                Transform::from_xyz(pos.current.x, 0.0, pos.current.y),
                 Visibility::default(),
             ))
             .with_children(|parent| {
-                // Solid hazard-striped armor core.
-                parent.spawn((
-                    Mesh3d(core_mesh),
-                    MeshMaterial3d(assets.mat_obstacle.clone()),
-                ));
-                // Heavy solid titanium top & bottom bunker armor caps.
-                parent.spawn((
-                    Mesh3d(cap_mesh.clone()),
-                    MeshMaterial3d(assets.mat_monolith.clone()),
-                    Transform::from_xyz(0.0, 0.76, 0.0),
-                ));
-                parent.spawn((
-                    Mesh3d(cap_mesh),
-                    MeshMaterial3d(assets.mat_monolith.clone()),
-                    Transform::from_xyz(0.0, -0.68, 0.0),
-                ));
-                // Heavy steel side pillars so it clearly reads as a solid shot-blocking barricade!
-                for side in [-1.0_f32, 1.0] {
-                    parent.spawn((
-                        Mesh3d(buttress_mesh.clone()),
-                        MeshMaterial3d(assets.mat_pillar_body.clone()),
-                        Transform::from_xyz(side * (obs.half_extents.x + 0.05), 0.02, 0.0),
-                    ));
-                }
                 // Floating 3D world-space Health Bar above the destructible wall!
                 parent.spawn((
                     NotShadowCaster,
                     Mesh3d(hp_bg_mesh),
                     MeshMaterial3d(assets.mat_hp_bg.clone()),
-                    Transform::from_xyz(0.0, 1.38, 0.08),
+                    Transform::from_xyz(0.0, 1.92, 0.08),
                 ));
                 parent.spawn((
                     NotShadowCaster,
@@ -304,7 +334,7 @@ pub fn attach_sim_visuals(
                     },
                     Mesh3d(hp_fill_mesh),
                     MeshMaterial3d(assets.mat_hp_fill.clone()),
-                    Transform::from_xyz(0.0, 1.38, 0.12),
+                    Transform::from_xyz(0.0, 1.92, 0.12),
                 ));
             });
     }
@@ -483,41 +513,41 @@ pub fn attach_sim_visuals(
             });
     }
 
-    // Unified Cute Tux Squad members marching together at the bottom firing plasma bolts!
+    // Unified Hero Squad members marching together at the bottom firing plasma bolts!
     for (entity, defender, pos) in &new_defenders {
         let phase = (defender.slot_index as f32) * 1.15;
         let start_y = if defender.deploy_timer > 0.0 {
-            3.6
+            3.2
         } else {
-            0.48
+            0.04
+        };
+        let init_clip = if defender.lunge_timer > 0.0 {
+            "Attack"
+        } else {
+            "Run"
         };
         commands
             .entity(entity)
             .insert((
                 DefenderVisualAttached,
+                GltfScenePending {
+                    gltf: gltf_lib.hero_handle(loadout.primary),
+                    scale: Vec3::splat(1.06),
+                    offset: Vec3::ZERO,
+                    initial_clip: init_clip,
+                    initial_speed: 1.15 + (phase.sin() * 0.06),
+                },
                 Transform::from_xyz(pos.current.x, start_y, pos.current.y),
                 Visibility::default(),
             ))
             .with_children(|parent| {
-                // Cute Tux turned 3/4 so players clearly see the adorable eyes, orange beak, white belly & feet!
-                parent
-                    .spawn((
-                        Transform::from_rotation(Quat::from_rotation_y(
-                            std::f32::consts::PI * 0.78,
-                        )),
-                        Visibility::default(),
-                    ))
-                    .with_children(|tux_p| {
-                        spawn_cute_tux_parts(
-                            tux_p,
-                            &assets,
-                            Vec3::ZERO,
-                            1.08,
-                            false,
-                            season.season,
-                            phase,
-                        );
-                    });
+                // Grounded contact shadow disc beneath every hero in the squad.
+                parent.spawn((
+                    NotShadowCaster,
+                    Mesh3d(assets.shadow_disc_mesh.clone()),
+                    MeshMaterial3d(assets.mat_contact_shadow.clone()),
+                    Transform::from_xyz(0.0, -0.01, 0.0).with_scale(Vec3::splat(1.02)),
+                ));
                 // Golden Livepatch Halo ring (only visible when Livepatch Shield is active!).
                 parent.spawn((
                     DefenderShieldVisual,

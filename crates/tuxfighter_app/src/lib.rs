@@ -68,10 +68,12 @@ impl Plugin for TuxFighterAppPlugin {
             .init_resource::<RepositoryActiveTab>()
             .init_resource::<AchievementToastQueue>()
             .init_resource::<CameraShake>()
+            .init_resource::<render::CachedAnimGraphs>()
             .add_systems(
                 Startup,
                 (
                     camera::spawn_battle_camera,
+                    render::setup_gltf_model_library,
                     render::setup_render_assets_and_arena,
                     vfx::setup_vfx_assets,
                     audio::setup_procedural_audio,
@@ -100,8 +102,14 @@ impl Plugin for TuxFighterAppPlugin {
                     render::attach_projectile_visuals,
                     render::attach_pickup_visuals,
                     render::attach_and_sync_fun_visuals,
+                ),
+            )
+            .add_systems(
+                Update,
+                (
                     render::sync_tux_commander_and_hats,
                     render::sync_enemy_showroom_stage,
+                    render::sync_biome_vista_scenery,
                     render::animate_scrolling_world,
                     render::sync_dynamic_materials,
                     render::sync_unit_hp_bars,
@@ -113,6 +121,9 @@ impl Plugin for TuxFighterAppPlugin {
             .add_systems(
                 Update,
                 (
+                    render::attach_loaded_gltf_scenes,
+                    render::sync_character_animation_states,
+                    render::drive_gltf_animations,
                     interpolation::interpolate_battle_transforms,
                     interpolation::interpolate_pickup_crates,
                     interpolation::animate_character_limbs,

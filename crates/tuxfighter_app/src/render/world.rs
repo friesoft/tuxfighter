@@ -9,14 +9,108 @@ use tuxfighter_sim::endless::{ArenaBiome, EndlessRunState};
 use tuxfighter_sim::heroes::HeroLoadout;
 use tuxfighter_sim::seasons::{ActiveSeason, SeasonId};
 
+use super::animations::GltfScenePending;
 use super::assets::{
-    BattleRenderAssets, BossHazardVisualAttached, DefenderShieldVisual, GatePaneVisual,
-    GateSignVisual, LauncherHatAnchor, MonolithHpFillVisual, RelayCoreVisual, RotatingOrnament,
-    ScrollingDecor,
+    BattleRenderAssets, BattleSceneVisual, BossHazardVisualAttached, DefenderShieldVisual,
+    GatePaneVisual, GateSignVisual, LauncherHatAnchor, MonolithHpFillVisual, RelayCoreVisual,
+    RotatingOrnament, ScrollingDecor,
 };
+use super::gltf_assets::{GltfModelLibrary, active_arena_biome};
 use super::models::spawn_seasonal_tux_hat;
 use super::units::{gate_banner_spec, get_or_create_gate_sign_material};
 use crate::camera::{KeyDirectionalLight, MainBattleCamera};
+
+#[derive(Component)]
+pub struct BiomeVistaDecor;
+
+#[derive(Resource, Default)]
+pub struct ActiveVistaBiomeState {
+    pub spawned: bool,
+    pub biome: Option<ArenaBiome>,
+}
+
+/// Spawns modular scrolling `highway_segment.glb` deck tiles and flanking 5-biome 3D scenic vistas
+/// (`vista_valley_tower`, `vista_cloud_island`, `vista_foundry_gantry`, `vista_abyss_pylon`,
+/// `vista_citadel_spire`), cleanly swapping the flanking scenery whenever the active biome changes.
+#[allow(clippy::too_many_arguments)]
+pub fn sync_biome_vista_scenery(
+    mut commands: Commands,
+    config: Res<tuxfighter_sim::components::SimConfig>,
+    endless: Res<EndlessRunState>,
+    stats: Res<MatchStats>,
+    gltf_lib: Res<GltfModelLibrary>,
+    mut vista_state: Local<ActiveVistaBiomeState>,
+    old_vistas_q: Query<Entity, With<BiomeVistaDecor>>,
+) {
+    // 1. Spawn modular sculpted 3D highway curb/chevron segments once along the scrolling lane.
+    if !vista_state.spawned {
+        vista_state.spawned = true;
+        let width_scale = (config.lane_half_width * 2.0 + 0.6) / 14.4;
+        for i in 0..7 {
+            let z = -30.0 + (i as f32) * 8.0;
+            commands.spawn((
+                BattleSceneVisual,
+                ScrollingDecor {
+                    speed: 7.2,
+                    z_min: -30.0,
+                    z_max: 26.0,
+                },
+                GltfScenePending {
+                    gltf: gltf_lib.world_highway.clone(),
+                    scale: Vec3::new(width_scale, 1.0, 1.0),
+                    offset: Vec3::new(0.0, 0.02, 0.0),
+                    initial_clip: "",
+                    initial_speed: 1.0,
+                },
+                Transform::from_xyz(0.0, 0.0, z),
+                Visibility::default(),
+            ));
+        }
+    }
+
+    // 2. Swap left/right flanking 3D biome landmarks whenever the active ArenaBiome changes.
+    let target_biome = active_arena_biome(endless.active, endless.biome, stats.level_index);
+    if vista_state.biome == Some(target_biome) {
+        return;
+    }
+    vista_state.biome = Some(target_biome);
+
+    for ent in &old_vistas_q {
+        commands.entity(ent).despawn();
+    }
+
+    let vista_gltf = gltf_lib.biome_vista_handle(target_biome);
+    for i in 0..6 {
+        let z = -32.0 + (i as f32) * 9.5;
+        for side in [-1.0_f32, 1.0] {
+            let vx = side * (config.lane_half_width + 6.4 + (i % 2) as f32 * 2.2);
+            let scale = 0.85 + ((i * 7 + if side > 0.0 { 3 } else { 1 }) % 4) as f32 * 0.14;
+            let yaw = if side > 0.0 {
+                -std::f32::consts::FRAC_PI_2 + (i as f32) * 0.35
+            } else {
+                std::f32::consts::FRAC_PI_2 - (i as f32) * 0.35
+            };
+            commands.spawn((
+                BattleSceneVisual,
+                BiomeVistaDecor,
+                ScrollingDecor {
+                    speed: 6.2,
+                    z_min: -34.0,
+                    z_max: 24.0,
+                },
+                GltfScenePending {
+                    gltf: vista_gltf.clone(),
+                    scale: Vec3::splat(scale),
+                    offset: Vec3::ZERO,
+                    initial_clip: "",
+                    initial_speed: 1.0,
+                },
+                Transform::from_xyz(vx, -1.2, z).with_rotation(Quat::from_rotation_y(yaw)),
+                Visibility::default(),
+            ));
+        }
+    }
+}
 
 /// Continuously scrolls the vertical cyber-highway deck UVs and flanking data-center towers/pylons
 /// whenever playing (and gently cruises on the live 3D Title screen)!

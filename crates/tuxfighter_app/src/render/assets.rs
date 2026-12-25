@@ -640,18 +640,18 @@ pub fn setup_render_assets_and_arena(
     let lane_len = (config.player_z - config.enemy_base_z) + 12.0;
     let lane_center_z = (config.player_z + config.enemy_base_z) * 0.5;
 
-    // 1. Seamlessly scrolling vertical cyber-highway deck + architectural beveled under-chassis.
+    // 1. Continuous under-deck scrolling cyber-highway slab + beveled under-chassis.
     commands.spawn((
         BattleSceneVisual,
         Mesh3d(meshes.add(Cuboid::new(lane_width + 0.6, 0.42, lane_len))),
         MeshMaterial3d(deck_mat),
-        Transform::from_xyz(0.0, -0.21, lane_center_z),
+        Transform::from_xyz(0.0, -0.28, lane_center_z),
     ));
     commands.spawn((
         BattleSceneVisual,
         Mesh3d(meshes.add(Cuboid::new(lane_width + 2.6, 0.85, lane_len + 1.8))),
         MeshMaterial3d(pillar_body_mat.clone()),
-        Transform::from_xyz(0.0, -0.82, lane_center_z),
+        Transform::from_xyz(0.0, -0.88, lane_center_z),
     ));
 
     // Glowing Defender Perimeter line strip right under the Defender Sentinel wall.
@@ -663,7 +663,7 @@ pub fn setup_render_assets_and_arena(
         Transform::from_xyz(0.0, 0.03, config.player_z - 1.95),
     ));
 
-    // 2. Stepped metallic side curbs + glowing neon guide rails.
+    // 2. Stepped metallic side curbs + glowing neon guide rails flanking the modular highway tiles.
     let curb_mesh = meshes.add(Cuboid::new(0.65, 0.48, lane_len + 0.4));
     let rail_mesh = meshes.add(
         Capsule3d::new(0.14, lane_len)
@@ -685,47 +685,6 @@ pub fn setup_render_assets_and_arena(
             Transform::from_xyz(side * (config.lane_half_width + 0.30), 0.42, lane_center_z)
                 .with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
         ));
-    }
-
-    // 3. Vertical-Scrolling Flanking Data-Center Server Towers + Light Pylons!
-    // Continuously scroll from far horizon (-32) past the player (+22) for dynamic vertical-scroller motion.
-    let tower_mesh = meshes.add(Cuboid::new(2.2, 7.6, 2.4));
-    let strip_mesh = meshes.add(Cuboid::new(0.18, 6.2, 0.28));
-    let pylon_mesh = meshes.add(Cuboid::new(0.32, 2.2, 0.32));
-    for i in 0..6 {
-        let z = -32.0 + (i as f32) * 9.0;
-        for side in [-1.0_f32, 1.0] {
-            let tx = side * (config.lane_half_width + 3.15);
-            commands
-                .spawn((
-                    BattleSceneVisual,
-                    ScrollingDecor {
-                        speed: 7.2,
-                        z_min: -32.0,
-                        z_max: 22.0,
-                    },
-                    Transform::from_xyz(tx, 2.4, z),
-                    Visibility::default(),
-                ))
-                .with_children(|tower| {
-                    tower.spawn((
-                        Mesh3d(tower_mesh.clone()),
-                        MeshMaterial3d(pillar_body_mat.clone()),
-                    ));
-                    tower.spawn((
-                        Mesh3d(strip_mesh.clone()),
-                        MeshMaterial3d(rail_mat.clone()),
-                        Transform::from_xyz(-side * 1.12, 0.15, 0.0),
-                    ));
-                    // Roadside glowing speed marker pylon closer to the lane rail.
-                    tower.spawn((
-                        NotShadowCaster,
-                        Mesh3d(pylon_mesh.clone()),
-                        MeshMaterial3d(rail_mat.clone()),
-                        Transform::from_xyz(-side * 2.15, -1.2, 2.2),
-                    ));
-                });
-        }
     }
 
     // Distant framing arch behind the Enemy Monolith.
