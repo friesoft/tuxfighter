@@ -565,6 +565,33 @@ pub struct TitleStageText;
 pub struct TitleNextGoalText;
 
 #[derive(Component)]
+pub struct TitleNextGoalIcon;
+
+#[derive(Component)]
+pub struct MatchStatsSummaryBar;
+
+#[derive(Component)]
+pub struct VictoryStarsRow;
+
+#[derive(Component, Clone, Copy)]
+pub struct VictoryStarIcon(pub u8);
+
+#[derive(Component)]
+pub struct MatchKillsText;
+
+#[derive(Component)]
+pub struct MatchCoinsText;
+
+#[derive(Component)]
+pub struct MatchTeamUpPill;
+
+#[derive(Component)]
+pub struct MatchTeamUpDmgText;
+
+#[derive(Component)]
+pub struct MatchTeamUpKillsText;
+
+#[derive(Component)]
 pub struct PerkDraftOverlay;
 
 #[derive(Component)]
@@ -688,10 +715,19 @@ pub struct HeroRosterBadgeText(pub HeroId);
 pub struct HatCard(pub TuxHatStyle);
 
 #[derive(Component, Clone, Copy)]
+pub struct HatCardNameText(pub TuxHatStyle);
+
+#[derive(Component, Clone, Copy)]
+pub struct HatCardReqIcon(pub TuxHatStyle);
+
+#[derive(Component, Clone, Copy)]
 pub struct HatCardStatusText(pub TuxHatStyle);
 
 #[derive(Component, Clone, Copy)]
 pub struct ScarfCard(pub TuxScarfStyle);
+
+#[derive(Component, Clone, Copy)]
+pub struct ScarfCardStarIcon(pub TuxScarfStyle);
 
 #[derive(Component, Clone, Copy)]
 pub struct ScarfCardStatusText(pub TuxScarfStyle);
@@ -794,10 +830,10 @@ pub(crate) fn spawn_setting_tile<M>(
                 flex_grow: 1.0,
                 flex_basis: Val::Px(195.0),
                 min_width: Val::Px(165.0),
-                padding: UiRect::axes(Val::Px(14.0), Val::Px(11.0)),
+                padding: UiRect::axes(Val::Px(20.0), Val::Px(15.0)),
                 justify_content: JustifyContent::SpaceBetween,
                 align_items: AlignItems::Center,
-                column_gap: Val::Px(8.0),
+                column_gap: Val::Px(10.0),
                 ..default()
             },
         ))
@@ -844,7 +880,7 @@ pub(crate) fn spawn_localized_btn<M>(
         .spawn((
             sliced_chrome_axes(chrome, 26.0, 16.0),
             Node {
-                padding: UiRect::axes(Val::Px(16.0), Val::Px(10.0)),
+                padding: UiRect::axes(Val::Px(22.0), Val::Px(12.0)),
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
                 ..default()

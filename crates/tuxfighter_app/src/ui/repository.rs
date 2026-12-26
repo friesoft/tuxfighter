@@ -61,7 +61,7 @@ pub(crate) fn spawn_repository_drawer(commands: &mut Commands, ui_assets: &UiAss
                         width: Val::Percent(96.0),
                         max_width: Val::Px(760.0),
                         max_height: Val::Vh(92.0),
-                        padding: UiRect::all(Val::Px(22.0)),
+                        padding: UiRect::axes(Val::Px(30.0), Val::Px(26.0)),
                         flex_direction: FlexDirection::Column,
                         row_gap: Val::Px(12.0),
                         ..default()
@@ -104,7 +104,7 @@ pub(crate) fn spawn_repository_drawer(commands: &mut Commands, ui_assets: &UiAss
                                         12.0,
                                     ),
                                     Node {
-                                        padding: UiRect::axes(Val::Px(12.0), Val::Px(5.0)),
+                                        padding: UiRect::axes(Val::Px(16.0), Val::Px(7.0)),
                                         align_items: AlignItems::Center,
                                         column_gap: Val::Px(5.0),
                                         ..default()
@@ -137,7 +137,7 @@ pub(crate) fn spawn_repository_drawer(commands: &mut Commands, ui_assets: &UiAss
                                         12.0,
                                     ),
                                     Node {
-                                        padding: UiRect::axes(Val::Px(12.0), Val::Px(5.0)),
+                                        padding: UiRect::axes(Val::Px(16.0), Val::Px(7.0)),
                                         align_items: AlignItems::Center,
                                         column_gap: Val::Px(5.0),
                                         ..default()
@@ -235,7 +235,7 @@ pub(crate) fn spawn_repository_drawer(commands: &mut Commands, ui_assets: &UiAss
                                         12.0,
                                     ),
                                     Node {
-                                        padding: UiRect::axes(Val::Px(13.0), Val::Px(8.0)),
+                                        padding: UiRect::axes(Val::Px(16.0), Val::Px(9.0)),
                                         align_items: AlignItems::Center,
                                         column_gap: Val::Px(6.0),
                                         display: if tab == RepoTab::Dev {

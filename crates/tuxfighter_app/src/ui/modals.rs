@@ -11,15 +11,18 @@ use super::{
     AchievementToastBox, AchievementToastText, DistroWheelGraphic, DistroWheelModal,
     DistroWheelOverlay, DistroWheelResultText, DraftModuleBtnText, DraftModuleIcon, DraftModuleRow,
     EditorPathBonusText, EditorPathBtn, IntroBodyText, IntroModalOpen, IntroOverlay,
-    LocalizedLabel, MatchOverlay, MatchOverlayTitle, NextStageButton, NextStageButtonText,
-    PerkCardDescText, PerkCardIcon, PerkCardSlot, PerkCardTitleText, PerkDraftHeaderText,
-    PerkDraftOverlay, RepositoryMenuOpen, ShowcaseBadgeText, ShowcaseCard, ShowcaseContinueText,
-    ShowcaseDescText, ShowcaseInspectBtnText, ShowcaseOverlay, ShowcasePortraitImage,
-    ShowcaseRolePill, ShowcaseRoleText, ShowcaseTitleText, ShowroomModal, ShowroomMode,
-    StageActionQueue, StageMiniEnemyCard, StageMiniEnemyName, StageMiniEnemyPortrait,
-    StageMiniShowroomBox, StageMiniShowroomStrip, StageMiniShowroomTitle, StageMiniWeaponCard,
-    StageMiniWeaponName, StageMiniWeaponPortrait, StageMiniWeaponsBox, StageMiniWeaponsStrip,
-    StageMiniWeaponsTitle, TitleNextGoalText, UiAssets, VictoryDebriefBox, VictoryDebriefText,
+    LocalizedLabel, MatchCoinsText, MatchKillsText, MatchOverlay, MatchOverlayTitle,
+    MatchStatsSummaryBar, MatchTeamUpDmgText, MatchTeamUpKillsText, MatchTeamUpPill,
+    NextStageButton, NextStageButtonText, PerkCardDescText, PerkCardIcon, PerkCardSlot,
+    PerkCardTitleText, PerkDraftHeaderText, PerkDraftOverlay, RepositoryMenuOpen,
+    ShowcaseBadgeText, ShowcaseCard, ShowcaseContinueText, ShowcaseDescText,
+    ShowcaseInspectBtnText, ShowcaseOverlay, ShowcasePortraitImage, ShowcaseRolePill,
+    ShowcaseRoleText, ShowcaseTitleText, ShowroomModal, ShowroomMode, StageActionQueue,
+    StageMiniEnemyCard, StageMiniEnemyName, StageMiniEnemyPortrait, StageMiniShowroomBox,
+    StageMiniShowroomStrip, StageMiniShowroomTitle, StageMiniWeaponCard, StageMiniWeaponName,
+    StageMiniWeaponPortrait, StageMiniWeaponsBox, StageMiniWeaponsStrip, StageMiniWeaponsTitle,
+    TitleNextGoalIcon, TitleNextGoalText, UiAssets, VictoryDebriefBox, VictoryDebriefText,
+    VictoryStarIcon, VictoryStarsRow,
 };
 use crate::achievements::AchievementToastQueue;
 use crate::i18n::{ActiveLanguage, UiKey, tr, tr_kernel_module_desc, tr_stage_debrief};
@@ -76,13 +79,13 @@ pub(crate) fn spawn_perk_draft_overlay(commands: &mut Commands, ui_assets: &UiAs
                             PerkCardSlot(slot),
                             super::sliced_chrome(ui_assets.chrome_card_frame.clone(), 22.0),
                             Node {
-                                width: Val::Px(176.0),
-                                min_height: Val::Px(188.0),
+                                width: Val::Px(190.0),
+                                min_height: Val::Px(204.0),
                                 flex_direction: FlexDirection::Column,
                                 justify_content: JustifyContent::FlexStart,
                                 align_items: AlignItems::Center,
                                 row_gap: Val::Px(8.0),
-                                padding: UiRect::all(Val::Px(14.0)),
+                                padding: UiRect::all(Val::Px(20.0)),
                                 display: if slot < 3 {
                                     Display::Flex
                                 } else {
@@ -177,8 +180,8 @@ pub(crate) fn spawn_showcase_overlay(commands: &mut Commands, ui_assets: &UiAsse
                 super::sliced_chrome_axes(ui_assets.chrome_panel_dark.clone(), 34.0, 32.0),
                 Node {
                     width: Val::Percent(88.0),
-                    max_width: Val::Px(376.0),
-                    padding: UiRect::all(Val::Px(18.0)),
+                    max_width: Val::Px(400.0),
+                    padding: UiRect::axes(Val::Px(26.0), Val::Px(24.0)),
                     flex_direction: FlexDirection::Column,
                     row_gap: Val::Px(10.0),
                     ..default()
@@ -234,7 +237,7 @@ pub(crate) fn spawn_showcase_overlay(commands: &mut Commands, ui_assets: &UiAsse
                         ShowcaseRolePill,
                         super::sliced_chrome_axes(ui_assets.chrome_pill_badge.clone(), 22.0, 12.0),
                         Node {
-                            padding: UiRect::axes(Val::Px(12.0), Val::Px(4.0)),
+                            padding: UiRect::axes(Val::Px(16.0), Val::Px(6.0)),
                             ..default()
                         },
                     ))
@@ -319,7 +322,7 @@ pub(crate) fn spawn_showcase_overlay(commands: &mut Commands, ui_assets: &UiAsse
                             flex_grow: 1.0,
                             justify_content: JustifyContent::Center,
                             align_items: AlignItems::Center,
-                            padding: UiRect::axes(Val::Px(12.0), Val::Px(9.0)),
+                            padding: UiRect::axes(Val::Px(18.0), Val::Px(11.0)),
                             ..default()
                         },
                     ))
@@ -367,7 +370,7 @@ pub(crate) fn spawn_showcase_overlay(commands: &mut Commands, ui_assets: &UiAsse
                             flex_grow: 1.0,
                             justify_content: JustifyContent::Center,
                             align_items: AlignItems::Center,
-                            padding: UiRect::axes(Val::Px(12.0), Val::Px(9.0)),
+                            padding: UiRect::axes(Val::Px(18.0), Val::Px(11.0)),
                             ..default()
                         },
                     ))
@@ -441,6 +444,184 @@ pub(crate) fn spawn_match_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                 TextColor(Color::srgb(0.42, 1.0, 0.65)),
             ));
 
+            // Visual Rating Stars + Kills / Coins / Team-Up summary pills!
+            overlay
+                .spawn((
+                    MatchStatsSummaryBar,
+                    Node {
+                        flex_direction: FlexDirection::Column,
+                        align_items: AlignItems::Center,
+                        row_gap: Val::Px(10.0),
+                        display: Display::None,
+                        ..default()
+                    },
+                ))
+                .with_children(|bar| {
+                    // 3 sculpted stars (center star raised and larger for Victory!)
+                    bar.spawn((
+                        VictoryStarsRow,
+                        Node {
+                            flex_direction: FlexDirection::Row,
+                            align_items: AlignItems::FlexEnd,
+                            justify_content: JustifyContent::Center,
+                            column_gap: Val::Px(12.0),
+                            display: Display::None,
+                            ..default()
+                        },
+                    ))
+                    .with_children(|stars_row| {
+                        for idx in 0..3_u8 {
+                            let is_center = idx == 1;
+                            let size = if is_center { 46.0 } else { 36.0 };
+                            let bottom_margin = if is_center { 6.0 } else { 0.0 };
+                            stars_row.spawn((
+                                VictoryStarIcon(idx),
+                                ImageNode::new(ui_assets.icon_star_empty.clone()),
+                                Node {
+                                    width: Val::Px(size),
+                                    height: Val::Px(size),
+                                    margin: UiRect::bottom(Val::Px(bottom_margin)),
+                                    ..default()
+                                },
+                            ));
+                        }
+                    });
+
+                    // Row of 3 compact painted pills: Kills | Coins | Team-Up
+                    bar.spawn(Node {
+                        flex_direction: FlexDirection::Row,
+                        flex_wrap: FlexWrap::Wrap,
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        column_gap: Val::Px(10.0),
+                        row_gap: Val::Px(8.0),
+                        ..default()
+                    })
+                    .with_children(|pills| {
+                        pills
+                            .spawn((
+                                super::sliced_chrome_axes(
+                                    ui_assets.chrome_pill_badge.clone(),
+                                    22.0,
+                                    12.0,
+                                ),
+                                Node {
+                                    padding: UiRect::axes(Val::Px(18.0), Val::Px(8.0)),
+                                    align_items: AlignItems::Center,
+                                    column_gap: Val::Px(6.0),
+                                    ..default()
+                                },
+                            ))
+                            .with_children(|p| {
+                                p.spawn((
+                                    ImageNode::new(ui_assets.icon_atk.clone()),
+                                    Node {
+                                        width: Val::Px(18.0),
+                                        height: Val::Px(18.0),
+                                        ..default()
+                                    },
+                                ));
+                                p.spawn((
+                                    MatchKillsText,
+                                    Text::new("0"),
+                                    TextFont {
+                                        font_size: FontSize::Px(15.0),
+                                        ..default()
+                                    },
+                                    TextColor(Color::srgb(1.0, 0.72, 0.62)),
+                                ));
+                            });
+
+                        pills
+                            .spawn((
+                                super::sliced_chrome_axes(
+                                    ui_assets.chrome_pill_badge.clone(),
+                                    22.0,
+                                    12.0,
+                                ),
+                                Node {
+                                    padding: UiRect::axes(Val::Px(18.0), Val::Px(8.0)),
+                                    align_items: AlignItems::Center,
+                                    column_gap: Val::Px(6.0),
+                                    ..default()
+                                },
+                            ))
+                            .with_children(|p| {
+                                p.spawn((
+                                    ImageNode::new(ui_assets.icon_commit.clone()),
+                                    Node {
+                                        width: Val::Px(18.0),
+                                        height: Val::Px(18.0),
+                                        ..default()
+                                    },
+                                ));
+                                p.spawn((
+                                    MatchCoinsText,
+                                    Text::new("+0"),
+                                    TextFont {
+                                        font_size: FontSize::Px(15.0),
+                                        ..default()
+                                    },
+                                    TextColor(Color::srgb(1.0, 0.88, 0.36)),
+                                ));
+                            });
+
+                        pills
+                            .spawn((
+                                MatchTeamUpPill,
+                                super::sliced_chrome_axes(
+                                    ui_assets.chrome_pill_badge.clone(),
+                                    22.0,
+                                    12.0,
+                                ),
+                                Node {
+                                    padding: UiRect::axes(Val::Px(18.0), Val::Px(8.0)),
+                                    align_items: AlignItems::Center,
+                                    column_gap: Val::Px(6.0),
+                                    display: Display::None,
+                                    ..default()
+                                },
+                            ))
+                            .with_children(|p| {
+                                p.spawn((
+                                    ImageNode::new(ui_assets.icon_bolt.clone()),
+                                    Node {
+                                        width: Val::Px(16.0),
+                                        height: Val::Px(16.0),
+                                        ..default()
+                                    },
+                                ));
+                                p.spawn((
+                                    MatchTeamUpDmgText,
+                                    Text::new("0"),
+                                    TextFont {
+                                        font_size: FontSize::Px(14.5),
+                                        ..default()
+                                    },
+                                    TextColor(Color::srgb(0.46, 0.94, 1.0)),
+                                ));
+                                p.spawn((
+                                    ImageNode::new(ui_assets.icon_atk.clone()),
+                                    Node {
+                                        width: Val::Px(15.0),
+                                        height: Val::Px(15.0),
+                                        margin: UiRect::left(Val::Px(4.0)),
+                                        ..default()
+                                    },
+                                ));
+                                p.spawn((
+                                    MatchTeamUpKillsText,
+                                    Text::new("0"),
+                                    TextFont {
+                                        font_size: FontSize::Px(14.5),
+                                        ..default()
+                                    },
+                                    TextColor(Color::srgb(1.0, 0.80, 0.44)),
+                                ));
+                            });
+                    });
+                });
+
             // Post-stage Security Debrief / Linux Field Notes card (shown on Victory!).
             overlay
                 .spawn((
@@ -449,7 +630,7 @@ pub(crate) fn spawn_match_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                     Node {
                         width: Val::Percent(94.0),
                         max_width: Val::Px(640.0),
-                        padding: UiRect::all(Val::Px(18.0)),
+                        padding: UiRect::axes(Val::Px(28.0), Val::Px(24.0)),
                         display: Display::None,
                         ..default()
                     },
@@ -474,7 +655,7 @@ pub(crate) fn spawn_match_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                     Node {
                         width: Val::Percent(94.0),
                         max_width: Val::Px(640.0),
-                        padding: UiRect::all(Val::Px(16.0)),
+                        padding: UiRect::axes(Val::Px(28.0), Val::Px(24.0)),
                         flex_direction: FlexDirection::Column,
                         row_gap: Val::Px(8.0),
                         display: Display::None,
@@ -533,8 +714,8 @@ pub(crate) fn spawn_match_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                                     StageMiniEnemyCard(slot),
                                     super::sliced_chrome(ui_assets.chrome_card_frame.clone(), 16.0),
                                     Node {
-                                        width: Val::Px(92.0),
-                                        padding: UiRect::all(Val::Px(9.0)),
+                                        width: Val::Px(108.0),
+                                        padding: UiRect::all(Val::Px(14.0)),
                                         flex_direction: FlexDirection::Column,
                                         align_items: AlignItems::Center,
                                         row_gap: Val::Px(4.0),
@@ -646,8 +827,8 @@ pub(crate) fn spawn_match_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                                             16.0,
                                         ),
                                         Node {
-                                            width: Val::Px(92.0),
-                                            padding: UiRect::all(Val::Px(9.0)),
+                                            width: Val::Px(108.0),
+                                            padding: UiRect::all(Val::Px(14.0)),
                                             flex_direction: FlexDirection::Column,
                                             align_items: AlignItems::Center,
                                             row_gap: Val::Px(4.0),
@@ -715,8 +896,8 @@ pub(crate) fn spawn_match_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                         row.spawn((
                             super::sliced_chrome(ui_assets.chrome_card_frame.clone(), 20.0),
                             Node {
-                                width: Val::Px(216.0),
-                                padding: UiRect::axes(Val::Px(14.0), Val::Px(12.0)),
+                                width: Val::Px(234.0),
+                                padding: UiRect::axes(Val::Px(20.0), Val::Px(16.0)),
                                 flex_direction: FlexDirection::Row,
                                 align_items: AlignItems::Center,
                                 column_gap: Val::Px(10.0),
@@ -765,7 +946,7 @@ pub(crate) fn spawn_match_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                         NextStageButton,
                         super::sliced_chrome_axes(ui_assets.chrome_btn_primary.clone(), 24.0, 16.0),
                         Node {
-                            padding: UiRect::axes(Val::Px(22.0), Val::Px(12.0)),
+                            padding: UiRect::axes(Val::Px(26.0), Val::Px(14.0)),
                             align_items: AlignItems::Center,
                             column_gap: Val::Px(7.0),
                             ..default()
@@ -812,7 +993,7 @@ pub(crate) fn spawn_match_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                             16.0,
                         ),
                         Node {
-                            padding: UiRect::axes(Val::Px(22.0), Val::Px(12.0)),
+                            padding: UiRect::axes(Val::Px(26.0), Val::Px(14.0)),
                             ..default()
                         },
                     ))
@@ -836,7 +1017,7 @@ pub(crate) fn spawn_match_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                     row.spawn((
                         super::sliced_chrome_axes(ui_assets.chrome_btn_gold.clone(), 24.0, 16.0),
                         Node {
-                            padding: UiRect::axes(Val::Px(22.0), Val::Px(12.0)),
+                            padding: UiRect::axes(Val::Px(26.0), Val::Px(14.0)),
                             ..default()
                         },
                     ))
@@ -860,7 +1041,7 @@ pub(crate) fn spawn_match_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                     row.spawn((
                         super::sliced_chrome_axes(ui_assets.chrome_btn_danger.clone(), 24.0, 16.0),
                         Node {
-                            padding: UiRect::axes(Val::Px(22.0), Val::Px(12.0)),
+                            padding: UiRect::axes(Val::Px(26.0), Val::Px(14.0)),
                             ..default()
                         },
                     ))
@@ -909,7 +1090,7 @@ pub(crate) fn spawn_intro_modal(commands: &mut Commands, ui_assets: &UiAssets) {
                         width: Val::Percent(92.0),
                         max_width: Val::Px(540.0),
                         max_height: Val::Vh(86.0),
-                        padding: UiRect::all(Val::Px(24.0)),
+                        padding: UiRect::axes(Val::Px(30.0), Val::Px(26.0)),
                         flex_direction: FlexDirection::Column,
                         align_items: AlignItems::Center,
                         row_gap: Val::Px(14.0),
@@ -978,7 +1159,7 @@ pub(crate) fn spawn_intro_modal(commands: &mut Commands, ui_assets: &UiAssets) {
                                 16.0,
                             ),
                             Node {
-                                padding: UiRect::axes(Val::Px(24.0), Val::Px(12.0)),
+                                padding: UiRect::axes(Val::Px(26.0), Val::Px(13.0)),
                                 ..default()
                             },
                         ))
@@ -1012,7 +1193,7 @@ pub(crate) fn spawn_intro_modal(commands: &mut Commands, ui_assets: &UiAssets) {
                                 16.0,
                             ),
                             Node {
-                                padding: UiRect::axes(Val::Px(22.0), Val::Px(12.0)),
+                                padding: UiRect::axes(Val::Px(26.0), Val::Px(13.0)),
                                 ..default()
                             },
                         ))
@@ -1064,7 +1245,7 @@ pub(crate) fn spawn_distro_wheel_modal(commands: &mut Commands, ui_assets: &UiAs
                     Node {
                         width: Val::Percent(92.0),
                         max_width: Val::Px(540.0),
-                        padding: UiRect::all(Val::Px(22.0)),
+                        padding: UiRect::axes(Val::Px(30.0), Val::Px(26.0)),
                         flex_direction: FlexDirection::Column,
                         align_items: AlignItems::Center,
                         row_gap: Val::Px(12.0),
@@ -1099,7 +1280,7 @@ pub(crate) fn spawn_distro_wheel_modal(commands: &mut Commands, ui_assets: &UiAs
                                     12.0,
                                 ),
                                 Node {
-                                    padding: UiRect::axes(Val::Px(16.0), Val::Px(9.0)),
+                                    padding: UiRect::axes(Val::Px(18.0), Val::Px(10.0)),
                                     ..default()
                                 },
                             ))
@@ -1183,7 +1364,7 @@ pub(crate) fn spawn_distro_wheel_modal(commands: &mut Commands, ui_assets: &UiAs
                                 16.0,
                             ),
                             Node {
-                                padding: UiRect::axes(Val::Px(20.0), Val::Px(11.0)),
+                                padding: UiRect::axes(Val::Px(26.0), Val::Px(13.0)),
                                 ..default()
                             },
                         ))
@@ -1214,7 +1395,7 @@ pub(crate) fn spawn_distro_wheel_modal(commands: &mut Commands, ui_assets: &UiAs
                                 16.0,
                             ),
                             Node {
-                                padding: UiRect::axes(Val::Px(24.0), Val::Px(11.0)),
+                                padding: UiRect::axes(Val::Px(26.0), Val::Px(13.0)),
                                 ..default()
                             },
                         ))
@@ -1716,27 +1897,15 @@ pub fn update_overlay_and_toasts(
                 MatchState::Victory => {
                     if show_draft {
                         **title = if is_de {
-                            format!(
-                                "STAGE {} GESCHAFFT! (+{}c) — KERNEL MODULE:",
-                                res.stats.level_index, res.stats.commits_earned
-                            )
+                            format!("STAGE {} GESCHAFFT!", res.stats.level_index)
                         } else {
-                            format!(
-                                "STAGE {} CLEARED! (+{}c) — PICK A KERNEL MODULE:",
-                                res.stats.level_index, res.stats.commits_earned
-                            )
+                            format!("STAGE {} CLEARED!", res.stats.level_index)
                         };
                     } else {
                         **title = if is_de {
-                            format!(
-                                "WELLEN GESCHAFFT — BOSS BESIEGT! (+{} Commits)",
-                                res.stats.commits_earned
-                            )
+                            "STAGE GESCHAFFT!".to_string()
                         } else {
-                            format!(
-                                "WAVES CLEARED — BOSS DEFEATED! (+{} Commits)",
-                                res.stats.commits_earned
-                            )
+                            "STAGE CLEARED!".to_string()
                         };
                     }
                 }
@@ -2024,35 +2193,167 @@ pub fn update_showcase_popup(
     }
 }
 
-/// Populates the Post-Stage Security Debrief / Linux Field Notes box on the Victory overlay,
-/// including the earned 1-3 Star stage rating!
+/// Populates the post-stage visual stars/kills/coins/team-up summary bar and the Victory field notes box.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_victory_debrief(
     state: Res<State<MatchState>>,
     stats: Res<MatchStats>,
     active_lang: Res<ActiveLanguage>,
-    mut box_q: Query<&mut Node, With<VictoryDebriefBox>>,
-    mut text_q: Query<&mut Text, With<VictoryDebriefText>>,
+    ui_assets: Res<UiAssets>,
+    repo_open: Res<RepositoryMenuOpen>,
+    showroom: Res<ShowroomModal>,
+    mut summary_bar_q: Query<
+        &mut Node,
+        (
+            With<MatchStatsSummaryBar>,
+            Without<VictoryStarsRow>,
+            Without<MatchTeamUpPill>,
+            Without<VictoryDebriefBox>,
+        ),
+    >,
+    mut stars_row_q: Query<
+        &mut Node,
+        (
+            With<VictoryStarsRow>,
+            Without<MatchStatsSummaryBar>,
+            Without<MatchTeamUpPill>,
+            Without<VictoryDebriefBox>,
+        ),
+    >,
+    mut star_icon_q: Query<(&VictoryStarIcon, &mut ImageNode)>,
+    mut kills_q: Query<
+        &mut Text,
+        (
+            With<MatchKillsText>,
+            Without<MatchCoinsText>,
+            Without<MatchTeamUpDmgText>,
+            Without<MatchTeamUpKillsText>,
+            Without<VictoryDebriefText>,
+        ),
+    >,
+    mut coins_q: Query<
+        &mut Text,
+        (
+            With<MatchCoinsText>,
+            Without<MatchKillsText>,
+            Without<MatchTeamUpDmgText>,
+            Without<MatchTeamUpKillsText>,
+            Without<VictoryDebriefText>,
+        ),
+    >,
+    mut teamup_pill_q: Query<
+        &mut Node,
+        (
+            With<MatchTeamUpPill>,
+            Without<MatchStatsSummaryBar>,
+            Without<VictoryStarsRow>,
+            Without<VictoryDebriefBox>,
+        ),
+    >,
+    mut teamup_dmg_q: Query<
+        &mut Text,
+        (
+            With<MatchTeamUpDmgText>,
+            Without<MatchKillsText>,
+            Without<MatchCoinsText>,
+            Without<MatchTeamUpKillsText>,
+            Without<VictoryDebriefText>,
+        ),
+    >,
+    mut teamup_kills_q: Query<
+        &mut Text,
+        (
+            With<MatchTeamUpKillsText>,
+            Without<MatchKillsText>,
+            Without<MatchCoinsText>,
+            Without<MatchTeamUpDmgText>,
+            Without<VictoryDebriefText>,
+        ),
+    >,
+    mut box_q: Query<
+        &mut Node,
+        (
+            With<VictoryDebriefBox>,
+            Without<MatchStatsSummaryBar>,
+            Without<VictoryStarsRow>,
+            Without<MatchTeamUpPill>,
+        ),
+    >,
+    mut text_q: Query<
+        &mut Text,
+        (
+            With<VictoryDebriefText>,
+            Without<MatchKillsText>,
+            Without<MatchCoinsText>,
+            Without<MatchTeamUpDmgText>,
+            Without<MatchTeamUpKillsText>,
+        ),
+    >,
 ) {
-    let show = *state.get() == MatchState::Victory;
-    if let Ok(mut node) = box_q.single_mut() {
-        node.display = if show { Display::Flex } else { Display::None };
-    }
-    if show && let Ok(mut text) = text_q.single_mut() {
-        let stars = stats.stars_earned.clamp(1, 3);
-        let teamup_dmg = stats.teamup_damage_dealt.round() as u32;
-        let teamup_line = format!(
-            "TEAM-UP STATS: {teamup_dmg} DMG · {} KILLS ({}x)\n\n",
-            stats.teamup_kills, stats.teamup_activations
-        );
-        let star_line = if active_lang.is_de() {
-            format!("BEWERTUNG: {stars} / 3 STERNE\n")
+    let cur = *state.get();
+    let visible = !repo_open.0 && !showroom.open;
+    let show_summary = visible && matches!(cur, MatchState::Victory | MatchState::KernelPanic);
+    let show_victory = visible && cur == MatchState::Victory;
+
+    if let Ok(mut node) = summary_bar_q.single_mut() {
+        node.display = if show_summary {
+            Display::Flex
         } else {
-            format!("STAGE RATING: {stars} / 3 STARS\n")
+            Display::None
         };
-        **text = format!(
-            "{star_line}{teamup_line}{}",
-            tr_stage_debrief(active_lang.lang, stats.level_index.max(1))
-        );
+    }
+    if let Ok(mut node) = stars_row_q.single_mut() {
+        node.display = if show_victory {
+            Display::Flex
+        } else {
+            Display::None
+        };
+    }
+    if show_victory {
+        let stars = stats.stars_earned.clamp(1, 3);
+        for (icon, mut img) in &mut star_icon_q {
+            img.image = if icon.0 < stars {
+                ui_assets.icon_star_filled.clone()
+            } else {
+                ui_assets.icon_star_empty.clone()
+            };
+        }
+    }
+    if show_summary {
+        if let Ok(mut t) = kills_q.single_mut() {
+            **t = format!("{}", stats.enemies_defeated);
+        }
+        if let Ok(mut t) = coins_q.single_mut() {
+            **t = format!("+{}", stats.commits_earned);
+        }
+        let teamup_dmg = stats.teamup_damage_dealt.round() as u32;
+        let has_teamup = teamup_dmg > 0 || stats.teamup_kills > 0 || stats.teamup_activations > 0;
+        if let Ok(mut pill) = teamup_pill_q.single_mut() {
+            pill.display = if has_teamup {
+                Display::Flex
+            } else {
+                Display::None
+            };
+        }
+        if has_teamup {
+            if let Ok(mut t) = teamup_dmg_q.single_mut() {
+                **t = format!("{teamup_dmg}");
+            }
+            if let Ok(mut t) = teamup_kills_q.single_mut() {
+                **t = format!("{}", stats.teamup_kills);
+            }
+        }
+    }
+
+    if let Ok(mut node) = box_q.single_mut() {
+        node.display = if show_victory {
+            Display::Flex
+        } else {
+            Display::None
+        };
+    }
+    if show_victory && let Ok(mut text) = text_q.single_mut() {
+        **text = tr_stage_debrief(active_lang.lang, stats.level_index.max(1)).to_string();
     }
 }
 
@@ -2244,11 +2545,26 @@ pub fn update_perk_draft_and_fun_ui(
             Without<PerkCardDescText>,
         ),
     >,
+    mut goal_icon_q: Query<
+        &mut ImageNode,
+        (
+            With<TitleNextGoalIcon>,
+            Without<PerkCardSlot>,
+            Without<PerkCardIcon>,
+        ),
+    >,
     mut card_slot_q: Query<
         (&PerkCardSlot, &mut Node, &mut ImageNode),
-        (Without<PerkDraftOverlay>, Without<PerkCardIcon>),
+        (
+            Without<PerkDraftOverlay>,
+            Without<PerkCardIcon>,
+            Without<TitleNextGoalIcon>,
+        ),
     >,
-    mut card_icon_q: Query<(&PerkCardIcon, &mut ImageNode), Without<PerkCardSlot>>,
+    mut card_icon_q: Query<
+        (&PerkCardIcon, &mut ImageNode),
+        (Without<PerkCardSlot>, Without<TitleNextGoalIcon>),
+    >,
     mut card_title_q: Query<
         (&PerkCardTitleText, &mut Text),
         (
@@ -2294,6 +2610,15 @@ pub fn update_perk_draft_and_fun_ui(
     // 2. Sync the motivating Next-Unlock Goal pill on the Title screen!
     if let Ok(mut goal_text) = goal_q.single_mut() {
         **goal_text = res.profile.next_unlock_goal(is_de);
+    }
+    if let Ok(mut goal_icon) = goal_icon_q.single_mut() {
+        let kills = res.profile.lifetime_enemies_defeated;
+        let stars = res.profile.total_stars();
+        goal_icon.image = if kills < 15 || (stars >= 1 && kills < 50) {
+            res.ui_assets.icon_atk.clone()
+        } else {
+            res.ui_assets.icon_star_filled.clone()
+        };
     }
 
     // 3. Sync & handle the between-wave 3..5-card visual Perk Draft modal!

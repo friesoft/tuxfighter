@@ -141,7 +141,7 @@ pub fn spawn_hud(
                 left.spawn((
                     super::sliced_chrome_axes(ui_assets.chrome_btn_secondary.clone(), 24.0, 16.0),
                     Node {
-                        padding: UiRect::axes(Val::Px(12.0), Val::Px(7.0)),
+                        padding: UiRect::axes(Val::Px(16.0), Val::Px(9.0)),
                         align_items: AlignItems::Center,
                         column_gap: Val::Px(5.0),
                         ..default()
@@ -177,7 +177,7 @@ pub fn spawn_hud(
                     DefenderBadgePill,
                     super::sliced_chrome_axes(ui_assets.chrome_pill_badge.clone(), 22.0, 12.0),
                     Node {
-                        padding: UiRect::axes(Val::Px(10.0), Val::Px(6.0)),
+                        padding: UiRect::axes(Val::Px(14.0), Val::Px(7.0)),
                         align_items: AlignItems::Center,
                         column_gap: Val::Px(4.0),
                         ..default()
@@ -209,7 +209,12 @@ pub fn spawn_hud(
                 super::sliced_chrome_axes(ui_assets.chrome_panel_accent.clone(), 36.0, 20.0),
                 Node {
                     margin: UiRect::top(Val::Px(-6.0)),
-                    padding: UiRect::new(Val::Px(16.0), Val::Px(16.0), Val::Px(5.0), Val::Px(7.0)),
+                    padding: UiRect::new(
+                        Val::Px(22.0),
+                        Val::Px(22.0),
+                        Val::Px(10.0),
+                        Val::Px(12.0),
+                    ),
                     align_items: AlignItems::Center,
                     column_gap: Val::Px(9.0),
                     ..default()
@@ -326,7 +331,7 @@ pub fn spawn_hud(
                         OptionalFpsPill,
                         super::sliced_chrome_axes(ui_assets.chrome_pill_badge.clone(), 22.0, 12.0),
                         Node {
-                            padding: UiRect::axes(Val::Px(10.0), Val::Px(6.0)),
+                            padding: UiRect::axes(Val::Px(14.0), Val::Px(7.0)),
                             display: Display::None,
                             ..default()
                         },
@@ -347,7 +352,7 @@ pub fn spawn_hud(
                     .spawn((
                         super::sliced_chrome_axes(ui_assets.chrome_pill_badge.clone(), 22.0, 12.0),
                         Node {
-                            padding: UiRect::axes(Val::Px(10.0), Val::Px(6.0)),
+                            padding: UiRect::axes(Val::Px(14.0), Val::Px(7.0)),
                             align_items: AlignItems::Center,
                             column_gap: Val::Px(5.0),
                             ..default()
@@ -393,7 +398,7 @@ pub fn spawn_hud(
             wrap.spawn((
                 super::sliced_chrome_axes(ui_assets.chrome_pill_badge.clone(), 22.0, 12.0),
                 Node {
-                    padding: UiRect::axes(Val::Px(16.0), Val::Px(7.0)),
+                    padding: UiRect::axes(Val::Px(20.0), Val::Px(9.0)),
                     ..default()
                 },
             ))
@@ -428,7 +433,7 @@ pub fn spawn_hud(
             wrap.spawn((
                 super::sliced_chrome_axes(ui_assets.chrome_btn_gold.clone(), 24.0, 16.0),
                 Node {
-                    padding: UiRect::axes(Val::Px(18.0), Val::Px(9.0)),
+                    padding: UiRect::axes(Val::Px(22.0), Val::Px(11.0)),
                     ..default()
                 },
             ))
@@ -445,7 +450,7 @@ pub fn spawn_hud(
             });
         });
 
-    // Bottom-left compact 58x58 sculpted painted weapon icon badge (tap to inspect equipped weapon!).
+    // Bottom-left compact 64x64 sculpted painted weapon icon badge (tap to inspect equipped weapon!).
     commands
         .spawn((
             WeaponBadgePill,
@@ -454,9 +459,9 @@ pub fn spawn_hud(
                 position_type: PositionType::Absolute,
                 bottom: Val::Px(18.0),
                 left: Val::Px(12.0),
-                width: Val::Px(58.0),
-                height: Val::Px(58.0),
-                padding: UiRect::all(Val::Px(5.0)),
+                width: Val::Px(64.0),
+                height: Val::Px(64.0),
+                padding: UiRect::all(Val::Px(8.0)),
                 flex_direction: FlexDirection::Column,
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
@@ -520,7 +525,7 @@ pub fn spawn_hud(
                     super::ForkBombButton,
                     super::sliced_chrome_axes(ui_assets.chrome_btn_gold.clone(), 22.0, 14.0),
                     Node {
-                        padding: UiRect::axes(Val::Px(12.0), Val::Px(9.0)),
+                        padding: UiRect::axes(Val::Px(16.0), Val::Px(10.0)),
                         align_items: AlignItems::Center,
                         column_gap: Val::Px(5.0),
                         ..default()
@@ -556,7 +561,7 @@ pub fn spawn_hud(
                     super::ShieldButton,
                     super::sliced_chrome_axes(ui_assets.chrome_btn_secondary.clone(), 22.0, 14.0),
                     Node {
-                        padding: UiRect::axes(Val::Px(12.0), Val::Px(9.0)),
+                        padding: UiRect::axes(Val::Px(16.0), Val::Px(10.0)),
                         align_items: AlignItems::Center,
                         column_gap: Val::Px(5.0),
                         ..default()
@@ -592,7 +597,7 @@ pub fn spawn_hud(
                     UltimateButton,
                     super::sliced_chrome_axes(ui_assets.chrome_btn_primary.clone(), 22.0, 14.0),
                     Node {
-                        padding: UiRect::axes(Val::Px(12.0), Val::Px(9.0)),
+                        padding: UiRect::axes(Val::Px(16.0), Val::Px(10.0)),
                         align_items: AlignItems::Center,
                         column_gap: Val::Px(5.0),
                         ..default()

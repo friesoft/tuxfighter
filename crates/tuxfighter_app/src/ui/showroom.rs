@@ -41,7 +41,7 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
                 Node {
                     width: Val::Percent(100.0),
                     max_width: Val::Px(820.0),
-                    padding: UiRect::axes(Val::Px(18.0), Val::Px(10.0)),
+                    padding: UiRect::axes(Val::Px(26.0), Val::Px(16.0)),
                     justify_content: JustifyContent::SpaceBetween,
                     align_items: AlignItems::Center,
                     flex_wrap: FlexWrap::Wrap,
@@ -78,7 +78,7 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
                         ShowroomCountPill,
                         super::sliced_chrome_axes(ui_assets.chrome_pill_badge.clone(), 22.0, 12.0),
                         Node {
-                            padding: UiRect::axes(Val::Px(12.0), Val::Px(4.0)),
+                            padding: UiRect::axes(Val::Px(16.0), Val::Px(6.0)),
                             ..default()
                         },
                     ))
@@ -109,7 +109,7 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
                                 16.0,
                             ),
                             Node {
-                                padding: UiRect::axes(Val::Px(14.0), Val::Px(8.0)),
+                                padding: UiRect::axes(Val::Px(18.0), Val::Px(9.0)),
                                 ..default()
                             },
                         ))
@@ -137,7 +137,7 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
                                 16.0,
                             ),
                             Node {
-                                padding: UiRect::axes(Val::Px(16.0), Val::Px(8.0)),
+                                padding: UiRect::axes(Val::Px(18.0), Val::Px(9.0)),
                                 ..default()
                             },
                         ))
@@ -313,7 +313,7 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
                     width: Val::Percent(100.0),
                     max_width: Val::Px(820.0),
                     max_height: Val::Percent(52.0),
-                    padding: UiRect::all(Val::Px(16.0)),
+                    padding: UiRect::axes(Val::Px(26.0), Val::Px(22.0)),
                     flex_direction: FlexDirection::Column,
                     row_gap: Val::Px(8.0),
                     overflow: Overflow::scroll_y(),
@@ -399,7 +399,7 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
                                     12.0,
                                 ),
                                 Node {
-                                    padding: UiRect::axes(Val::Px(12.0), Val::Px(4.0)),
+                                    padding: UiRect::axes(Val::Px(16.0), Val::Px(6.0)),
                                     ..default()
                                 },
                             ))
@@ -420,7 +420,7 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
                         ShowroomShieldBreakerBadge,
                         super::sliced_chrome_axes(ui_assets.chrome_btn_danger.clone(), 22.0, 14.0),
                         Node {
-                            padding: UiRect::axes(Val::Px(11.0), Val::Px(5.0)),
+                            padding: UiRect::axes(Val::Px(16.0), Val::Px(7.0)),
                             column_gap: Val::Px(5.0),
                             align_items: AlignItems::Center,
                             display: Display::None,
@@ -582,7 +582,7 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
                     super::sliced_chrome(ui_assets.chrome_card_frame.clone(), 16.0),
                     Node {
                         width: Val::Percent(100.0),
-                        padding: UiRect::axes(Val::Px(12.0), Val::Px(9.0)),
+                        padding: UiRect::axes(Val::Px(18.0), Val::Px(14.0)),
                         flex_direction: FlexDirection::Column,
                         row_gap: Val::Px(2.0),
                         ..default()
@@ -649,9 +649,13 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
                         chips
                             .spawn((
                                 ShowroomChip(idx),
-                                super::sliced_chrome(ui_assets.chrome_card_frame.clone(), 12.0),
+                                super::sliced_chrome_axes(
+                                    ui_assets.chrome_pill_badge.clone(),
+                                    20.0,
+                                    11.0,
+                                ),
                                 Node {
-                                    padding: UiRect::axes(Val::Px(9.0), Val::Px(5.0)),
+                                    padding: UiRect::axes(Val::Px(14.0), Val::Px(7.0)),
                                     align_items: AlignItems::Center,
                                     flex_shrink: 0.0,
                                     column_gap: Val::Px(4.0),
@@ -705,7 +709,7 @@ fn spawn_intel_box<M: Component>(
                 flex_grow: 1.0,
                 flex_basis: Val::Px(210.0),
                 min_width: Val::Px(150.0),
-                padding: UiRect::axes(Val::Px(11.0), Val::Px(8.0)),
+                padding: UiRect::axes(Val::Px(18.0), Val::Px(14.0)),
                 flex_direction: FlexDirection::Column,
                 row_gap: Val::Px(2.0),
                 ..default()

@@ -6,9 +6,10 @@ use tuxfighter_sim::heroes::{HeroLoadout, TeamUpKind};
 
 use super::repository::{hat_accent_color, hero_accent_color};
 use super::{
-    HatCard, HatCardStatusText, HeroRosterBadgeText, HeroRosterCard, HeroSynergyBannerText,
-    RepoTab, RepoTabPanel, RepositoryActiveTab, RepositoryMenuOpen, ScarfCard, ScarfCardStatusText,
-    UiAssets, spawn_localized_btn,
+    HatCard, HatCardNameText, HatCardReqIcon, HatCardStatusText, HeroRosterBadgeText,
+    HeroRosterCard, HeroSynergyBannerText, RepoTab, RepoTabPanel, RepositoryActiveTab,
+    RepositoryMenuOpen, ScarfCard, ScarfCardStarIcon, ScarfCardStatusText, UiAssets,
+    spawn_localized_btn,
 };
 use crate::i18n::{ActiveLanguage, UiKey};
 use crate::save::{SaveProfile, TuxHatStyle, TuxScarfStyle, save_profile};
@@ -32,7 +33,7 @@ pub(crate) fn spawn_tab_heroes(scroll: &mut ChildSpawnerCommands, ui_assets: &Ui
                 super::sliced_chrome_axes(ui_assets.chrome_panel_accent.clone(), 36.0, 20.0),
                 Node {
                     width: Val::Percent(100.0),
-                    padding: UiRect::axes(Val::Px(14.0), Val::Px(11.0)),
+                    padding: UiRect::axes(Val::Px(26.0), Val::Px(16.0)),
                     justify_content: JustifyContent::SpaceBetween,
                     align_items: AlignItems::Center,
                     flex_wrap: FlexWrap::Wrap,
@@ -114,7 +115,7 @@ pub(crate) fn spawn_tab_heroes(scroll: &mut ChildSpawnerCommands, ui_assets: &Ui
                                 flex_grow: 1.0,
                                 flex_basis: Val::Px(185.0),
                                 min_width: Val::Px(150.0),
-                                padding: UiRect::all(Val::Px(12.0)),
+                                padding: UiRect::all(Val::Px(18.0)),
                                 flex_direction: FlexDirection::Column,
                                 row_gap: Val::Px(5.0),
                                 ..default()
@@ -210,9 +211,9 @@ pub(crate) fn spawn_tab_heroes(scroll: &mut ChildSpawnerCommands, ui_assets: &Ui
                             flex_grow: 1.0,
                             flex_basis: Val::Px(155.0),
                             min_width: Val::Px(135.0),
-                            padding: UiRect::axes(Val::Px(12.0), Val::Px(9.0)),
+                            padding: UiRect::axes(Val::Px(18.0), Val::Px(14.0)),
                             flex_direction: FlexDirection::Column,
-                            row_gap: Val::Px(3.0),
+                            row_gap: Val::Px(4.0),
                             ..default()
                         },
                     ))
@@ -226,14 +227,41 @@ pub(crate) fn spawn_tab_heroes(scroll: &mut ChildSpawnerCommands, ui_assets: &Ui
                     )
                     .with_children(|card| {
                         card.spawn((
-                            HatCardStatusText(hat),
+                            HatCardNameText(hat),
                             Text::new(hat.display_name(false)),
                             TextFont {
-                                font_size: FontSize::Px(12.0),
+                                font_size: FontSize::Px(12.5),
                                 ..default()
                             },
                             TextColor(Color::WHITE),
                         ));
+                        card.spawn(Node {
+                            align_items: AlignItems::Center,
+                            column_gap: Val::Px(5.0),
+                            ..default()
+                        })
+                        .with_children(|row| {
+                            row.spawn((
+                                HatCardReqIcon(hat),
+                                ImageNode::new(ui_assets.icon_star_filled.clone()),
+                                Node {
+                                    width: Val::Px(14.0),
+                                    height: Val::Px(14.0),
+                                    flex_shrink: 0.0,
+                                    display: Display::None,
+                                    ..default()
+                                },
+                            ));
+                            row.spawn((
+                                HatCardStatusText(hat),
+                                Text::new(""),
+                                TextFont {
+                                    font_size: FontSize::Px(11.5),
+                                    ..default()
+                                },
+                                TextColor(Color::srgb(0.84, 0.92, 1.0)),
+                            ));
+                        });
                     });
                 }
             });
@@ -266,7 +294,7 @@ pub(crate) fn spawn_tab_heroes(scroll: &mut ChildSpawnerCommands, ui_assets: &Ui
                                 12.0,
                             ),
                             Node {
-                                padding: UiRect::axes(Val::Px(12.0), Val::Px(7.0)),
+                                padding: UiRect::axes(Val::Px(16.0), Val::Px(8.0)),
                                 align_items: AlignItems::Center,
                                 column_gap: Val::Px(7.0),
                                 ..default()
@@ -291,6 +319,17 @@ pub(crate) fn spawn_tab_heroes(scroll: &mut ChildSpawnerCommands, ui_assets: &Ui
                                 BackgroundColor(swatch_col),
                             ));
                             pill.spawn((
+                                ScarfCardStarIcon(scarf),
+                                ImageNode::new(ui_assets.icon_star_filled.clone()),
+                                Node {
+                                    width: Val::Px(13.0),
+                                    height: Val::Px(13.0),
+                                    flex_shrink: 0.0,
+                                    display: Display::None,
+                                    ..default()
+                                },
+                            ));
+                            pill.spawn((
                                 ScarfCardStatusText(scarf),
                                 Text::new(scarf.display_name()),
                                 TextFont {
@@ -305,57 +344,99 @@ pub(crate) fn spawn_tab_heroes(scroll: &mut ChildSpawnerCommands, ui_assets: &Ui
         });
 }
 
+/// Keeps the Heroes Roster cards, active Team-Up Synergy Banner, 3D Tux Hat selector cards, and
 /// Tux Scarf swatches visually synchronized!
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
-/// Keeps the Heroes Roster cards, active Team-Up Synergy Banner, 3D Tux Hat selector cards, and
 pub fn sync_visual_heroes_and_cosmetics(
     repo_open: Res<RepositoryMenuOpen>,
     active_tab: Res<RepositoryActiveTab>,
     profile: Res<SaveProfile>,
     loadout: Res<HeroLoadout>,
     active_lang: Res<ActiveLanguage>,
+    ui_assets: Res<UiAssets>,
     mut synergy_q: Query<
         &mut Text,
         (
             With<HeroSynergyBannerText>,
             Without<HeroRosterBadgeText>,
+            Without<HatCardNameText>,
             Without<HatCardStatusText>,
             Without<ScarfCardStatusText>,
         ),
     >,
     mut hero_card_q: Query<
         (&HeroRosterCard, &mut ImageNode),
-        (Without<HatCard>, Without<ScarfCard>),
+        (
+            Without<HatCard>,
+            Without<ScarfCard>,
+            Without<HatCardReqIcon>,
+            Without<ScarfCardStarIcon>,
+        ),
     >,
     mut hero_badge_q: Query<
         (&HeroRosterBadgeText, &mut Text, &mut TextColor),
         (
             Without<HeroSynergyBannerText>,
+            Without<HatCardNameText>,
             Without<HatCardStatusText>,
             Without<ScarfCardStatusText>,
         ),
     >,
     mut hat_card_q: Query<
         (&HatCard, &mut ImageNode),
-        (Without<HeroRosterCard>, Without<ScarfCard>),
+        (
+            Without<HeroRosterCard>,
+            Without<ScarfCard>,
+            Without<HatCardReqIcon>,
+            Without<ScarfCardStarIcon>,
+        ),
+    >,
+    mut hat_name_q: Query<
+        (&HatCardNameText, &mut Text, &mut TextColor),
+        (
+            Without<HeroSynergyBannerText>,
+            Without<HeroRosterBadgeText>,
+            Without<HatCardStatusText>,
+            Without<ScarfCardStatusText>,
+        ),
+    >,
+    mut hat_req_icon_q: Query<
+        (&HatCardReqIcon, &mut Node, &mut ImageNode),
+        (
+            Without<HeroRosterCard>,
+            Without<HatCard>,
+            Without<ScarfCard>,
+            Without<ScarfCardStarIcon>,
+        ),
     >,
     mut hat_text_q: Query<
         (&HatCardStatusText, &mut Text, &mut TextColor),
         (
             Without<HeroSynergyBannerText>,
             Without<HeroRosterBadgeText>,
+            Without<HatCardNameText>,
             Without<ScarfCardStatusText>,
         ),
     >,
     mut scarf_card_q: Query<
         (&ScarfCard, &mut ImageNode),
-        (Without<HeroRosterCard>, Without<HatCard>),
+        (
+            Without<HeroRosterCard>,
+            Without<HatCard>,
+            Without<HatCardReqIcon>,
+            Without<ScarfCardStarIcon>,
+        ),
+    >,
+    mut scarf_star_icon_q: Query<
+        (&ScarfCardStarIcon, &mut Node),
+        (Without<HatCardReqIcon>, Without<HeroRosterCard>),
     >,
     mut scarf_text_q: Query<
         (&ScarfCardStatusText, &mut Text, &mut TextColor),
         (
             Without<HeroSynergyBannerText>,
             Without<HeroRosterBadgeText>,
+            Without<HatCardNameText>,
             Without<HatCardStatusText>,
         ),
     >,
@@ -436,34 +517,53 @@ pub fn sync_visual_heroes_and_cosmetics(
             Color::srgb(0.62, 0.66, 0.74)
         };
     }
+    for (lbl, mut text, mut color) in &mut hat_name_q {
+        let hat = lbl.0;
+        **text = hat.display_name(is_de).to_string();
+        color.0 = if profile.active_hat == hat {
+            Color::srgb(0.60, 1.0, 0.52)
+        } else if hat.is_unlocked(&profile) {
+            Color::WHITE
+        } else {
+            Color::srgb(0.76, 0.82, 0.92)
+        };
+    }
+    for (icon_tag, mut node, mut img) in &mut hat_req_icon_q {
+        let hat = icon_tag.0;
+        if hat.is_unlocked(&profile) {
+            node.display = Display::None;
+        } else {
+            node.display = Display::Flex;
+            img.image = match hat {
+                TuxHatStyle::Sunglasses | TuxHatStyle::VikingHelmet => ui_assets.icon_atk.clone(),
+                _ => ui_assets.icon_star_filled.clone(),
+            };
+        }
+    }
     for (lbl, mut text, mut color) in &mut hat_text_q {
         let hat = lbl.0;
-        let name = hat.display_name(is_de);
         if profile.active_hat == hat {
-            **text = format!("{name}\nEQUIPPED");
+            **text = if is_de { "AKTIV" } else { "EQUIPPED" }.to_string();
             color.0 = Color::srgb(0.60, 1.0, 0.52);
         } else if hat.is_unlocked(&profile) {
             **text = if is_de {
-                format!("{name}\nTippen zum Tragen")
+                "Tippen zum Tragen"
             } else {
-                format!("{name}\nTap to Wear")
-            };
-            color.0 = Color::WHITE;
+                "Tap to Wear"
+            }
+            .to_string();
+            color.0 = Color::srgb(0.82, 0.92, 1.0);
         } else {
             let req = match hat {
                 TuxHatStyle::None => "".to_string(),
-                TuxHatStyle::Sunglasses => {
-                    format!("{}/15 Kills", profile.lifetime_enemies_defeated)
-                }
-                TuxHatStyle::WizardHat => format!("{stars}/1 Star"),
-                TuxHatStyle::VikingHelmet => {
-                    format!("{}/50 Kills", profile.lifetime_enemies_defeated)
-                }
-                TuxHatStyle::Jetpack => format!("{stars}/3 Stars"),
-                TuxHatStyle::Crown => format!("{stars}/6 Stars"),
+                TuxHatStyle::Sunglasses => format!("{}/15", profile.lifetime_enemies_defeated),
+                TuxHatStyle::WizardHat => format!("{stars}/1"),
+                TuxHatStyle::VikingHelmet => format!("{}/50", profile.lifetime_enemies_defeated),
+                TuxHatStyle::Jetpack => format!("{stars}/3"),
+                TuxHatStyle::Crown => format!("{stars}/6"),
             };
-            **text = format!("{name}\n{req}");
-            color.0 = Color::srgb(0.58, 0.64, 0.76);
+            **text = req;
+            color.0 = Color::srgb(0.86, 0.90, 0.98);
         }
     }
 
@@ -477,6 +577,14 @@ pub fn sync_visual_heroes_and_cosmetics(
             Color::srgb(0.62, 0.66, 0.74)
         };
     }
+    for (icon_tag, mut node) in &mut scarf_star_icon_q {
+        let scarf = icon_tag.0;
+        node.display = if stars >= scarf.required_stars() {
+            Display::None
+        } else {
+            Display::Flex
+        };
+    }
     for (lbl, mut text, mut color) in &mut scarf_text_q {
         let scarf = lbl.0;
         let req = scarf.required_stars();
@@ -487,8 +595,8 @@ pub fn sync_visual_heroes_and_cosmetics(
             **text = scarf.display_name().to_string();
             color.0 = Color::WHITE;
         } else {
-            **text = format!("{} ({req}*)", scarf.display_name());
-            color.0 = Color::srgb(0.58, 0.64, 0.76);
+            **text = format!("{} · {req}", scarf.display_name());
+            color.0 = Color::srgb(0.76, 0.82, 0.92);
         }
     }
 }

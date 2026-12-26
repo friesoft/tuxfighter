@@ -58,7 +58,7 @@ pub(crate) fn spawn_tab_upgrades(scroll: &mut ChildSpawnerCommands, ui_assets: &
                         flex_grow: 1.0,
                         flex_basis: Val::Px(280.0),
                         min_width: Val::Px(230.0),
-                        padding: UiRect::all(Val::Px(14.0)),
+                        padding: UiRect::all(Val::Px(20.0)),
                         flex_direction: FlexDirection::Column,
                         row_gap: Val::Px(8.0),
                         ..default()
@@ -155,7 +155,7 @@ pub(crate) fn spawn_tab_upgrades(scroll: &mut ChildSpawnerCommands, ui_assets: &
                                 14.0,
                             ),
                             Node {
-                                padding: UiRect::axes(Val::Px(11.0), Val::Px(5.0)),
+                                padding: UiRect::axes(Val::Px(14.0), Val::Px(6.0)),
                                 ..default()
                             },
                         ))

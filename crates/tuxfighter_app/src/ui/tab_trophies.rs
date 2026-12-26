@@ -32,7 +32,7 @@ pub(crate) fn spawn_tab_trophies(scroll: &mut ChildSpawnerCommands, ui_assets: &
                 super::sliced_chrome_axes(ui_assets.chrome_panel_accent.clone(), 36.0, 20.0),
                 Node {
                     width: Val::Percent(100.0),
-                    padding: UiRect::all(Val::Px(14.0)),
+                    padding: UiRect::axes(Val::Px(26.0), Val::Px(18.0)),
                     flex_direction: FlexDirection::Column,
                     row_gap: Val::Px(8.0),
                     ..default()
@@ -80,7 +80,7 @@ pub(crate) fn spawn_tab_trophies(scroll: &mut ChildSpawnerCommands, ui_assets: &
                                 14.0,
                             ),
                             Node {
-                                padding: UiRect::axes(Val::Px(14.0), Val::Px(7.0)),
+                                padding: UiRect::axes(Val::Px(18.0), Val::Px(9.0)),
                                 display: Display::None,
                                 ..default()
                             },
@@ -143,7 +143,7 @@ pub(crate) fn spawn_tab_trophies(scroll: &mut ChildSpawnerCommands, ui_assets: &
                             flex_grow: 1.0,
                             flex_basis: Val::Px(295.0),
                             min_width: Val::Px(235.0),
-                            padding: UiRect::all(Val::Px(13.0)),
+                            padding: UiRect::all(Val::Px(20.0)),
                             flex_direction: FlexDirection::Column,
                             row_gap: Val::Px(6.0),
                             ..default()

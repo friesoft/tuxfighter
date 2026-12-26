@@ -25,8 +25,8 @@ pub(crate) fn spawn_tab_stages(scroll: &mut ChildSpawnerCommands, ui_assets: &Ui
                 super::sliced_chrome_axes(ui_assets.chrome_btn_primary.clone(), 24.0, 16.0),
                 Node {
                     width: Val::Percent(100.0),
-                    height: Val::Px(48.0),
-                    padding: UiRect::axes(Val::Px(16.0), Val::Px(8.0)),
+                    height: Val::Px(52.0),
+                    padding: UiRect::axes(Val::Px(22.0), Val::Px(10.0)),
                     align_items: AlignItems::Center,
                     justify_content: JustifyContent::Center,
                     column_gap: Val::Px(8.0),
@@ -93,7 +93,7 @@ pub(crate) fn spawn_tab_stages(scroll: &mut ChildSpawnerCommands, ui_assets: &Ui
                             flex_grow: 1.0,
                             flex_basis: Val::Px(124.0),
                             min_width: Val::Px(112.0),
-                            padding: UiRect::axes(Val::Px(12.0), Val::Px(10.0)),
+                            padding: UiRect::axes(Val::Px(16.0), Val::Px(14.0)),
                             flex_direction: FlexDirection::Column,
                             row_gap: Val::Px(4.0),
                             align_items: AlignItems::Center,
@@ -158,7 +158,7 @@ pub(crate) fn spawn_tab_stages(scroll: &mut ChildSpawnerCommands, ui_assets: &Ui
                         Node {
                             flex_grow: 1.0,
                             flex_basis: Val::Px(220.0),
-                            padding: UiRect::axes(Val::Px(14.0), Val::Px(12.0)),
+                            padding: UiRect::axes(Val::Px(20.0), Val::Px(14.0)),
                             align_items: AlignItems::Center,
                             justify_content: JustifyContent::Center,
                             column_gap: Val::Px(8.0),
@@ -195,7 +195,7 @@ pub(crate) fn spawn_tab_stages(scroll: &mut ChildSpawnerCommands, ui_assets: &Ui
                         Node {
                             flex_grow: 1.0,
                             flex_basis: Val::Px(220.0),
-                            padding: UiRect::axes(Val::Px(14.0), Val::Px(12.0)),
+                            padding: UiRect::axes(Val::Px(20.0), Val::Px(14.0)),
                             align_items: AlignItems::Center,
                             justify_content: JustifyContent::Center,
                             column_gap: Val::Px(8.0),
@@ -270,7 +270,7 @@ pub(crate) fn spawn_tab_dev(scroll: &mut ChildSpawnerCommands, ui_assets: &UiAss
                             flex_grow: 1.0,
                             flex_basis: Val::Px(64.0),
                             min_width: Val::Px(60.0),
-                            padding: UiRect::axes(Val::Px(10.0), Val::Px(10.0)),
+                            padding: UiRect::axes(Val::Px(14.0), Val::Px(11.0)),
                             align_items: AlignItems::Center,
                             justify_content: JustifyContent::Center,
                             ..default()
@@ -315,7 +315,7 @@ pub(crate) fn spawn_tab_dev(scroll: &mut ChildSpawnerCommands, ui_assets: &UiAss
                     Node {
                         flex_grow: 1.0,
                         flex_basis: Val::Px(170.0),
-                        padding: UiRect::axes(Val::Px(14.0), Val::Px(11.0)),
+                        padding: UiRect::axes(Val::Px(20.0), Val::Px(14.0)),
                         align_items: AlignItems::Center,
                         justify_content: JustifyContent::Center,
                         ..default()
@@ -343,7 +343,7 @@ pub(crate) fn spawn_tab_dev(scroll: &mut ChildSpawnerCommands, ui_assets: &UiAss
                     Node {
                         flex_grow: 1.0,
                         flex_basis: Val::Px(190.0),
-                        padding: UiRect::axes(Val::Px(14.0), Val::Px(11.0)),
+                        padding: UiRect::axes(Val::Px(20.0), Val::Px(14.0)),
                         align_items: AlignItems::Center,
                         justify_content: JustifyContent::Center,
                         ..default()
@@ -373,7 +373,7 @@ pub(crate) fn spawn_tab_dev(scroll: &mut ChildSpawnerCommands, ui_assets: &UiAss
                     Node {
                         flex_grow: 1.0,
                         flex_basis: Val::Px(170.0),
-                        padding: UiRect::axes(Val::Px(14.0), Val::Px(11.0)),
+                        padding: UiRect::axes(Val::Px(20.0), Val::Px(14.0)),
                         align_items: AlignItems::Center,
                         justify_content: JustifyContent::Center,
                         ..default()

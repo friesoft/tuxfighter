@@ -50,14 +50,26 @@ pub(crate) fn spawn_title_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                 .spawn((
                     super::sliced_chrome_axes(ui_assets.chrome_pill_badge.clone(), 22.0, 12.0),
                     Node {
-                        padding: UiRect::axes(Val::Px(16.0), Val::Px(6.0)),
+                        padding: UiRect::axes(Val::Px(18.0), Val::Px(8.0)),
+                        align_items: AlignItems::Center,
+                        column_gap: Val::Px(6.0),
                         ..default()
                     },
                 ))
                 .with_children(|goal| {
                     goal.spawn((
+                        super::TitleNextGoalIcon,
+                        ImageNode::new(ui_assets.icon_atk.clone()),
+                        Node {
+                            width: Val::Px(16.0),
+                            height: Val::Px(16.0),
+                            flex_shrink: 0.0,
+                            ..default()
+                        },
+                    ));
+                    goal.spawn((
                         TitleNextGoalText,
-                        Text::new("NEXT UNLOCK: Cool Shades Tux (0/15 enemies)"),
+                        Text::new("NEXT UNLOCK: Cool Shades Tux (0/15)"),
                         TextFont {
                             font_size: FontSize::Px(11.5),
                             ..default()
@@ -70,7 +82,7 @@ pub(crate) fn spawn_title_overlay(commands: &mut Commands, ui_assets: &UiAssets)
             // Bottom margin offsets the top logo/stage/goal block so PLAY sits dead-center at y = 0.48 on 1280x720.
             title
                 .spawn(Node {
-                    margin: UiRect::new(Val::Px(0.0), Val::Px(0.0), Val::Px(4.0), Val::Px(28.0)),
+                    margin: UiRect::new(Val::Px(0.0), Val::Px(0.0), Val::Px(4.0), Val::Px(24.0)),
                     width: Val::Px(276.0),
                     max_width: Val::Percent(92.0),
                     flex_direction: FlexDirection::Column,
@@ -85,7 +97,7 @@ pub(crate) fn spawn_title_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                         Node {
                             width: Val::Percent(100.0),
                             height: Val::Px(56.0),
-                            padding: UiRect::axes(Val::Px(20.0), Val::Px(10.0)),
+                            padding: UiRect::axes(Val::Px(24.0), Val::Px(12.0)),
                             justify_content: JustifyContent::Center,
                             align_items: AlignItems::Center,
                             column_gap: Val::Px(10.0),
@@ -134,8 +146,8 @@ pub(crate) fn spawn_title_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                             Node {
                                 flex_grow: 1.0,
                                 flex_basis: Val::Px(0.0),
-                                height: Val::Px(46.0),
-                                padding: UiRect::axes(Val::Px(8.0), Val::Px(6.0)),
+                                height: Val::Px(48.0),
+                                padding: UiRect::axes(Val::Px(14.0), Val::Px(8.0)),
                                 justify_content: JustifyContent::Center,
                                 align_items: AlignItems::Center,
                                 column_gap: Val::Px(6.0),
@@ -180,8 +192,8 @@ pub(crate) fn spawn_title_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                             Node {
                                 flex_grow: 1.0,
                                 flex_basis: Val::Px(0.0),
-                                height: Val::Px(46.0),
-                                padding: UiRect::axes(Val::Px(8.0), Val::Px(6.0)),
+                                height: Val::Px(48.0),
+                                padding: UiRect::axes(Val::Px(14.0), Val::Px(8.0)),
                                 justify_content: JustifyContent::Center,
                                 align_items: AlignItems::Center,
                                 column_gap: Val::Px(6.0),
@@ -234,8 +246,8 @@ pub(crate) fn spawn_title_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                             Node {
                                 flex_grow: 1.0,
                                 flex_basis: Val::Px(0.0),
-                                height: Val::Px(46.0),
-                                padding: UiRect::axes(Val::Px(8.0), Val::Px(6.0)),
+                                height: Val::Px(48.0),
+                                padding: UiRect::axes(Val::Px(14.0), Val::Px(8.0)),
                                 justify_content: JustifyContent::Center,
                                 align_items: AlignItems::Center,
                                 column_gap: Val::Px(6.0),
@@ -281,8 +293,8 @@ pub(crate) fn spawn_title_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                             Node {
                                 flex_grow: 1.0,
                                 flex_basis: Val::Px(0.0),
-                                height: Val::Px(46.0),
-                                padding: UiRect::axes(Val::Px(8.0), Val::Px(6.0)),
+                                height: Val::Px(48.0),
+                                padding: UiRect::axes(Val::Px(14.0), Val::Px(8.0)),
                                 justify_content: JustifyContent::Center,
                                 align_items: AlignItems::Center,
                                 column_gap: Val::Px(6.0),
@@ -324,8 +336,8 @@ pub(crate) fn spawn_title_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                         super::sliced_chrome(ui_assets.chrome_card_frame.clone(), 22.0),
                         Node {
                             width: Val::Percent(100.0),
-                            height: Val::Px(42.0),
-                            padding: UiRect::axes(Val::Px(14.0), Val::Px(6.0)),
+                            height: Val::Px(46.0),
+                            padding: UiRect::axes(Val::Px(18.0), Val::Px(10.0)),
                             justify_content: JustifyContent::Center,
                             align_items: AlignItems::Center,
                             ..default()
@@ -368,7 +380,7 @@ pub(crate) fn spawn_title_overlay(commands: &mut Commands, ui_assets: &UiAssets)
             wrap.spawn((
                 super::sliced_chrome_axes(ui_assets.chrome_panel_accent.clone(), 36.0, 20.0),
                 Node {
-                    padding: UiRect::axes(Val::Px(18.0), Val::Px(11.0)),
+                    padding: UiRect::axes(Val::Px(28.0), Val::Px(16.0)),
                     align_items: AlignItems::Center,
                     column_gap: Val::Px(12.0),
                     ..default()
@@ -387,7 +399,7 @@ pub(crate) fn spawn_title_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                 pill.spawn((
                     super::sliced_chrome_axes(ui_assets.chrome_btn_secondary.clone(), 22.0, 14.0),
                     Node {
-                        padding: UiRect::axes(Val::Px(12.0), Val::Px(6.0)),
+                        padding: UiRect::axes(Val::Px(16.0), Val::Px(8.0)),
                         ..default()
                     },
                 ))

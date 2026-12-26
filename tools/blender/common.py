@@ -199,7 +199,7 @@ def _synthesize_height_and_rough(preset, size=128):
     return h.astype(np.float32), np.clip(rough_var, 0.0, 1.0).astype(np.float32), 4.2
 
 
-def get_surface_textures(preset, size=128):
+def get_surface_textures(preset, size=64):
     """Return cached packed Blender Images `(normal_img, rough_var_array)` for a surface preset."""
     if preset in _TEX_CACHE:
         return _TEX_CACHE[preset]
@@ -278,7 +278,7 @@ def make_pbr_mat(
                 bsdf.inputs["Emission Strength"].default_value = emission_strength
 
         if surface is not None and emission_strength <= 0.5:
-            n_img, rough_var = get_surface_textures(surface, size=128)
+            n_img, rough_var = get_surface_textures(surface, size=64)
             r_img = _get_roughness_img(surface, eff_roughness, rough_var)
 
             tc = nt.nodes.new("ShaderNodeTexCoord")
@@ -768,8 +768,100 @@ def _bake_parts_ao(objs):
                 dist = (wp - oc).length
                 if dist < orad * 0.92:
                     prox -= 0.065 * (1.0 - dist / (orad * 0.92))
-            shade = max(0.60, min(1.0, hemi * ground_ao * max(0.76, prox) + c_off))
-            ca.data[vi].color = (shade, shade, shade, 1.0)
+            shade = max(0.58, min(1.0, hemi * ground_ao * max(0.74, prox) + c_off))
+            # Subtle painterly warm-key / cool-shadow tint (matches Nano Banana shading)
+            warm = 0.04 * (0.5 + 0.5 * wn.z)
+            cool = 0.055 * (1.0 - (0.5 + 0.5 * wn.z))
+            r = max(0.52, min(1.0, shade + warm - cool * 0.6))
+            g = max(0.54, min(1.0, shade + warm * 0.35 - cool * 0.25))
+            b = max(0.56, min(1.0, shade - warm * 0.45 + cool))
+            ca.data[vi].color = (r, g, b, 1.0)
+
+
+def add_expressive_eye(
+    parts,
+    bone,
+    prefix,
+    loc,
+    radius,
+    m_white,
+    m_iris,
+    m_pupil,
+    m_rim=None,
+    iris_offset_y=-0.028,
+    dual_catchlight=True,
+    scale_z=1.10,
+):
+    """Build a crisp stylized cartoon/painterly eye (optional rim, sclera, iris, pupil, dual catchlights)."""
+    x, y, z = loc
+    sy = radius * 0.68
+    sz = radius * scale_z
+    if m_rim is not None:
+        parts.append((
+            add_torus(
+                f"{prefix}_Rim",
+                (x, y + sy * 0.12, z),
+                radius * 1.04,
+                radius * 0.14,
+                m_rim,
+                major_seg=18,
+                minor_seg=8,
+                rot=(math.pi * 0.5, 0.0, 0.0),
+                scale=(1.0, scale_z, 1.0),
+            ),
+            bone,
+        ))
+    parts.append((
+        add_sphere(f"{prefix}_Sclera", (x, y, z), (radius, sy, sz), m_white, 16, 12),
+        bone,
+    ))
+    ir_y = y + iris_offset_y
+    parts.append((
+        add_sphere(
+            f"{prefix}_Iris",
+            (x, ir_y - radius * 0.18, z - radius * 0.03),
+            (radius * 0.68, sy * 0.58, sz * 0.70),
+            m_iris,
+            14,
+            10,
+        ),
+        bone,
+    ))
+    parts.append((
+        add_sphere(
+            f"{prefix}_Pupil",
+            (x, ir_y - radius * 0.34, z - radius * 0.02),
+            (radius * 0.44, sy * 0.42, sz * 0.48),
+            m_pupil,
+            12,
+            8,
+        ),
+        bone,
+    ))
+    # Primary upper-right specular catchlight (glaring crisp white)
+    parts.append((
+        add_sphere(
+            f"{prefix}_Shine1",
+            (x + radius * 0.25, ir_y - radius * 0.52, z + sz * 0.30),
+            (radius * 0.24, sy * 0.22, sz * 0.24),
+            m_white,
+            8,
+            6,
+        ),
+        bone,
+    ))
+    if dual_catchlight:
+        parts.append((
+            add_sphere(
+                f"{prefix}_Shine2",
+                (x - radius * 0.22, ir_y - radius * 0.50, z - sz * 0.24),
+                (radius * 0.13, sy * 0.15, sz * 0.13),
+                m_white,
+                8,
+                6,
+            ),
+            bone,
+        ))
 
 
 def create_armature(name, bone_specs):
