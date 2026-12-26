@@ -332,7 +332,7 @@ pub fn setup_render_assets_and_arena(
         base_color_texture: Some(terrain_tex),
         normal_map_texture: Some(terrain_normal_tex),
         emissive: LinearRgba::rgb(0.04, 0.14, 0.24),
-        uv_transform: Affine2::from_scale(Vec2::new(14.0, 14.0)),
+        uv_transform: Affine2::from_scale(Vec2::new(6.0, 6.0)),
         metallic: 0.32,
         perceptual_roughness: 0.62,
         ..default()

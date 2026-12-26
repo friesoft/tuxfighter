@@ -98,13 +98,15 @@ pub fn update_launcher(
         }
     }
 
-    // Smoothly move every Tux Squad member with the player's steered squad center.
+    // Smoothly move every Tux Squad member with the player's steered squad center,
+    // using a subtle rank-lagged follow curve so rear ranks trail organically.
     let active_vis = target_visible.max(1);
     for (_, mut member, mut pos) in &mut squad_q {
         pos.snapshot();
         member.deploy_timer = (member.deploy_timer - dt).max(0.0);
         member.lunge_timer = (member.lunge_timer - dt).max(0.0);
         member.hit_timer = (member.hit_timer - dt).max(0.0);
+        member.fire_recoil = (member.fire_recoil - dt * 5.5).max(0.0);
 
         let slot = member.slot_index % active_vis;
         let off = DefenseGarrison::formation_offset(slot, active_vis);
@@ -115,7 +117,8 @@ pub fn update_launcher(
             ),
             config.player_z - 0.85 + off.y,
         );
-        pos.current = pos.current.lerp(desired, (dt * 15.0).min(1.0));
+        let follow_rate = (16.5 - (slot as f32) * 0.30).clamp(9.0, 16.5);
+        pos.current = pos.current.lerp(desired, (dt * follow_rate).min(1.0));
     }
 
     stats.peak_friendly_swarm = stats.peak_friendly_swarm.max(garrison.active_count as u32);
@@ -218,46 +221,115 @@ pub fn update_launcher(
         splash_radius = splash_radius.max(2.45);
     }
 
-    let mut fired_any = false;
-    for (ox, stream_dmg_mult) in spawn_offsets {
-        let spawn_x = (launcher.x + ox).clamp(
-            -(config.lane_half_width - 0.4),
-            config.lane_half_width - 0.4,
-        );
-        let spawn_pos = Vec2::new(spawn_x, config.player_z - 1.55);
-        for &vx in spread_vxs {
-            commands.spawn((
-                Projectile {
-                    weapon,
-                    damage: bolt_damage * stream_dmg_mult,
-                    radius: bolt_radius,
-                    speed: bolt_speed,
-                    hardened,
-                    memory_safe: mods.memory_safe || ferris_bolt,
-                    giant,
-                    ferris_bolt,
-                    pierce_left,
-                    splash_radius,
-                    hit_entities: Vec::new(),
-                    lifetime: 1.5,
-                    from_teamup: false,
-                    bounces_left,
-                    cryo,
-                    chain_lightning,
-                    overdrive_rainbow,
-                },
-                SimPosition::new(spawn_pos),
-                SimVelocity(Vec2::new(vx, -bolt_speed)),
-            ));
-            stats.friendly_spawned += 1;
-            fired_any = true;
-        }
-    }
+    let mut squad_members: Vec<(Entity, usize, Vec2)> = squad_q
+        .iter()
+        .map(|(ent, member, pos)| (ent, member.slot_index, pos.current))
+        .collect();
+    squad_members.sort_by_key(|&(_, slot, _)| slot);
 
-    if fired_any {
-        feedback.write(SimFeedback::UnitFired {
-            pos: Vec2::new(launcher.x, config.player_z - 1.55),
-        });
+    let mut fired_any = false;
+    if !squad_members.is_empty() {
+        let total_dmg_weight: f32 = spawn_offsets.iter().map(|(_, m)| *m).sum();
+        let visual_streams = if squad_members.len() >= 12 {
+            spawn_offsets.len().max(3)
+        } else if squad_members.len() >= 3 {
+            spawn_offsets.len().max(2)
+        } else {
+            spawn_offsets.len()
+        };
+        let split_dmg_scale = total_dmg_weight / visual_streams.max(1) as f32;
+        let stride = (squad_members.len() / visual_streams.max(1)).max(1);
+        let mut fired_positions: Vec<Vec2> = Vec::with_capacity(visual_streams.min(4));
+
+        for stream_idx in 0..visual_streams {
+            let shooter_idx =
+                (perks.shot_counter as usize + stream_idx * stride) % squad_members.len();
+            let (shooter_ent, _, shooter_pos) = squad_members[shooter_idx];
+            let spawn_x = shooter_pos.x.clamp(
+                -(config.lane_half_width - 0.35),
+                config.lane_half_width - 0.35,
+            );
+            let spawn_pos = Vec2::new(spawn_x, shooter_pos.y - 0.65);
+            if let Ok((_, mut member, _)) = squad_q.get_mut(shooter_ent) {
+                member.fire_recoil = 0.24;
+            }
+            for &vx in spread_vxs {
+                commands.spawn((
+                    Projectile {
+                        weapon,
+                        damage: bolt_damage * split_dmg_scale,
+                        radius: bolt_radius,
+                        speed: bolt_speed,
+                        hardened,
+                        memory_safe: mods.memory_safe || ferris_bolt,
+                        giant,
+                        ferris_bolt,
+                        pierce_left,
+                        splash_radius,
+                        hit_entities: Vec::new(),
+                        lifetime: 1.5,
+                        from_teamup: false,
+                        bounces_left,
+                        cryo,
+                        chain_lightning,
+                        overdrive_rainbow,
+                    },
+                    SimPosition::new(spawn_pos),
+                    SimVelocity(Vec2::new(vx, -bolt_speed)),
+                ));
+                stats.friendly_spawned += 1;
+                fired_any = true;
+            }
+            if fired_positions.len() < 4 {
+                fired_positions.push(spawn_pos);
+            }
+        }
+        if fired_any {
+            for pos in fired_positions {
+                feedback.write(SimFeedback::UnitFired { pos, weapon });
+            }
+        }
+    } else {
+        for (ox, stream_dmg_mult) in spawn_offsets {
+            let spawn_x = (launcher.x + ox).clamp(
+                -(config.lane_half_width - 0.4),
+                config.lane_half_width - 0.4,
+            );
+            let spawn_pos = Vec2::new(spawn_x, config.player_z - 1.55);
+            for &vx in spread_vxs {
+                commands.spawn((
+                    Projectile {
+                        weapon,
+                        damage: bolt_damage * stream_dmg_mult,
+                        radius: bolt_radius,
+                        speed: bolt_speed,
+                        hardened,
+                        memory_safe: mods.memory_safe || ferris_bolt,
+                        giant,
+                        ferris_bolt,
+                        pierce_left,
+                        splash_radius,
+                        hit_entities: Vec::new(),
+                        lifetime: 1.5,
+                        from_teamup: false,
+                        bounces_left,
+                        cryo,
+                        chain_lightning,
+                        overdrive_rainbow,
+                    },
+                    SimPosition::new(spawn_pos),
+                    SimVelocity(Vec2::new(vx, -bolt_speed)),
+                ));
+                stats.friendly_spawned += 1;
+                fired_any = true;
+            }
+        }
+        if fired_any {
+            feedback.write(SimFeedback::UnitFired {
+                pos: Vec2::new(launcher.x, config.player_z - 1.55),
+                weapon,
+            });
+        }
     }
 }
 
@@ -463,6 +535,7 @@ pub fn step_crowd_physics(
         unit.speed_boost_timer = (unit.speed_boost_timer - dt).max(0.0);
         unit.attack_anim_timer = (unit.attack_anim_timer - dt).max(0.0);
         unit.chill_timer = (unit.chill_timer - dt).max(0.0);
+        unit.hit_flash_timer = (unit.hit_flash_timer - dt).max(0.0);
         if unit.lifetime > 0.0 {
             unit.lifetime -= dt;
             if unit.lifetime <= 0.0 {

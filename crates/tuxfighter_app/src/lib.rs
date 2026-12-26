@@ -131,6 +131,7 @@ impl Plugin for TuxFighterAppPlugin {
                     interpolation::interpolate_pickup_crates,
                     interpolation::animate_character_limbs,
                     vfx::spawn_feedback_vfx,
+                    vfx::emit_projectile_trails,
                     vfx::tick_vfx_and_shake,
                     vfx::tick_floating_popups,
                     vfx::tick_impact_juice,

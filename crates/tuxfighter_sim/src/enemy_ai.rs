@@ -1,9 +1,9 @@
 use bevy::prelude::*;
 
 use crate::components::{
-    DefenseGarrison, EnemyAiRole, EnemyAiState, EnemyProjectile, MatchState, MatchStats,
-    PlayerLauncher, RepositoryUpgrades, SimConfig, SimFeedback, SimPosition, SimVelocity,
-    SwarmUnit, Team, UnitKind,
+    BossKind, DefenseGarrison, EnemyAiRole, EnemyAiState, EnemyAttackKind, EnemyProjectile,
+    MatchState, MatchStats, PlayerLauncher, RepositoryUpgrades, SimConfig, SimFeedback,
+    SimPosition, SimVelocity, SwarmUnit, Team, UnitKind,
 };
 use crate::powerups::ActivePowerUps;
 
@@ -40,9 +40,9 @@ pub fn step_enemy_ai_and_counterfire(
     };
 
     let mut escort_spawns: Vec<(UnitKind, Vec2, f32, EnemyAiRole)> = Vec::new();
-    let mut fired_bolts: Vec<(Vec2, Vec2, f32, bool)> = Vec::new();
+    let mut fired_bolts: Vec<(Vec2, Vec2, f32, bool, EnemyAttackKind)> = Vec::new();
 
-    for (unit, mut pos, mut vel, ai_opt) in &mut enemies_q {
+    for (mut unit, mut pos, mut vel, ai_opt) in &mut enemies_q {
         if unit.team != Team::Enemy || unit.hp <= 0.0 {
             continue;
         }
@@ -101,15 +101,21 @@ pub fn step_enemy_ai_and_counterfire(
             }
         }
 
-        // 2. Telegraphed enemy counter-fire from Drones, Root2Shell Elites & Bosses
-        let (base_cd, bolt_speed, bolt_radius, is_boss) = match unit.kind {
-            UnitKind::TelemetryDrone => (4.2, 9.8, 0.30, false),
-            UnitKind::Root2ShellElite => (3.2, 11.2, 0.38, false),
+        // 2. Telegraphed enemy counter-fire from Drones, Root2Shell Elites & signature Boss volleys
+        let (base_cd, bolt_speed, bolt_radius, is_boss, attack_kind) = match unit.kind {
+            UnitKind::TelemetryDrone => (4.2, 10.2, 0.30, false, EnemyAttackKind::DroneLaser),
+            UnitKind::Root2ShellElite => (3.2, 11.8, 0.38, false, EnemyAttackKind::GlitchSpear),
             UnitKind::Boss(_) => {
                 let phase_boost = 1.0 - (ai.boss_phase as f32) * 0.16;
-                (2.4 * phase_boost, 12.2, 0.48, true)
+                (
+                    2.4 * phase_boost,
+                    12.6,
+                    0.48,
+                    true,
+                    EnemyAttackKind::BossPlasma,
+                )
             }
-            _ => (0.0, 0.0, 0.0, false),
+            _ => (0.0, 0.0, 0.0, false, EnemyAttackKind::DroneLaser),
         };
         if base_cd > 0.0
             && pos.current.y > config.enemy_base_z + 2.0
@@ -118,16 +124,63 @@ pub fn step_enemy_ai_and_counterfire(
             ai.fire_cooldown -= eff_dt * cf_mult;
             if ai.fire_cooldown <= 0.0 {
                 ai.fire_cooldown = base_cd;
+                unit.attack_anim_timer = 0.45;
+                let muzzle_origin = pos.current + Vec2::new(0.0, 0.72);
                 let to_player =
                     Vec2::new(player_x - pos.current.x, config.player_z - pos.current.y);
                 let dir = to_player.normalize_or(Vec2::Y);
-                let vel_vec = Vec2::new((dir.x * bolt_speed).clamp(-5.2, 5.2), bolt_speed);
-                fired_bolts.push((
-                    pos.current + Vec2::new(0.0, 0.65),
-                    vel_vec,
-                    bolt_radius,
-                    is_boss,
-                ));
+                let base_vel = Vec2::new((dir.x * bolt_speed).clamp(-5.2, 5.2), bolt_speed);
+
+                match unit.kind {
+                    UnitKind::Boss(BossKind::SpiderMech) => {
+                        for side in [-0.95_f32, 0.95] {
+                            let origin = muzzle_origin + Vec2::new(side, 0.0);
+                            fired_bolts.push((
+                                origin,
+                                base_vel,
+                                bolt_radius * 0.88,
+                                true,
+                                EnemyAttackKind::DroneLaser,
+                            ));
+                            feedback.write(SimFeedback::EnemyFired {
+                                pos: origin,
+                                kind: EnemyAttackKind::DroneLaser,
+                            });
+                        }
+                    }
+                    UnitKind::Boss(BossKind::Root2ShellOverlord) => {
+                        for spread_x in [-2.4_f32, 0.0, 2.4] {
+                            let vel_vec = Vec2::new(
+                                (base_vel.x + spread_x).clamp(-6.8, 6.8),
+                                bolt_speed * 0.96,
+                            );
+                            fired_bolts.push((
+                                muzzle_origin,
+                                vel_vec,
+                                bolt_radius * 0.85,
+                                true,
+                                EnemyAttackKind::GlitchSpear,
+                            ));
+                        }
+                        feedback.write(SimFeedback::EnemyFired {
+                            pos: muzzle_origin,
+                            kind: EnemyAttackKind::GlitchSpear,
+                        });
+                    }
+                    _ => {
+                        fired_bolts.push((
+                            muzzle_origin,
+                            base_vel,
+                            bolt_radius,
+                            is_boss,
+                            attack_kind,
+                        ));
+                        feedback.write(SimFeedback::EnemyFired {
+                            pos: muzzle_origin,
+                            kind: attack_kind,
+                        });
+                    }
+                }
             }
         }
 
@@ -202,12 +255,13 @@ pub fn step_enemy_ai_and_counterfire(
         }
     }
 
-    for (origin, velocity, radius, is_boss_shot) in fired_bolts {
+    for (origin, velocity, radius, is_boss_shot, attack_kind) in fired_bolts {
         commands.spawn((
             EnemyProjectile {
                 radius,
                 lifetime: 3.6,
                 is_boss_shot,
+                attack_kind,
             },
             SimPosition::new(origin),
             SimVelocity(velocity),

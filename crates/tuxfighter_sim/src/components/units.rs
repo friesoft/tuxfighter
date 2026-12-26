@@ -157,6 +157,19 @@ pub struct SwarmUnit {
     pub lifetime: f32,
     /// > 0.0 while chilled by Cryo Rounds perk (-50% movement speed).
     pub chill_timer: f32,
+    /// Weapon that most recently damaged this unit (used for weapon-specific kill animations).
+    pub last_hit_weapon: Option<WeaponKind>,
+    /// > 0.0 right after taking projectile damage (triggers hit-squash & micro-shake).
+    pub hit_flash_timer: f32,
+}
+
+/// Visual/mechanical class for telegraphed enemy counter-fire projectiles.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum EnemyAttackKind {
+    #[default]
+    DroneLaser,
+    GlitchSpear,
+    BossPlasma,
 }
 
 /// Tactical AI archetype assigned to spawned enemies & formations.
@@ -195,6 +208,7 @@ pub struct EnemyProjectile {
     pub radius: f32,
     pub lifetime: f32,
     pub is_boss_shot: bool,
+    pub attack_kind: EnemyAttackKind,
 }
 
 impl SwarmUnit {
@@ -240,6 +254,8 @@ impl SwarmUnit {
                 0.0
             },
             chill_timer: 0.0,
+            last_hit_weapon: None,
+            hit_flash_timer: 0.0,
         }
     }
 
@@ -301,6 +317,8 @@ pub struct DefenderSentinel {
     pub deploy_timer: f32,
     /// > 0.0 right after absorbing an enemy clash (triggers hit-recoil & spark flash).
     pub hit_timer: f32,
+    /// > 0.0 right after this specific hero fires a shot (triggers individual kickback & pitch).
+    pub fire_recoil: f32,
 }
 
 impl DefenderSentinel {
@@ -313,6 +331,7 @@ impl DefenderSentinel {
             lunge_target: Vec2::ZERO,
             deploy_timer: if deploy_anim { 0.55 } else { 0.0 },
             hit_timer: 0.0,
+            fire_recoil: 0.0,
         }
     }
 }

@@ -80,6 +80,8 @@ pub struct ProceduralSfx {
     pub music_boss: Handle<AudioSource>,
     pub fire_throttle: f32,
     pub gate_throttle: f32,
+    pub enemy_fire_throttle: f32,
+    pub defeat_throttle: f32,
     pub pitch_seq: u32,
     pub last_wheel_slice: i32,
     pub window_focused: bool,
@@ -145,6 +147,8 @@ pub fn setup_procedural_audio(
         music_boss: audio_assets.add(make_wav_source(&synth_music_loop(MusicMood::Boss))),
         fire_throttle: 0.0,
         gate_throttle: 0.0,
+        enemy_fire_throttle: 0.0,
+        defeat_throttle: 0.0,
         pitch_seq: 0,
         last_wheel_slice: 0,
         window_focused: true,
@@ -256,6 +260,8 @@ pub fn play_sim_feedback_audio(
     let dt = time.delta_secs();
     sfx.fire_throttle = (sfx.fire_throttle - dt).max(0.0);
     sfx.gate_throttle = (sfx.gate_throttle - dt).max(0.0);
+    sfx.enemy_fire_throttle = (sfx.enemy_fire_throttle - dt).max(0.0);
+    sfx.defeat_throttle = (sfx.defeat_throttle - dt).max(0.0);
 
     if !sfx.window_focused || settings.master_volume <= 0.01 {
         toasts.chime_requested = false;
@@ -292,6 +298,23 @@ pub fn play_sim_feedback_audio(
                         WeaponKind::RmRfPlasma => sfx.fire_rmrf.clone(),
                     };
                     spawn_sfx_pitched(&mut commands, handle, vol * 0.44, jitter);
+                }
+            }
+            SimFeedback::EnemyFired { kind, .. } => {
+                if sfx.enemy_fire_throttle <= 0.0 {
+                    sfx.enemy_fire_throttle = 0.14;
+                    let (handle, pitch, gain) = match kind {
+                        tuxfighter_sim::components::EnemyAttackKind::DroneLaser => {
+                            (sfx.fire_grep.clone(), 0.62 * jitter, 0.24)
+                        }
+                        tuxfighter_sim::components::EnemyAttackKind::GlitchSpear => {
+                            (sfx.fire_ping.clone(), 0.58 * jitter, 0.26)
+                        }
+                        tuxfighter_sim::components::EnemyAttackKind::BossPlasma => {
+                            (sfx.fire_rmrf.clone(), 0.56 * jitter, 0.34)
+                        }
+                    };
+                    spawn_sfx_pitched(&mut commands, handle, vol * gain, pitch);
                 }
             }
             SimFeedback::GateTriggered { positive, .. } => {
@@ -361,9 +384,50 @@ pub fn play_sim_feedback_audio(
             SimFeedback::CveAdvisory { .. } => {
                 spawn_sfx_pitched(&mut commands, sfx.cve_alarm.clone(), vol * 0.75, 1.0);
             }
-            SimFeedback::UnitDefeated { .. }
-            | SimFeedback::BaseDamaged { .. }
-            | SimFeedback::ProjectileHit { .. } => {}
+            SimFeedback::UnitDefeated {
+                team, kind, weapon, ..
+            } => {
+                if sfx.defeat_throttle <= 0.0 {
+                    use tuxfighter_sim::components::{Team, UnitKind};
+                    sfx.defeat_throttle = 0.065;
+                    if *team == Team::Friendly {
+                        spawn_sfx_pitched(
+                            &mut commands,
+                            sfx.tux_chirp.clone(),
+                            vol * 0.26,
+                            0.68 * jitter,
+                        );
+                    } else {
+                        let (handle, pitch, gain) = match kind {
+                            UnitKind::Boss(_) => (sfx.wall_shatter.clone(), 0.72, 0.72),
+                            UnitKind::TelemetryDrone
+                            | UnitKind::DrmLock
+                            | UnitKind::BloatwareCube
+                            | UnitKind::CompiledTank => {
+                                let p = if matches!(weapon, Some(WeaponKind::GccRailgun)) {
+                                    1.42
+                                } else {
+                                    1.12
+                                };
+                                (sfx.wall_shatter.clone(), p * jitter, 0.30)
+                            }
+                            UnitKind::KernelOgre
+                            | UnitKind::DirtyWrapRoot
+                            | UnitKind::DirtyWrapUnpriv => {
+                                let h = if matches!(weapon, Some(WeaponKind::RmRfPlasma)) {
+                                    sfx.fire_rmrf.clone()
+                                } else {
+                                    sfx.gate_bad.clone()
+                                };
+                                (h, 0.84 * jitter, 0.30)
+                            }
+                            _ => (sfx.fire_ping.clone(), 1.24 * jitter, 0.26),
+                        };
+                        spawn_sfx_pitched(&mut commands, handle, vol * gain, pitch);
+                    }
+                }
+            }
+            SimFeedback::BaseDamaged { .. } | SimFeedback::ProjectileHit { .. } => {}
         }
     }
 }

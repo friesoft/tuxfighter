@@ -2,7 +2,7 @@ use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use super::perks::RunPerkKind;
-use super::units::{BossKind, Team};
+use super::units::{BossKind, EnemyAttackKind, Team, UnitKind};
 use super::weapons::{PowerDownKind, PowerUpKind, WeaponKind};
 
 /// Gameplay state for an active battle lane.
@@ -563,6 +563,11 @@ impl MatchStats {
 pub enum SimFeedback {
     UnitFired {
         pos: Vec2,
+        weapon: WeaponKind,
+    },
+    EnemyFired {
+        pos: Vec2,
+        kind: EnemyAttackKind,
     },
     ProjectileHit {
         pos: Vec2,
@@ -608,6 +613,8 @@ pub enum SimFeedback {
     UnitDefeated {
         pos: Vec2,
         team: Team,
+        kind: UnitKind,
+        weapon: Option<WeaponKind>,
     },
     DefenderClash {
         defender_pos: Vec2,

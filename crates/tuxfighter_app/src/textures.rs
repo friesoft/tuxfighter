@@ -229,7 +229,27 @@ pub fn make_arena_deck_mr_map() -> Image {
     image
 }
 
-/// Creates a sweeping digital-topography lower world terrain texture (512x512 sRGB, repeat).
+fn sample_biome_terrain(u: f32, v: f32) -> (f32, f32, f32) {
+    let tau = std::f32::consts::TAU;
+    // Seamless periodic domain warp breaks repetitive egg-carton symmetry.
+    let wu = u + 0.055 * (v * 2.0 * tau).sin() + 0.028 * ((u + v) * 3.0 * tau).cos();
+    let wv = v + 0.055 * (u * 2.0 * tau).cos() + 0.028 * ((u - v) * 3.0 * tau).sin();
+
+    // Multi-octave topographic canyon ridges (strictly integer frequencies for seamless tiling).
+    let o1 = (wu * 2.0 * tau).sin() * (wv * 2.0 * tau).cos();
+    let o2 = ((wu * 3.0 - wv * 2.0) * tau).sin() * 0.52;
+    let o3 = ((wu * 5.0 + wv * 4.0) * tau).cos() * 0.26;
+    let o4 = ((wu * 8.0 - wv * 6.0) * tau).sin() * 0.14;
+    let raw = (o1 + o2 + o3 + o4) / 1.92;
+    let ridge = (1.0 - raw.abs()).powf(1.35);
+
+    // Subtle mesa terrace steps and glowing canyon data-river arteries.
+    let stepped = (ridge * 5.0).floor() / 5.0 + (ridge * 5.0).fract().powf(0.45) * 0.12;
+    let river_glow = ((0.11 - raw.abs()) / 0.11).clamp(0.0, 1.0).powi(2);
+    (ridge, stepped, river_glow)
+}
+
+/// Creates a sweeping multi-octave digital-topography lower world terrain texture (512x512 sRGB, repeat).
 pub fn make_biome_terrain_texture() -> Image {
     let w = 512_u32;
     let h = 512_u32;
@@ -239,33 +259,40 @@ pub fn make_biome_terrain_texture() -> Image {
         for x in 0..w {
             let u = x as f32 / w as f32;
             let v = y as f32 / h as f32;
-            let tau = std::f32::consts::TAU;
-            let ridge = ((u * 3.0 * tau).sin() * (v * 3.0 * tau).cos()
-                + 0.45 * ((u * 6.0 + v * 4.0) * tau).sin())
-                * 0.5
-                + 0.5;
-            let terrace = (ridge * 6.0).fract();
-            let contour = terrace < 0.08;
-            let grid_major = (x % 64) < 2 || (y % 64) < 2;
-            let grid_minor = (x % 16) == 0 || (y % 16) == 0;
+            let (ridge, _stepped, river_glow) = sample_biome_terrain(u, v);
+            let terrace_fract = (ridge * 5.0).fract();
+            let contour = terrace_fract < 0.055;
+            let grid_major = (x % 128) < 2 || (y % 128) < 2;
+            let grid_minor = (x % 32) == 0 || (y % 32) == 0;
 
-            let mut lum = 0.52 + ridge * 0.34;
-            if grid_major {
-                lum = (lum + 0.28).min(1.0);
-            } else if grid_minor {
-                lum = (lum + 0.09).min(1.0);
-            }
+            let mut r = 0.24 + ridge * 0.36;
+            let mut g = 0.30 + ridge * 0.42;
+            let mut b = 0.42 + ridge * 0.48;
+
             if contour {
-                lum = (lum + 0.16).min(1.0);
+                r += 0.10;
+                g += 0.18;
+                b += 0.24;
+            }
+            if grid_major {
+                r += 0.10;
+                g += 0.20;
+                b += 0.26;
+            } else if grid_minor {
+                r += 0.03;
+                g += 0.06;
+                b += 0.09;
+            }
+            if river_glow > 0.01 {
+                r += river_glow * 0.16;
+                g += river_glow * 0.54;
+                b += river_glow * 0.72;
             }
 
             let idx = ((y * w + x) * 4) as usize;
-            let r = (lum * 200.0).clamp(0.0, 255.0) as u8;
-            let g = (lum * 226.0).clamp(0.0, 255.0) as u8;
-            let b = (lum * 248.0).clamp(0.0, 255.0) as u8;
-            data[idx] = r;
-            data[idx + 1] = g;
-            data[idx + 2] = b;
+            data[idx] = (r.clamp(0.0, 1.0) * 255.0) as u8;
+            data[idx + 1] = (g.clamp(0.0, 1.0) * 255.0) as u8;
+            data[idx + 2] = (b.clamp(0.0, 1.0) * 255.0) as u8;
             data[idx + 3] = 255;
         }
     }
@@ -289,32 +316,28 @@ pub fn make_biome_terrain_texture() -> Image {
     image
 }
 
-/// Companion tangent-space normal map (512x512 linear) for the lower digital-topography terrain.
+/// Companion tangent-space normal map (512x512 linear) matching the domain-warped topographic terrain.
 pub fn make_biome_terrain_normal_map() -> Image {
     let w = 512_u32;
     let h = 512_u32;
     let mut height = vec![0.5_f32; (w * h) as usize];
-    let tau = std::f32::consts::TAU;
 
     for y in 0..h {
         for x in 0..w {
             let u = x as f32 / w as f32;
             let v = y as f32 / h as f32;
-            let ridge = ((u * 3.0 * tau).sin() * (v * 3.0 * tau).cos()
-                + 0.45 * ((u * 6.0 + v * 4.0) * tau).sin())
-                * 0.5
-                + 0.5;
-            let stepped = (ridge * 6.0).floor() / 6.0 + (ridge * 6.0).fract().powf(0.4) * 0.08;
-            let grid_d = if (x % 64) < 2 || (y % 64) < 2 {
-                -0.14
+            let (_ridge, stepped, river_glow) = sample_biome_terrain(u, v);
+            let grid_d = if (x % 128) < 2 || (y % 128) < 2 {
+                -0.10
             } else {
                 0.0
             };
-            height[(y * w + x) as usize] = (stepped + grid_d).clamp(0.0, 1.0);
+            let river_trench = -river_glow * 0.16;
+            height[(y * w + x) as usize] = (stepped + grid_d + river_trench).clamp(0.0, 1.0);
         }
     }
 
-    heightfield_to_normal_image(w, h, &height, 4.2)
+    heightfield_to_normal_image(w, h, &height, 5.2)
 }
 
 fn heightfield_to_normal_image(w: u32, h: u32, height: &[f32], strength: f32) -> Image {

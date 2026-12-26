@@ -601,7 +601,7 @@ fn enemy_flanker_steers_away_from_player_fire_line() {
 
 #[test]
 fn enemy_counterfire_damages_squad_and_respects_livepatch_shield() {
-    use crate::components::EnemyProjectile;
+    use crate::components::{EnemyAttackKind, EnemyProjectile};
 
     // 1. Without Livepatch Shield: enemy bolt hitting the squad knocks out 1 Tux.
     let mut app = test_app();
@@ -621,6 +621,7 @@ fn enemy_counterfire_damages_squad_and_respects_livepatch_shield() {
             radius: 0.35,
             lifetime: 2.0,
             is_boss_shot: false,
+            attack_kind: EnemyAttackKind::DroneLaser,
         },
         SimPosition::new(Vec2::new(0.0, squad_z - 0.1)),
         SimVelocity(Vec2::new(0.0, 10.0)),
@@ -642,6 +643,7 @@ fn enemy_counterfire_damages_squad_and_respects_livepatch_shield() {
             radius: 0.35,
             lifetime: 2.0,
             is_boss_shot: true,
+            attack_kind: EnemyAttackKind::BossPlasma,
         },
         SimPosition::new(Vec2::new(0.0, squad_z - 0.1)),
         SimVelocity(Vec2::new(0.0, 12.0)),
@@ -817,5 +819,111 @@ fn active_shield_blocks_damage_and_respects_cooldown() {
     assert!(
         !app.world().resource::<DefenseGarrison>().is_shield_active(),
         "Shield must not re-activate while on cooldown"
+    );
+}
+
+#[test]
+fn squad_fires_from_distributed_member_positions_and_records_kill_weapon() {
+    use crate::components::{DefenderSentinel, Projectile, SimFeedback, WeaponKind};
+    use std::collections::HashSet;
+
+    let mut app = test_app();
+    let config = app.world().resource::<SimConfig>().clone();
+    app.world_mut().spawn(PlayerLauncher {
+        x: 0.0,
+        previous_x: 0.0,
+        fire_cooldown: 0.0,
+        base_fire_rate: 10.0,
+        ..Default::default()
+    });
+    {
+        let mut g = app.world_mut().resource_mut::<DefenseGarrison>();
+        g.active_count = 6;
+        g.weapon = WeaponKind::GccRailgun;
+    }
+    let squad_z = config.player_z - 0.85;
+    for slot in 0..6 {
+        let off = DefenseGarrison::formation_offset(slot, 6);
+        app.world_mut().spawn((
+            DefenderSentinel::new(slot, true),
+            SimPosition::new(Vec2::new(off.x, squad_z + off.y)),
+        ));
+    }
+
+    // Step enough volleys to rotate shooters across the formation.
+    let mut spawn_xs: Vec<i32> = Vec::new();
+    let mut seen_recoil = false;
+    for _ in 0..16 {
+        step_fixed(&mut app);
+        let world = app.world_mut();
+        let mut proj_q = world.query::<(&Projectile, &SimPosition)>();
+        for (_, pos) in proj_q.iter(world) {
+            spawn_xs.push((pos.current.x * 10.0).round() as i32);
+        }
+        let mut def_q = world.query::<&DefenderSentinel>();
+        if def_q.iter(world).any(|d| d.fire_recoil > 0.0) {
+            seen_recoil = true;
+        }
+    }
+    let unique_xs: HashSet<i32> = spawn_xs.into_iter().collect();
+    assert!(
+        unique_xs.len() >= 3,
+        "Projectiles must originate from multiple distributed squad members, got unique quantized X: {unique_xs:?}"
+    );
+    assert!(
+        seen_recoil,
+        "Firing squad members must receive per-hero fire_recoil"
+    );
+
+    // Verify killing an enemy with GccRailgun emits SimFeedback::UnitDefeated with weapon metadata.
+    let enemy_pos = Vec2::new(0.0, squad_z - 3.0);
+    app.world_mut().spawn((
+        SwarmUnit::spawn_stats(Team::Enemy, UnitKind::TelemetryDrone, false, 0.0),
+        SimPosition::new(enemy_pos),
+        SimVelocity(Vec2::ZERO),
+    ));
+    app.world_mut().spawn((
+        Projectile {
+            weapon: WeaponKind::GccRailgun,
+            damage: 500.0,
+            radius: 0.6,
+            speed: 30.0,
+            hardened: false,
+            memory_safe: false,
+            giant: false,
+            ferris_bolt: false,
+            pierce_left: 0,
+            splash_radius: 0.0,
+            hit_entities: Vec::new(),
+            lifetime: 1.0,
+            from_teamup: false,
+            bounces_left: 0,
+            cryo: false,
+            chain_lightning: false,
+            overdrive_rainbow: false,
+        },
+        SimPosition::new(enemy_pos),
+        SimVelocity(Vec2::new(0.0, -30.0)),
+    ));
+    let mut matched_kill = false;
+    let mut reader_cursor = bevy::ecs::message::MessageCursor::<SimFeedback>::default();
+    for _ in 0..3 {
+        step_fixed(&mut app);
+        let events = app.world().resource::<Messages<SimFeedback>>();
+        for ev in reader_cursor.read(events) {
+            if let SimFeedback::UnitDefeated {
+                team: Team::Enemy,
+                kind: UnitKind::TelemetryDrone,
+                weapon: Some(WeaponKind::GccRailgun),
+                ..
+            } = ev
+            {
+                matched_kill = true;
+            }
+        }
+    }
+    assert!(
+        matched_kill,
+        "Killing an enemy with GccRailgun must report kind and weapon in SimFeedback::UnitDefeated"
     );
 }

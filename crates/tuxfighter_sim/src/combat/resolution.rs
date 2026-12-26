@@ -193,6 +193,8 @@ pub fn resolve_combat_and_victory(
 
                     let applied = unit.hp.min(effective_dmg).max(0.0);
                     unit.hp -= effective_dmg;
+                    unit.last_hit_weapon = Some(bolt.weapon);
+                    unit.hit_flash_timer = 0.12;
                     if bolt.cryo {
                         unit.chill_timer = unit.chill_timer.max(2.6);
                     }
@@ -226,6 +228,8 @@ pub fn resolve_combat_and_victory(
                         && let Ok((_, mut arc_unit, _)) = units_q.get_mut(arc_ent)
                     {
                         arc_unit.hp -= bolt.damage * 0.60;
+                        arc_unit.last_hit_weapon = Some(bolt.weapon);
+                        arc_unit.hit_flash_timer = 0.12;
                         if bolt.cryo {
                             arc_unit.chill_timer = arc_unit.chill_timer.max(1.8);
                         }
@@ -250,6 +254,8 @@ pub fn resolve_combat_and_victory(
                         if other_pos.current.distance_squared(hit_pos) <= r_sq {
                             let applied = other_unit.hp.min(splash_dmg).max(0.0);
                             other_unit.hp -= splash_dmg;
+                            other_unit.last_hit_weapon = Some(bolt.weapon);
+                            other_unit.hit_flash_timer = 0.12;
                             if bolt.cryo {
                                 other_unit.chill_timer = other_unit.chill_timer.max(2.0);
                             }
@@ -520,7 +526,10 @@ pub fn resolve_combat_and_victory(
                 ));
                 unit.attack_anim_timer = 0.32;
                 unit.special_cooldown = 0.58;
-                feedback.write(SimFeedback::UnitFired { pos: bolt_pos });
+                feedback.write(SimFeedback::UnitFired {
+                    pos: bolt_pos,
+                    weapon,
+                });
             }
         }
     }
@@ -756,6 +765,8 @@ pub fn resolve_combat_and_victory(
             feedback.write(SimFeedback::UnitDefeated {
                 pos: pos.current,
                 team: unit.team,
+                kind: unit.kind,
+                weapon: unit.last_hit_weapon,
             });
             if unit.team == Team::Enemy {
                 stats.enemies_defeated += 1;

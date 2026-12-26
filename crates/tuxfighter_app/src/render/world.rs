@@ -210,7 +210,7 @@ pub fn animate_scrolling_world(
     assets.terrain_scroll_v = (assets.terrain_scroll_v + dt * 0.16).rem_euclid(1.0);
     if let Some(mut mat) = materials.get_mut(&assets.mat_lower_terrain) {
         mat.uv_transform = Affine2::from_translation(Vec2::new(0.0, -assets.terrain_scroll_v))
-            * Affine2::from_scale(Vec2::new(14.0, 14.0));
+            * Affine2::from_scale(Vec2::new(6.0, 6.0));
     }
 
     // Scroll viaduct frames, gantries & both layers of biome vistas smoothly down the lane.
@@ -624,33 +624,62 @@ pub fn sync_arena_theme(
     }
 }
 
-/// Attaches and animates clean pulsing crimson danger discs on the deck for telegraphed Boss strikes!
+/// Marker for the inner growing fuse-fill disc inside a telegraphed boss AoE hazard zone.
+#[derive(Component)]
+pub struct BossHazardFillDisc;
+
+/// Attaches and animates clean pulsing crimson danger discs on the deck for telegraphed Boss strikes,
+/// with an inner bright fill disc expanding from 15% -> 100% as the fuse expires!
 #[allow(clippy::type_complexity)]
 pub fn sync_boss_hazard_visuals(
     mut commands: Commands,
     assets: Res<BattleRenderAssets>,
     new_zones: Query<(Entity, &BossHazardZone, &SimPosition), Without<BossHazardVisualAttached>>,
-    mut active_zones: Query<(&BossHazardZone, &mut Transform), With<BossHazardVisualAttached>>,
+    mut active_zones: Query<
+        (&BossHazardZone, &mut Transform),
+        (With<BossHazardVisualAttached>, Without<BossHazardFillDisc>),
+    >,
+    mut fill_q: Query<(&ChildOf, &mut Transform), With<BossHazardFillDisc>>,
+    zones_lookup: Query<&BossHazardZone>,
 ) {
     for (ent, zone, pos) in &new_zones {
-        commands.entity(ent).insert((
-            BossHazardVisualAttached,
-            NotShadowCaster,
-            Mesh3d(assets.hazard_disc_mesh.clone()),
-            MeshMaterial3d(assets.mat_gate_negative.clone()),
-            Transform::from_xyz(pos.current.x, 0.05, pos.current.y).with_scale(Vec3::new(
-                zone.radius * 2.0,
-                1.0,
-                zone.radius * 2.0,
-            )),
-        ));
+        commands
+            .entity(ent)
+            .insert((
+                BossHazardVisualAttached,
+                NotShadowCaster,
+                Mesh3d(assets.hazard_disc_mesh.clone()),
+                MeshMaterial3d(assets.mat_gate_negative.clone()),
+                Transform::from_xyz(pos.current.x, 0.05, pos.current.y).with_scale(Vec3::new(
+                    zone.radius * 2.0,
+                    1.0,
+                    zone.radius * 2.0,
+                )),
+            ))
+            .with_children(|parent| {
+                parent.spawn((
+                    BossHazardFillDisc,
+                    NotShadowCaster,
+                    Mesh3d(assets.hazard_disc_mesh.clone()),
+                    MeshMaterial3d(assets.mat_enemy_visor.clone()),
+                    Transform::from_xyz(0.0, 0.025, 0.0).with_scale(Vec3::new(0.15, 1.4, 0.15)),
+                ));
+            });
     }
 
     for (zone, mut tf) in &mut active_zones {
         let frac = 1.0 - (zone.fuse_remaining / zone.max_fuse.max(0.1)).clamp(0.0, 1.0);
-        let pulse = 1.0 + (frac * std::f32::consts::TAU * 4.0).sin() * 0.05;
-        let s = zone.radius * 2.0 * (0.45 + 0.55 * frac) * pulse;
-        tf.scale = Vec3::new(s, 1.0 + frac * 0.6, s);
+        let pulse = 1.0 + (frac * std::f32::consts::TAU * 4.0).sin() * 0.04;
+        let s = zone.radius * 2.0 * pulse;
+        tf.scale = Vec3::new(s, 0.8 + frac * 0.4, s);
+    }
+
+    for (parent, mut tf) in &mut fill_q {
+        if let Ok(zone) = zones_lookup.get(parent.parent()) {
+            let frac = 1.0 - (zone.fuse_remaining / zone.max_fuse.max(0.1)).clamp(0.0, 1.0);
+            let inner = 0.15 + 0.85 * frac;
+            tf.scale = Vec3::new(inner, 1.4 + frac * 0.8, inner);
+        }
     }
 }
 

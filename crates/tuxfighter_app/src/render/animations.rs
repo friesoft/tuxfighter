@@ -30,6 +30,7 @@ pub struct GltfAnimController {
     pub desired_clip: &'static str,
     pub active_clip: &'static str,
     pub speed: f32,
+    pub phase_offset: f32,
     pub player_entity: Option<Entity>,
     pub initialized: bool,
 }
@@ -57,6 +58,7 @@ pub fn attach_loaded_gltf_scenes(
                 desired_clip: pending.initial_clip,
                 active_clip: "",
                 speed: pending.initial_speed,
+                phase_offset: ((entity.to_bits() & 0xFFFF) as f32 * 0.37).rem_euclid(1.2),
                 player_entity: None,
                 initialized: false,
             })
@@ -126,6 +128,7 @@ pub fn drive_gltf_animations(
                 transitions
                     .play(&mut player, node_idx, Duration::ZERO)
                     .set_speed(ctrl.speed)
+                    .seek_to(ctrl.phase_offset)
                     .repeat();
                 commands
                     .entity(player_ent)
@@ -182,11 +185,12 @@ pub fn sync_character_animation_states(
 ) {
     let match_state = *state.get();
     for (member, mut ctrl) in &mut defenders_q {
+        let cadence = 1.12 + ((member.slot_index % 5) as f32 - 2.0) * 0.045;
         let (clip, spd) = match match_state {
             MatchState::Title => ("Idle", 1.0),
             MatchState::Victory => ("Victory", 1.15),
             _ if member.lunge_timer > 0.0 => ("Attack", 1.65),
-            _ => ("Run", 1.18),
+            _ => ("Run", cadence),
         };
         ctrl.desired_clip = clip;
         ctrl.speed = spd;
@@ -203,9 +207,9 @@ pub fn sync_character_animation_states(
             }
         } else {
             let chill_mult = if unit.chill_timer > 0.0 { 0.52 } else { 1.0 };
-            if pos.current.y > config.player_z - 5.2 {
+            if unit.attack_anim_timer > 0.0 || pos.current.y > config.player_z - 5.2 {
                 ctrl.desired_clip = "Attack";
-                ctrl.speed = 1.25 * chill_mult;
+                ctrl.speed = 1.28 * chill_mult;
             } else {
                 ctrl.desired_clip = "Move";
                 ctrl.speed = (unit.speed / 3.8).clamp(0.75, 1.85) * chill_mult;

@@ -135,12 +135,12 @@ pub fn spawn_battle_camera(mut commands: Commands) {
     commands.spawn((
         PointLight {
             color: Color::srgb(1.0, 0.36, 0.48),
-            intensity: 820_000.0,
-            range: 68.0,
+            intensity: 620_000.0,
+            range: 34.0,
             shadow_maps_enabled: false,
             ..default()
         },
-        Transform::from_xyz(10.0, 12.0, -18.0),
+        Transform::from_xyz(0.0, 9.5, -24.0),
     ));
 }
 

@@ -540,7 +540,7 @@ pub fn attach_projectile_visuals(
     >,
 ) {
     for (entity, ebolt, pos) in &new_enemy_bolts {
-        let s = if ebolt.is_boss_shot { 1.75 } else { 1.35 };
+        let s = if ebolt.is_boss_shot { 1.35 } else { 1.12 };
         commands
             .entity(entity)
             .insert((
@@ -548,23 +548,95 @@ pub fn attach_projectile_visuals(
                 Transform::from_xyz(pos.current.x, 0.94, pos.current.y).with_scale(Vec3::splat(s)),
                 Visibility::default(),
             ))
-            .with_children(|parent| {
-                parent.spawn((
-                    NotShadowCaster,
-                    Mesh3d(assets.plasma_orb_mesh.clone()),
-                    MeshMaterial3d(if ebolt.is_boss_shot {
-                        assets.mat_enemy_root2shell.clone()
-                    } else {
-                        assets.mat_enemy_visor.clone()
-                    }),
-                ));
-                parent.spawn((
-                    NotShadowCaster,
-                    RotatingOrnament { speed: 14.0 },
-                    Mesh3d(assets.halo_torus_mesh.clone()),
-                    MeshMaterial3d(assets.mat_tux_pupil.clone()),
-                    Transform::from_scale(Vec3::splat(0.98)),
-                ));
+            .with_children(|parent| match ebolt.attack_kind {
+                tuxfighter_sim::components::EnemyAttackKind::DroneLaser => {
+                    // Elongated crimson-orange laser bolt + white-hot core + swept fins
+                    parent.spawn((
+                        NotShadowCaster,
+                        Mesh3d(assets.bolt_mesh.clone()),
+                        MeshMaterial3d(assets.mat_enemy_visor.clone()),
+                        Transform::from_xyz(0.0, 0.0, 0.0)
+                            .with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2))
+                            .with_scale(Vec3::new(0.82, 1.85, 0.82)),
+                    ));
+                    parent.spawn((
+                        NotShadowCaster,
+                        Mesh3d(assets.bolt_core_mesh.clone()),
+                        MeshMaterial3d(assets.mat_bolt_core.clone()),
+                        Transform::from_rotation(Quat::from_rotation_x(
+                            std::f32::consts::FRAC_PI_2,
+                        ))
+                        .with_scale(Vec3::new(0.75, 1.45, 0.75)),
+                    ));
+                    for side in [-1.0_f32, 1.0_f32] {
+                        parent.spawn((
+                            NotShadowCaster,
+                            Mesh3d(assets.enemy_cube_mesh.clone()),
+                            MeshMaterial3d(assets.mat_bolt_ferris.clone()),
+                            Transform::from_xyz(side * 0.17, 0.0, 0.22)
+                                .with_rotation(Quat::from_rotation_y(side * 0.42))
+                                .with_scale(Vec3::new(0.24, 0.05, 0.42)),
+                        ));
+                    }
+                }
+                tuxfighter_sim::components::EnemyAttackKind::GlitchSpear => {
+                    // Sharp dark-obsidian & neon-magenta double-pointed crystal lance
+                    parent.spawn((
+                        NotShadowCaster,
+                        Mesh3d(assets.hat_cone_mesh.clone()),
+                        MeshMaterial3d(assets.mat_enemy_root2shell.clone()),
+                        Transform::from_xyz(0.0, 0.0, -0.34)
+                            .with_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2))
+                            .with_scale(Vec3::new(0.56, 1.45, 0.56)),
+                    ));
+                    parent.spawn((
+                        NotShadowCaster,
+                        Mesh3d(assets.hat_cone_mesh.clone()),
+                        MeshMaterial3d(assets.mat_tux_pupil.clone()),
+                        Transform::from_xyz(0.0, 0.0, 0.34)
+                            .with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2))
+                            .with_scale(Vec3::new(0.46, 1.15, 0.46)),
+                    ));
+                    parent.spawn((
+                        NotShadowCaster,
+                        RotatingOrnament { speed: 16.0 },
+                        Mesh3d(assets.enemy_cube_mesh.clone()),
+                        MeshMaterial3d(assets.mat_bolt_core.clone()),
+                        Transform::from_rotation(Quat::from_rotation_z(
+                            std::f32::consts::FRAC_PI_4,
+                        ))
+                        .with_scale(Vec3::new(0.32, 0.32, 0.14)),
+                    ));
+                }
+                tuxfighter_sim::components::EnemyAttackKind::BossPlasma => {
+                    // Blazing crimson-gold molten core orb + white center + 3 orbiting molten shards
+                    parent.spawn((
+                        NotShadowCaster,
+                        Mesh3d(assets.plasma_orb_mesh.clone()),
+                        MeshMaterial3d(assets.mat_enemy_visor.clone()),
+                        Transform::from_scale(Vec3::splat(1.25)),
+                    ));
+                    parent.spawn((
+                        NotShadowCaster,
+                        Mesh3d(assets.unit_beak_mesh.clone()),
+                        MeshMaterial3d(assets.mat_bolt_core.clone()),
+                        Transform::from_scale(Vec3::splat(1.45)),
+                    ));
+                    for i in 0..3 {
+                        let a = (i as f32) * std::f32::consts::TAU / 3.0;
+                        parent.spawn((
+                            NotShadowCaster,
+                            RotatingOrnament { speed: 12.0 },
+                            Mesh3d(assets.enemy_cube_mesh.clone()),
+                            MeshMaterial3d(assets.mat_bolt_gold.clone()),
+                            Transform::from_xyz(a.cos() * 0.48, a.sin() * 0.16, a.sin() * 0.48)
+                                .with_rotation(
+                                    Quat::from_rotation_x(0.6) * Quat::from_rotation_z(0.5),
+                                )
+                                .with_scale(Vec3::new(0.24, 0.12, 0.32)),
+                        ));
+                    }
+                }
             });
     }
 
