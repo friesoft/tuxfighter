@@ -263,7 +263,7 @@ def apply_squircle_badge_mask(tile: Image.Image, size: int = 128, radius: float 
 def slice_title_logo() -> None:
     src = Image.open(find_sheet("ui_title_logo"))
     clean = crop_alpha_bounds(remove_white_bg_flood(src, hard_thresh=228, soft_thresh=192), pad=4)
-    target_w = 480
+    target_w = 768
     target_h = max(64, int(round(clean.height * (target_w / clean.width))))
     out = clean.resize((target_w, target_h), Image.Resampling.LANCZOS)
     save_rgba_optimized(out, os.path.join(UI_ROOT, "chrome/title_logo.png"), colors=256)
@@ -408,11 +408,11 @@ def slice_all_icon_sheets() -> None:
     for prefix, rels in mapping:
         tiles = split_2x2_tiles(find_sheet(prefix))
         for rel, tile in zip(rels, tiles):
-            badge = apply_squircle_badge_mask(tile, size=128, radius=22.0)
+            badge = apply_squircle_badge_mask(tile, size=256, radius=44.0)
             save_rgba_optimized(badge, os.path.join(UI_ROOT, rel), colors=256)
             if rel == "icons/icon_bomb.png":
                 save_rgba_optimized(badge, os.path.join(UI_ROOT, "perks/perk_fork_bomb.png"), colors=256)
-    print("Sliced 11 2x2 sheets -> 45 painted 128x128 RGBA icons.")
+    print("Sliced 11 2x2 sheets -> 45 painted 256x256 RGBA icons.")
 
     legacy_perks = [
         "perks/perk_chain_lightning.png",
@@ -428,7 +428,7 @@ def slice_all_icon_sheets() -> None:
             im = Image.open(full).convert("RGBA")
             pad = 10
             im = im.crop((pad, pad, im.width - pad, im.height - pad))
-            badge = apply_squircle_badge_mask(im, size=128, radius=22.0)
+            badge = apply_squircle_badge_mask(im, size=256, radius=44.0)
             save_rgba_optimized(badge, full, colors=256)
     print("Unified squircle rim on remaining 6 perk icons.")
 
@@ -439,6 +439,9 @@ def build_qa_sheets() -> None:
 
     c1 = Image.new("RGBA", (1020, 820), bg)
     logo = Image.open(os.path.join(UI_ROOT, "chrome/title_logo.png")).convert("RGBA")
+    if logo.width > 480:
+        logo_h = max(64, int(round(logo.height * (480.0 / logo.width))))
+        logo = logo.resize((480, logo_h), Image.Resampling.LANCZOS)
     c1.alpha_composite(logo, (20, 12))
     y = 260
     for name in ["btn_primary.png", "btn_secondary.png", "btn_gold.png", "btn_danger.png", "pill_badge.png"]:
@@ -465,7 +468,7 @@ def build_qa_sheets() -> None:
         "medallions/medal_platinum.png",
     ]
     for i, rel in enumerate(weapons):
-        im = Image.open(os.path.join(UI_ROOT, rel)).convert("RGBA")
+        im = Image.open(os.path.join(UI_ROOT, rel)).convert("RGBA").resize((128, 128), Image.Resampling.LANCZOS)
         gx = 260 + (i % 5) * 140
         gy = 396 + (i // 5) * 136
         c1.alpha_composite(im, (gx, gy))
@@ -478,7 +481,7 @@ def build_qa_sheets() -> None:
     )
     cols = 8
     for i, rel in enumerate(all_rels):
-        im = Image.open(os.path.join(UI_ROOT, rel)).convert("RGBA")
+        im = Image.open(os.path.join(UI_ROOT, rel)).convert("RGBA").resize((128, 128), Image.Resampling.LANCZOS)
         gx = 16 + (i % cols) * 136
         gy = 16 + (i // cols) * 136
         c2.alpha_composite(im, (gx, gy))
@@ -497,8 +500,8 @@ def main() -> None:
         for f in files:
             total += os.path.getsize(os.path.join(root, f))
     print(f"Total assets/ui size: {total:,} bytes ({total / (1024*1024):.2f} MiB)")
-    if total >= 4 * 1024 * 1024:
-        print("WARNING: assets/ui exceeds 4 MiB budget!", file=sys.stderr)
+    if total >= 12 * 1024 * 1024:
+        print("WARNING: assets/ui exceeds 12 MiB budget!", file=sys.stderr)
         sys.exit(1)
 
 

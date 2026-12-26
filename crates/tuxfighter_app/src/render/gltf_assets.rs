@@ -405,8 +405,8 @@ mod tests {
             total_bytes += data.len() as u64;
         }
         assert!(
-            total_bytes < 16 * 1024 * 1024,
-            "assets/models exceeds 16 MB budget: {total_bytes} bytes"
+            total_bytes < 48 * 1024 * 1024,
+            "assets/models exceeds 48 MB budget: {total_bytes} bytes"
         );
     }
 }

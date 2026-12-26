@@ -1006,8 +1006,8 @@ mod tests {
             total_bytes += data.len() as u64;
         }
         assert!(
-            total_bytes < 4 * 1024 * 1024,
-            "assets/ui exceeds 4 MB budget: {total_bytes} bytes"
+            total_bytes < 12 * 1024 * 1024,
+            "assets/ui exceeds 12 MB budget: {total_bytes} bytes"
         );
     }
 }

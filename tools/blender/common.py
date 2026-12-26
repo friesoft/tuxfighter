@@ -191,6 +191,14 @@ def _synthesize_height_and_rough(preset, size=128):
         rough_var = 0.58 + (1.0 - h) * 0.32 + (n1 - 0.5) * 0.18
         return h.astype(np.float32), np.clip(rough_var, 0.0, 1.0).astype(np.float32), 3.2
 
+    if preset == "snow_drift":
+        # Ultra-smooth periodic wind-swept snow ripples with matte sparkling roughness
+        warp = np.sin(v * math.tau) * 0.22 + np.cos((u - v) * math.tau) * 0.12
+        ripple = np.sin((u + v * 2.0) * math.tau + warp * 2.0) * 0.5 + 0.5
+        h = ripple * 0.45 + n1 * 0.38 + n2 * 0.17
+        rough_var = 0.78 + (1.0 - h) * 0.14
+        return h.astype(np.float32), np.clip(rough_var, 0.78, 0.92).astype(np.float32), 0.95
+
     # "crystal_facet" default
     plane1 = np.abs(np.sin((u * 3.0 + v * 2.0) * math.pi + n1 * 0.45))
     plane2 = np.abs(np.cos((u * 2.0 - v * 4.0) * math.pi + n2 * 0.35))
@@ -199,7 +207,7 @@ def _synthesize_height_and_rough(preset, size=128):
     return h.astype(np.float32), np.clip(rough_var, 0.0, 1.0).astype(np.float32), 4.2
 
 
-def get_surface_textures(preset, size=64):
+def get_surface_textures(preset, size=192):
     """Return cached packed Blender Images `(normal_img, rough_var_array)` for a surface preset."""
     if preset in _TEX_CACHE:
         return _TEX_CACHE[preset]
@@ -278,7 +286,7 @@ def make_pbr_mat(
                 bsdf.inputs["Emission Strength"].default_value = emission_strength
 
         if surface is not None and emission_strength <= 0.5:
-            n_img, rough_var = get_surface_textures(surface, size=64)
+            n_img, rough_var = get_surface_textures(surface, size=192)
             r_img = _get_roughness_img(surface, eff_roughness, rough_var)
 
             tc = nt.nodes.new("ShaderNodeTexCoord")

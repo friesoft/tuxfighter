@@ -670,10 +670,12 @@ pub fn animate_scrolling_world(
     }
 
     // Slower parallax scroll on the vast surrounding world terrain plane.
-    assets.terrain_scroll_v = (assets.terrain_scroll_v + dt * 0.16).rem_euclid(1.0);
+    let t_scale = assets.terrain_uv_scale;
+    assets.terrain_scroll_v =
+        (assets.terrain_scroll_v + dt * 0.16 * (t_scale / 6.0)).rem_euclid(1.0);
     if let Some(mut mat) = materials.get_mut(&assets.mat_lower_terrain) {
         mat.uv_transform = Affine2::from_translation(Vec2::new(0.0, -assets.terrain_scroll_v))
-            * Affine2::from_scale(Vec2::new(6.0, 6.0));
+            * Affine2::from_scale(Vec2::new(t_scale, t_scale));
     }
 
     // Stream cyan -O3 SpeedPad arrow chevrons briskly forward (-Z / +V in texture space).
@@ -896,7 +898,7 @@ pub fn sync_arena_theme(
     season: Res<ActiveSeason>,
     endless: Res<EndlessRunState>,
     stats: Res<MatchStats>,
-    assets: Res<BattleRenderAssets>,
+    mut assets: ResMut<BattleRenderAssets>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut last_applied: Local<Option<(WorldTheme, SeasonId, bool)>>,
     mut q: ArenaThemeQueries,
@@ -1083,15 +1085,21 @@ pub fn sync_arena_theme(
         assets.terrain_tex_cyber.clone()
     };
 
+    let use_plain_deck_surface =
+        ground_level || (season.season == SeasonId::Christmas && theme == WorldTheme::CryoGlacier);
     if let Some(mut mat) = materials.get_mut(&assets.mat_deck) {
         mat.base_color = deck_rgb;
         if mat.base_color_texture.as_ref() != Some(&desired_deck_tex) {
             mat.base_color_texture = Some(desired_deck_tex);
         }
-        if ground_level {
-            mat.metallic = 0.08;
-            mat.perceptual_roughness = 0.88;
+        if use_plain_deck_surface {
+            mat.normal_map_texture = None;
+            mat.metallic_roughness_texture = None;
+            mat.metallic = 0.04;
+            mat.perceptual_roughness = 0.90;
         } else {
+            mat.normal_map_texture = Some(assets.deck_normal_cyber.clone());
+            mat.metallic_roughness_texture = Some(assets.deck_mr_cyber.clone());
             mat.metallic = 1.0;
             mat.perceptual_roughness = 1.0;
         }
@@ -1109,13 +1117,19 @@ pub fn sync_arena_theme(
             mat.base_color_texture = Some(desired_terrain_tex);
         }
         if use_natural_terrain {
+            mat.normal_map_texture = Some(assets.terrain_normal_natural.clone());
             mat.emissive = LinearRgba::BLACK;
-            mat.metallic = 0.05;
+            mat.metallic = 0.02;
             mat.perceptual_roughness = 0.92;
+            mat.reflectance = 0.22;
+            assets.terrain_uv_scale = 2.0;
         } else {
+            mat.normal_map_texture = Some(assets.terrain_normal_cyber.clone());
             mat.emissive = rail_emissive * 0.08;
             mat.metallic = 0.32;
             mat.perceptual_roughness = 0.62;
+            mat.reflectance = 0.24;
+            assets.terrain_uv_scale = 6.0;
         }
     }
 

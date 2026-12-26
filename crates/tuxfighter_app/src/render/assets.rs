@@ -14,8 +14,8 @@ use crate::textures::{
     make_biome_terrain_normal_map, make_biome_terrain_texture, make_cobble_town_deck_texture,
     make_contact_shadow_texture, make_crate_texture, make_cryo_deck_texture,
     make_forest_trail_deck_texture, make_gate_curtain_texture, make_hazard_stripe_texture,
-    make_natural_terrain_texture, make_optical_deck_texture, make_snow_street_deck_texture,
-    make_speed_pad_texture, make_warehouse_deck_texture,
+    make_natural_terrain_normal_map, make_natural_terrain_texture, make_optical_deck_texture,
+    make_snow_street_deck_texture, make_speed_pad_texture, make_warehouse_deck_texture,
 };
 
 /// Shared smooth high-segment PBR meshes, procedural textures, and materials so hundreds of units
@@ -104,8 +104,13 @@ pub struct BattleRenderAssets {
     pub deck_tex_forest: Handle<Image>,
     pub deck_tex_warehouse: Handle<Image>,
     pub deck_tex_cobble: Handle<Image>,
+    pub deck_normal_cyber: Handle<Image>,
+    pub deck_mr_cyber: Handle<Image>,
     pub terrain_tex_cyber: Handle<Image>,
     pub terrain_tex_natural: Handle<Image>,
+    pub terrain_normal_cyber: Handle<Image>,
+    pub terrain_normal_natural: Handle<Image>,
+    pub terrain_uv_scale: f32,
     pub deck_scroll_v: f32,
     pub terrain_scroll_v: f32,
     pub speed_scroll_v: f32,
@@ -285,6 +290,7 @@ pub fn setup_render_assets_and_arena(
     let terrain_tex = images.add(make_biome_terrain_texture());
     let terrain_tex_natural = images.add(make_natural_terrain_texture());
     let terrain_normal_tex = images.add(make_biome_terrain_normal_map());
+    let terrain_normal_natural_tex = images.add(make_natural_terrain_normal_map());
     let hazard_tex = images.add(make_hazard_stripe_texture());
     let speed_tex = images.add(make_speed_pad_texture());
     let crate_tex = images.add(make_crate_texture());
@@ -354,8 +360,8 @@ pub fn setup_render_assets_and_arena(
     let deck_mat = materials.add(StandardMaterial {
         base_color: Color::srgb(0.28, 0.34, 0.46),
         base_color_texture: Some(deck_tex.clone()),
-        normal_map_texture: Some(deck_normal_tex),
-        metallic_roughness_texture: Some(deck_mr_tex),
+        normal_map_texture: Some(deck_normal_tex.clone()),
+        metallic_roughness_texture: Some(deck_mr_tex.clone()),
         uv_transform: Affine2::from_scale(Vec2::new(1.0, 5.76)),
         metallic: 1.0,
         perceptual_roughness: 1.0,
@@ -364,7 +370,7 @@ pub fn setup_render_assets_and_arena(
     let lower_terrain_mat = materials.add(StandardMaterial {
         base_color: Color::srgb(0.10, 0.16, 0.28),
         base_color_texture: Some(terrain_tex.clone()),
-        normal_map_texture: Some(terrain_normal_tex),
+        normal_map_texture: Some(terrain_normal_tex.clone()),
         emissive: LinearRgba::rgb(0.04, 0.14, 0.24),
         uv_transform: Affine2::from_scale(Vec2::new(6.0, 6.0)),
         metallic: 0.22,
@@ -778,8 +784,13 @@ pub fn setup_render_assets_and_arena(
         deck_tex_forest,
         deck_tex_warehouse,
         deck_tex_cobble,
+        deck_normal_cyber: deck_normal_tex,
+        deck_mr_cyber: deck_mr_tex,
         terrain_tex_cyber: terrain_tex,
         terrain_tex_natural,
+        terrain_normal_cyber: terrain_normal_tex,
+        terrain_normal_natural: terrain_normal_natural_tex,
+        terrain_uv_scale: 6.0,
         deck_scroll_v: 0.0,
         terrain_scroll_v: 0.0,
         speed_scroll_v: 0.0,

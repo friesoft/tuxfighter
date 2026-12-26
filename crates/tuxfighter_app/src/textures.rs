@@ -460,19 +460,29 @@ pub fn make_snow_street_deck_texture() -> Image {
                 b = 204.0;
             }
 
-            // Wavy packed snowbanks creeping in from both street edges.
-            let wave = (v * std::f32::consts::TAU * 3.0).sin() * 0.045
-                + (v * std::f32::consts::TAU * 7.0 + u * 8.0).cos() * 0.018;
-            let snow_edge = 0.78 + wave;
-            let snow_mask = ((edge - snow_edge) / 0.14).clamp(0.0, 1.0);
+            // Smooth, gently curving packed snowbanks creeping in from both street edges.
+            let wave = (v * std::f32::consts::TAU).sin() * 0.032
+                + (v * std::f32::consts::TAU * 2.0 + 1.1).cos() * 0.014;
+            let snow_edge = 0.79 + wave;
+            let shadow_edge = snow_edge - 0.045;
+            if edge > shadow_edge && edge < snow_edge {
+                let s = ((edge - shadow_edge) / 0.045).clamp(0.0, 1.0);
+                let darken = 1.0 - s * 0.16;
+                r *= darken;
+                g *= darken * 1.01;
+                b = (b * (1.0 - s * 0.08)).min(255.0);
+            }
+            let snow_mask = ((edge - snow_edge) / 0.12).clamp(0.0, 1.0);
             if snow_mask > 0.0 {
-                let sparkle = (((x.wrapping_mul(919) ^ y.wrapping_mul(421)) % 23) as f32) * 0.35;
-                let sr = (224.0 + sparkle).min(255.0);
-                let sg = (234.0 + sparkle).min(255.0);
-                let sb = (248.0 + sparkle).min(255.0);
-                r = r * (1.0 - snow_mask) + sr * snow_mask;
-                g = g * (1.0 - snow_mask) + sg * snow_mask;
-                b = b * (1.0 - snow_mask) + sb * snow_mask;
+                let smooth_mask = snow_mask * snow_mask * (3.0 - 2.0 * snow_mask);
+                let sparkle = (((x.wrapping_mul(919) ^ y.wrapping_mul(421)) % 23) as f32) * 0.28;
+                let crest = ((edge - snow_edge) / 0.20).clamp(0.0, 1.0);
+                let sr = (218.0 + crest * 18.0 + sparkle).min(255.0);
+                let sg = (228.0 + crest * 14.0 + sparkle).min(255.0);
+                let sb = (244.0 + crest * 8.0 + sparkle).min(255.0);
+                r = r * (1.0 - smooth_mask) + sr * smooth_mask;
+                g = g * (1.0 - smooth_mask) + sg * smooth_mask;
+                b = b * (1.0 - smooth_mask) + sb * smooth_mask;
             }
 
             let idx = ((y * w + x) * 4) as usize;
@@ -646,32 +656,67 @@ pub fn make_cobble_town_deck_texture() -> Image {
     make_repeating_srgb_image(w, h, data)
 }
 
+/// Strictly periodic, non-grid wind-swept drift height in [0.0, 1.0] for natural outdoor terrain
+/// (smooth elongated diagonal waves with zero egg-carton sin*cos bumps and zero cell seams).
+fn sample_natural_terrain_height(u: f32, v: f32) -> f32 {
+    let tau = std::f32::consts::TAU;
+    let warp_u = (v * tau).sin() * 0.18 + ((u + v) * tau).cos() * 0.09;
+    let warp_v = (u * tau).cos() * 0.14 + ((u - v) * tau).sin() * 0.08;
+    let d1 = ((u * 1.0 + v * 2.0) * tau + warp_u * 2.2).sin();
+    let d2 = ((u * 2.0 - v * 1.0) * tau + warp_v * 1.8).cos() * 0.35;
+    let d3 = ((u * 1.0 + v * 3.0) * tau).sin() * 0.18;
+    let d4 = ((u * 3.0 + v * 1.0) * tau + warp_u * 1.4).cos() * 0.10;
+    (0.5 + (d1 + d2 + d3 + d4) * 0.24).clamp(0.0, 1.0)
+}
+
 /// Soft natural outdoor ground plane texture (512x512 sRGB) with zero neon river lines,
 /// tinted dynamically per WorldTheme (snowfields, woodland moss, sunlit meadow, sandstone, concrete).
 pub fn make_natural_terrain_texture() -> Image {
     let w = 512_u32;
     let h = 512_u32;
     let mut data = vec![0_u8; (w * h * 4) as usize];
-    let tau = std::f32::consts::TAU;
 
     for y in 0..h {
         for x in 0..w {
             let u = x as f32 / w as f32;
             let v = y as f32 / h as f32;
-            let n1 = (u * 2.0 * tau).sin() * (v * 2.0 * tau).cos();
-            let n2 = ((u * 4.0 + v * 3.0) * tau).sin() * 0.45;
-            let n3 = ((u * 7.0 - v * 5.0) * tau).cos() * 0.22;
-            let speck = (((x.wrapping_mul(313) ^ y.wrapping_mul(977)) % 13) as f32 - 6.0) * 0.008;
-            let tone = (0.80 + (n1 + n2 + n3) * 0.095 + speck).clamp(0.55, 1.0);
+            let h_val = sample_natural_terrain_height(u, v);
+            let speck = (((x.wrapping_mul(313) ^ y.wrapping_mul(977)) % 17) as f32 - 8.0) * 0.0022;
+            let crest = (h_val + speck).clamp(0.0, 1.0);
+
+            // Subtle cool-blue drift troughs transitioning smoothly to crisp sunlit white crests.
+            let r = (0.89 + crest * 0.10).clamp(0.0, 1.0);
+            let g = (0.915 + crest * 0.075).clamp(0.0, 1.0);
+            let b = (0.955 + crest * 0.040).clamp(0.0, 1.0);
 
             let idx = ((y * w + x) * 4) as usize;
-            data[idx] = (tone * 246.0) as u8;
-            data[idx + 1] = (tone * 248.0) as u8;
-            data[idx + 2] = (tone * 252.0) as u8;
+            data[idx] = (r * 255.0) as u8;
+            data[idx + 1] = (g * 255.0) as u8;
+            data[idx + 2] = (b * 255.0) as u8;
             data[idx + 3] = 255;
         }
     }
     make_repeating_srgb_image(w, h, data)
+}
+
+/// Soft tangent-space normal map (512x512 linear) matching `make_natural_terrain_texture`.
+/// Zero grid grooves and zero stepped mesas so snowfields read as broad continuous drifts.
+pub fn make_natural_terrain_normal_map() -> Image {
+    let w = 512_u32;
+    let h = 512_u32;
+    let mut height = vec![0.5_f32; (w * h) as usize];
+
+    for y in 0..h {
+        for x in 0..w {
+            let u = x as f32 / w as f32;
+            let v = y as f32 / h as f32;
+            let grain = (((x.wrapping_mul(733) ^ y.wrapping_mul(419)) % 19) as f32 - 9.0) * 0.0018;
+            height[(y * w + x) as usize] =
+                (sample_natural_terrain_height(u, v) + grain).clamp(0.0, 1.0);
+        }
+    }
+
+    heightfield_to_normal_image(w, h, &height, 0.90)
 }
 
 /// Creates a sweeping multi-octave digital-topography lower world terrain texture (512x512 sRGB, repeat).

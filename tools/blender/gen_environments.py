@@ -6,6 +6,9 @@ import math
 import os
 import sys
 
+import bpy
+import bmesh
+
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 if SCRIPT_DIR not in sys.path:
     sys.path.insert(0, SCRIPT_DIR)
@@ -22,6 +25,7 @@ from common import (
     add_pose_action,
     add_sphere,
     add_torus,
+    apply_box_uvs,
     bind_parts_to_bones,
     create_armature,
     export_glb,
@@ -33,16 +37,87 @@ from common import (
 WORLD_DIR = os.path.abspath(os.path.join(SCRIPT_DIR, "../../assets/models/world"))
 
 
+def _add_continuous_snowbank(
+    name,
+    x_inner,
+    x_outer,
+    z_base,
+    peak_h,
+    mat,
+    side,
+    y_len=8.0,
+    y_segs=20,
+    x_segs=8,
+    phase=0.0,
+):
+    """Create a smoothly contoured, seamlessly-tiling snowbank ribbon along Y in [-y_len/2, y_len/2].
+    Cross-section height tapers flush to z_base at inner/outer edges and undulates strictly periodically
+    so adjacent 8m tiles weld with zero seams and zero discrete bulbous hills.
+    """
+    mesh = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    verts = []
+    half_y = y_len * 0.5
+    for iy in range(y_segs + 1):
+        t = iy / float(y_segs)
+        y = -half_y + t * y_len
+        # Strictly periodic along y (value & slope match identically at t=0 and t=1)
+        mod = (
+            1.0
+            + 0.16 * math.cos(t * math.tau + phase)
+            + 0.08 * math.sin(t * math.tau * 2.0 - phase * 0.5)
+        )
+        edge_shift = 0.08 * math.sin(t * math.tau + phase * 1.3)
+        row = []
+        for ix in range(x_segs + 1):
+            u = ix / float(x_segs)
+            x_mag = x_inner + (x_outer - x_inner) * u
+            if 0 < ix < x_segs:
+                x_mag += edge_shift * math.sin(math.pi * u)
+            arch = math.sin(math.pi * u) ** 1.35
+            z = z_base + peak_h * mod * arch
+            row.append(bm.verts.new((side * x_mag, y, z)))
+        verts.append(row)
+
+    for iy in range(y_segs):
+        for ix in range(x_segs):
+            v00 = verts[iy][ix]
+            v10 = verts[iy][ix + 1]
+            v11 = verts[iy + 1][ix + 1]
+            v01 = verts[iy + 1][ix]
+            if side > 0:
+                bm.faces.new((v00, v10, v11, v01))
+            else:
+                bm.faces.new((v00, v01, v11, v10))
+
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(mesh)
+    bm.free()
+
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    obj.data.materials.append(mat)
+    apply_box_uvs(obj, scale=0.45)
+    bpy.context.view_layer.objects.active = obj
+    obj.select_set(True)
+    bpy.ops.object.shade_smooth()
+    obj.select_set(False)
+    return obj
+
+
 # ---- 3 Open-Center Modular Side Border Segments (|x| >= 7.15, y in [-4.0, 4.0]) ----
 
 def build_border_snow_street():
-    """Granite sidewalks, sculpted snowbanks, Victorian cast-iron streetlamps, hedges & hydrants."""
+    """Granite sidewalks, seamless continuous snowbanks, Victorian streetlamps, hedges & hydrants."""
     reset_scene()
     m_curb = make_pbr_mat(
         "SnowCurb", (0.34, 0.37, 0.43, 1.0), roughness=0.68,
         surface="concrete_hazard", normal_strength=0.55, uv_scale=1.6,
     )
-    m_snow = make_pbr_mat("SnowDrift", (0.90, 0.94, 0.99, 1.0), roughness=0.72)
+    m_snow = make_pbr_mat(
+        "SnowDrift", (0.91, 0.94, 0.99, 1.0), roughness=0.78,
+        surface="snow_drift", normal_strength=0.28, uv_scale=0.6,
+    )
     m_iron = make_pbr_mat("LampIron", (0.10, 0.12, 0.16, 1.0), metallic=0.82, roughness=0.30)
     m_lamp = make_pbr_mat(
         "LampGlow", (1.0, 0.82, 0.42, 1.0),
@@ -55,24 +130,21 @@ def build_border_snow_street():
     m_red = make_pbr_mat("HydrantRed", (0.86, 0.16, 0.14, 1.0), metallic=0.30, roughness=0.32, coat=0.4)
     objs = []
     for side in (-1.0, 1.0):
+        side_phase = 0.0 if side > 0 else 1.8
         # Beveled granite curb & wide sidewalk slab
         objs.append(add_beveled_box(f"Curb{side}", (side * 7.36, 0, 0.10), (0.42, 8.0, 0.32), m_curb, bevel_width=0.04))
         objs.append(add_beveled_box(f"Walk{side}", (side * 8.65, 0, 0.04), (2.25, 8.0, 0.24), m_curb, bevel_width=0.03))
-        # Undulating sculpted snowbanks hugging curb & outer sidewalk
-        for sy, sr in ((-2.8, 0.72), (-0.9, 0.62), (1.1, 0.78), (2.9, 0.64)):
-            objs.append(add_organic_blob(
-                f"DriftA_{side}_{sy}", (side * 7.72, sy, 0.24), (0.58, 1.25 * sr, 0.30),
-                m_snow, bumps=4, seed=int(abs(sy * 7) + (1 if side > 0 else 5)), segs=10, rings=7, amp=0.16,
-            ))
-            objs.append(add_organic_blob(
-                f"DriftB_{side}_{sy}", (side * 9.35, sy, 0.26), (0.82, 1.38 * sr, 0.36),
-                m_snow, bumps=4, seed=int(abs(sy * 11) + (2 if side > 0 else 8)), segs=10, rings=7, amp=0.18,
-            ))
-        # Snow-dusted trimmed hedge bush
+        # Two smooth, seamlessly-tiling continuous snowbank ribbons per side
+        objs.append(_add_continuous_snowbank(
+            f"CurbDrift_{side}", 7.48, 8.30, 0.14, 0.28, m_snow, side, phase=side_phase,
+        ))
+        objs.append(_add_continuous_snowbank(
+            f"OuterDrift_{side}", 8.65, 11.40, -0.12, 0.52, m_snow, side, phase=side_phase + 0.9,
+        ))
+        # Snow-dusted trimmed hedge bush with smooth beveled snow cap
         objs.append(add_beveled_box(f"Hedge_{side}", (side * 9.15, -2.0, 0.56), (0.68, 2.2, 0.74), m_hedge, bevel_width=0.12))
-        objs.append(add_organic_blob(
-            f"HedgeSnow_{side}", (side * 9.15, -2.0, 0.94), (0.72, 1.12, 0.22),
-            m_snow, bumps=4, seed=19 if side > 0 else 23, segs=10, rings=6, amp=0.14,
+        objs.append(add_beveled_box(
+            f"HedgeSnow_{side}", (side * 9.15, -2.0, 0.93), (0.76, 2.28, 0.24), m_snow, bevel_width=0.09,
         ))
         # Victorian cast-iron streetlamp post with warm glowing glass lantern
         objs.append(add_cylinder(f"LampBase_{side}", (side * 7.95, 2.2, 0.42), 0.16, 0.62, m_iron, verts=8, bevel_width=0.02))
@@ -357,7 +429,10 @@ def build_env_snow_house():
         surface="brick_stucco", normal_strength=0.62, uv_scale=1.6,
     )
     m_roof = make_pbr_mat("HouseRoof", (0.48, 0.16, 0.14, 1.0), roughness=0.60)
-    m_snow = make_pbr_mat("HouseSnow", (0.92, 0.95, 1.0, 1.0), roughness=0.70)
+    m_snow = make_pbr_mat(
+        "HouseSnow", (0.92, 0.95, 1.0, 1.0), roughness=0.78,
+        surface="snow_drift", normal_strength=0.26, uv_scale=0.6,
+    )
     m_win = make_pbr_mat(
         "HouseWin", (1.0, 0.80, 0.36, 1.0),
         emission_rgba=(1.0, 0.80, 0.36, 1.0), emission_strength=2.6,
@@ -587,7 +662,10 @@ def build_env_snow_pine():
         "SpruceGreen", (0.07, 0.34, 0.18, 1.0), roughness=0.68,
         surface="foliage_bark", normal_strength=0.52, uv_scale=2.2,
     )
-    m_snow = make_pbr_mat("PineSnow", (0.94, 0.96, 1.0, 1.0), roughness=0.70)
+    m_snow = make_pbr_mat(
+        "PineSnow", (0.94, 0.96, 1.0, 1.0), roughness=0.78,
+        surface="snow_drift", normal_strength=0.26, uv_scale=0.6,
+    )
     m_bark = make_pbr_mat("PineBark", (0.30, 0.18, 0.10, 1.0), roughness=0.78)
     m_gold = make_pbr_mat("OrbGold", (1.0, 0.84, 0.22, 1.0), emission_rgba=(1.0, 0.84, 0.22, 1.0), emission_strength=3.0)
     m_red = make_pbr_mat("OrbRed", (1.0, 0.18, 0.22, 1.0), emission_rgba=(1.0, 0.18, 0.22, 1.0), emission_strength=2.8)
@@ -600,9 +678,17 @@ def build_env_snow_pine():
             ("tree", (0, 0, 1.3), (0, 0, 6.2), "root"),
         ],
     )
+    snow_skirt_profile = [
+        (0.28, 0.34),
+        (0.58, 0.30),
+        (0.95, 0.21),
+        (1.38, 0.11),
+        (1.78, 0.04),
+        (2.05, 0.0),
+    ]
     parts = [
         (add_cylinder("Trunk", (0, 0, 0.85), 0.34, 1.7, m_bark, verts=8), "root"),
-        (add_organic_blob("SnowBase", (0, 0, 0.18), (1.65, 1.65, 0.30), m_snow, bumps=5, seed=4, segs=10, rings=6, amp=0.14), "root"),
+        (add_lathe("SnowBase", (0, 0, 0.0), snow_skirt_profile, m_snow, verts=20), "root"),
     ]
     tiers = [(2.1, 2.05, 2.0), (3.4, 1.62, 1.9), (4.6, 1.20, 1.7), (5.65, 0.78, 1.4)]
     orbs = [m_red, m_gold, m_cyan]
