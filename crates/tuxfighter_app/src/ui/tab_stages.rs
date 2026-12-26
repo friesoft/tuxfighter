@@ -22,10 +22,10 @@ pub(crate) fn spawn_tab_stages(scroll: &mut ChildSpawnerCommands, ui_assets: &Ui
         .with_children(|col| {
             // Primary button to jump right into the active campaign stage
             col.spawn((
-                super::sliced_chrome(ui_assets.chrome_btn_primary.clone(), 16.0),
+                super::sliced_chrome_axes(ui_assets.chrome_btn_primary.clone(), 24.0, 16.0),
                 Node {
                     width: Val::Percent(100.0),
-                    height: Val::Px(46.0),
+                    height: Val::Px(48.0),
                     padding: UiRect::axes(Val::Px(16.0), Val::Px(8.0)),
                     align_items: AlignItems::Center,
                     justify_content: JustifyContent::Center,
@@ -66,37 +66,13 @@ pub(crate) fn spawn_tab_stages(scroll: &mut ChildSpawnerCommands, ui_assets: &Ui
                 ..default()
             })
             .with_children(|grid| {
-                let biomes: [(&str, Color, Color); 6] = [
-                    (
-                        "BOOT BUS",
-                        Color::srgb(0.11, 0.24, 0.38),
-                        Color::srgb(0.28, 0.66, 0.88),
-                    ),
-                    (
-                        "CRYO CACHE",
-                        Color::srgb(0.10, 0.26, 0.40),
-                        Color::srgb(0.46, 0.84, 0.96),
-                    ),
-                    (
-                        "OPTIC SPINE",
-                        Color::srgb(0.24, 0.12, 0.34),
-                        Color::srgb(0.84, 0.38, 0.92),
-                    ),
-                    (
-                        "DOCKER BAY",
-                        Color::srgb(0.32, 0.20, 0.12),
-                        Color::srgb(0.92, 0.60, 0.24),
-                    ),
-                    (
-                        "CITADEL",
-                        Color::srgb(0.30, 0.14, 0.20),
-                        Color::srgb(0.92, 0.34, 0.44),
-                    ),
-                    (
-                        "QUANTUM",
-                        Color::srgb(0.09, 0.28, 0.26),
-                        Color::srgb(0.28, 0.92, 0.72),
-                    ),
+                let biomes: [(&str, Color); 6] = [
+                    ("BOOT BUS", Color::srgb(0.86, 0.96, 1.0)),
+                    ("CRYO CACHE", Color::srgb(0.76, 0.96, 1.0)),
+                    ("OPTIC SPINE", Color::srgb(1.0, 0.84, 1.0)),
+                    ("DOCKER BAY", Color::srgb(1.0, 0.90, 0.74)),
+                    ("CITADEL", Color::srgb(1.0, 0.80, 0.82)),
+                    ("QUANTUM", Color::srgb(0.78, 1.0, 0.92)),
                 ];
                 let sector_idx_for = |s: usize| match s {
                     0..=1 => 0,
@@ -107,23 +83,23 @@ pub(crate) fn spawn_tab_stages(scroll: &mut ChildSpawnerCommands, ui_assets: &Ui
                     _ => 5,
                 };
                 for stage_idx in 0..15 {
-                    let (biome_tag, bg_col, border_col) = biomes[sector_idx_for(stage_idx)];
+                    let (biome_tag, tint_col) = biomes[sector_idx_for(stage_idx)];
+                    let mut card_img =
+                        super::sliced_chrome(ui_assets.chrome_card_frame.clone(), 16.0);
+                    card_img.color = tint_col;
                     grid.spawn((
+                        card_img,
                         Node {
                             flex_grow: 1.0,
                             flex_basis: Val::Px(124.0),
                             min_width: Val::Px(112.0),
-                            padding: UiRect::axes(Val::Px(10.0), Val::Px(9.0)),
+                            padding: UiRect::axes(Val::Px(12.0), Val::Px(10.0)),
                             flex_direction: FlexDirection::Column,
                             row_gap: Val::Px(4.0),
-                            border: UiRect::all(Val::Px(1.5)),
-                            border_radius: BorderRadius::all(Val::Px(10.0)),
                             align_items: AlignItems::Center,
                             justify_content: JustifyContent::Center,
                             ..default()
                         },
-                        BorderColor::all(border_col),
-                        BackgroundColor(bg_col),
                     ))
                     .observe(
                         move |_click: On<PointerClick>,
@@ -178,19 +154,16 @@ pub(crate) fn spawn_tab_stages(scroll: &mut ChildSpawnerCommands, ui_assets: &Ui
             .with_children(|modes| {
                 modes
                     .spawn((
+                        super::sliced_chrome_axes(ui_assets.chrome_btn_danger.clone(), 24.0, 16.0),
                         Node {
                             flex_grow: 1.0,
                             flex_basis: Val::Px(220.0),
                             padding: UiRect::axes(Val::Px(14.0), Val::Px(12.0)),
-                            border: UiRect::all(Val::Px(1.5)),
-                            border_radius: BorderRadius::all(Val::Px(11.0)),
                             align_items: AlignItems::Center,
                             justify_content: JustifyContent::Center,
                             column_gap: Val::Px(8.0),
                             ..default()
                         },
-                        BorderColor::all(Color::srgb(0.84, 0.42, 0.78)),
-                        BackgroundColor(Color::srgb(0.32, 0.14, 0.30)),
                     ))
                     .observe(
                         |_click: On<PointerClick>, mut queue: ResMut<StageActionQueue>| {
@@ -218,19 +191,16 @@ pub(crate) fn spawn_tab_stages(scroll: &mut ChildSpawnerCommands, ui_assets: &Ui
 
                 modes
                     .spawn((
+                        super::sliced_chrome_axes(ui_assets.chrome_btn_gold.clone(), 24.0, 16.0),
                         Node {
                             flex_grow: 1.0,
                             flex_basis: Val::Px(220.0),
                             padding: UiRect::axes(Val::Px(14.0), Val::Px(12.0)),
-                            border: UiRect::all(Val::Px(1.5)),
-                            border_radius: BorderRadius::all(Val::Px(11.0)),
                             align_items: AlignItems::Center,
                             justify_content: JustifyContent::Center,
                             column_gap: Val::Px(8.0),
                             ..default()
                         },
-                        BorderColor::all(Color::srgb(0.90, 0.74, 0.28)),
-                        BackgroundColor(Color::srgb(0.36, 0.25, 0.09)),
                     ))
                     .observe(
                         |_click: On<PointerClick>, mut queue: ResMut<StageActionQueue>| {
@@ -252,7 +222,7 @@ pub(crate) fn spawn_tab_stages(scroll: &mut ChildSpawnerCommands, ui_assets: &Ui
                                 font_size: FontSize::Px(14.0),
                                 ..default()
                             },
-                            TextColor(Color::WHITE),
+                            TextColor(Color::srgb(0.16, 0.08, 0.02)),
                         ));
                     });
             });
@@ -260,7 +230,7 @@ pub(crate) fn spawn_tab_stages(scroll: &mut ChildSpawnerCommands, ui_assets: &Ui
 }
 
 /// Opt-in Developer Tools tab (visible only when `settings.dev_mode` is toggled ON in Settings).
-pub(crate) fn spawn_tab_dev(scroll: &mut ChildSpawnerCommands) {
+pub(crate) fn spawn_tab_dev(scroll: &mut ChildSpawnerCommands, ui_assets: &UiAssets) {
     scroll
         .spawn((
             RepoTabPanel(RepoTab::Dev),
@@ -279,7 +249,7 @@ pub(crate) fn spawn_tab_dev(scroll: &mut ChildSpawnerCommands) {
                     font_size: FontSize::Px(12.5),
                     ..default()
                 },
-                TextColor(Color::srgb(0.76, 0.86, 0.96)),
+                TextColor(Color::srgb(0.86, 0.90, 0.96)),
             ));
             col.spawn(Node {
                 width: Val::Percent(100.0),
@@ -291,19 +261,20 @@ pub(crate) fn spawn_tab_dev(scroll: &mut ChildSpawnerCommands) {
             .with_children(|grid| {
                 for stage_idx in 0..15 {
                     grid.spawn((
+                        super::sliced_chrome_axes(
+                            ui_assets.chrome_btn_secondary.clone(),
+                            22.0,
+                            14.0,
+                        ),
                         Node {
                             flex_grow: 1.0,
                             flex_basis: Val::Px(64.0),
                             min_width: Val::Px(60.0),
                             padding: UiRect::axes(Val::Px(10.0), Val::Px(10.0)),
-                            border: UiRect::all(Val::Px(1.5)),
-                            border_radius: BorderRadius::all(Val::Px(9.0)),
                             align_items: AlignItems::Center,
                             justify_content: JustifyContent::Center,
                             ..default()
                         },
-                        BorderColor::all(Color::srgb(0.42, 0.56, 0.74)),
-                        BackgroundColor(Color::srgb(0.14, 0.20, 0.30)),
                     ))
                     .observe(
                         move |_click: On<PointerClick>, mut queue: ResMut<StageActionQueue>| {
@@ -329,7 +300,7 @@ pub(crate) fn spawn_tab_dev(scroll: &mut ChildSpawnerCommands) {
                     font_size: FontSize::Px(12.5),
                     ..default()
                 },
-                TextColor(Color::srgb(0.76, 0.86, 0.96)),
+                TextColor(Color::srgb(0.86, 0.90, 0.96)),
             ));
             col.spawn(Node {
                 width: Val::Percent(100.0),
@@ -340,18 +311,15 @@ pub(crate) fn spawn_tab_dev(scroll: &mut ChildSpawnerCommands) {
             })
             .with_children(|row| {
                 row.spawn((
+                    super::sliced_chrome_axes(ui_assets.chrome_btn_gold.clone(), 24.0, 16.0),
                     Node {
                         flex_grow: 1.0,
                         flex_basis: Val::Px(170.0),
                         padding: UiRect::axes(Val::Px(14.0), Val::Px(11.0)),
-                        border: UiRect::all(Val::Px(1.5)),
-                        border_radius: BorderRadius::all(Val::Px(10.0)),
                         align_items: AlignItems::Center,
                         justify_content: JustifyContent::Center,
                         ..default()
                     },
-                    BorderColor::all(Color::srgb(0.88, 0.72, 0.26)),
-                    BackgroundColor(Color::srgb(0.32, 0.24, 0.08)),
                 ))
                 .observe(
                     |_click: On<PointerClick>, mut profile: ResMut<SaveProfile>| {
@@ -366,23 +334,20 @@ pub(crate) fn spawn_tab_dev(scroll: &mut ChildSpawnerCommands) {
                             font_size: FontSize::Px(13.5),
                             ..default()
                         },
-                        TextColor(Color::WHITE),
+                        TextColor(Color::srgb(0.16, 0.08, 0.02)),
                     ));
                 });
 
                 row.spawn((
+                    super::sliced_chrome_axes(ui_assets.chrome_btn_secondary.clone(), 24.0, 16.0),
                     Node {
                         flex_grow: 1.0,
                         flex_basis: Val::Px(190.0),
                         padding: UiRect::axes(Val::Px(14.0), Val::Px(11.0)),
-                        border: UiRect::all(Val::Px(1.5)),
-                        border_radius: BorderRadius::all(Val::Px(10.0)),
                         align_items: AlignItems::Center,
                         justify_content: JustifyContent::Center,
                         ..default()
                     },
-                    BorderColor::all(Color::srgb(0.36, 0.76, 0.94)),
-                    BackgroundColor(Color::srgb(0.10, 0.24, 0.36)),
                 ))
                 .observe(
                     |_click: On<PointerClick>, mut profile: ResMut<SaveProfile>| {
@@ -404,18 +369,15 @@ pub(crate) fn spawn_tab_dev(scroll: &mut ChildSpawnerCommands) {
                 });
 
                 row.spawn((
+                    super::sliced_chrome_axes(ui_assets.chrome_btn_danger.clone(), 24.0, 16.0),
                     Node {
                         flex_grow: 1.0,
                         flex_basis: Val::Px(170.0),
                         padding: UiRect::axes(Val::Px(14.0), Val::Px(11.0)),
-                        border: UiRect::all(Val::Px(1.5)),
-                        border_radius: BorderRadius::all(Val::Px(10.0)),
                         align_items: AlignItems::Center,
                         justify_content: JustifyContent::Center,
                         ..default()
                     },
-                    BorderColor::all(Color::srgb(0.84, 0.42, 0.46)),
-                    BackgroundColor(Color::srgb(0.34, 0.14, 0.18)),
                 ))
                 .observe(
                     |_click: On<PointerClick>, mut profile: ResMut<SaveProfile>| {

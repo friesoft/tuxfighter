@@ -53,19 +53,16 @@ pub(crate) fn spawn_tab_upgrades(scroll: &mut ChildSpawnerCommands, ui_assets: &
             for (slot, key, icon, accent) in specs {
                 grid.spawn((
                     UpgradeCard(slot),
+                    super::sliced_chrome(ui_assets.chrome_card_frame.clone(), 22.0),
                     Node {
                         flex_grow: 1.0,
                         flex_basis: Val::Px(280.0),
                         min_width: Val::Px(230.0),
-                        padding: UiRect::all(Val::Px(12.0)),
+                        padding: UiRect::all(Val::Px(14.0)),
                         flex_direction: FlexDirection::Column,
                         row_gap: Val::Px(8.0),
-                        border: UiRect::all(Val::Px(2.0)),
-                        border_radius: BorderRadius::all(Val::Px(14.0)),
                         ..default()
                     },
-                    BorderColor::all(accent),
-                    BackgroundColor(Color::srgb(0.09, 0.15, 0.26)),
                 ))
                 .observe(
                     move |_click: On<PointerClick>,
@@ -152,22 +149,25 @@ pub(crate) fn spawn_tab_upgrades(scroll: &mut ChildSpawnerCommands, ui_assets: &
                             ));
                         });
                         top.spawn((
+                            super::sliced_chrome_axes(
+                                ui_assets.chrome_btn_gold.clone(),
+                                22.0,
+                                14.0,
+                            ),
                             Node {
-                                padding: UiRect::axes(Val::Px(9.0), Val::Px(4.0)),
-                                border_radius: BorderRadius::all(Val::Px(8.0)),
+                                padding: UiRect::axes(Val::Px(11.0), Val::Px(5.0)),
                                 ..default()
                             },
-                            BackgroundColor(Color::srgb(0.84, 0.58, 0.12)),
                         ))
                         .with_children(|pill| {
                             pill.spawn((
                                 UpgradeCostText(slot),
                                 Text::new("50c"),
                                 TextFont {
-                                    font_size: FontSize::Px(12.5),
+                                    font_size: FontSize::Px(12.0),
                                     ..default()
                                 },
-                                TextColor(Color::WHITE),
+                                TextColor(Color::srgb(0.16, 0.08, 0.02)),
                             ));
                         });
                     });

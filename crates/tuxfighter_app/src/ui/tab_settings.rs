@@ -4,15 +4,16 @@ use tuxfighter_sim::components::RepositoryUpgrades;
 use tuxfighter_sim::seasons::ActiveSeason;
 
 use super::{
-    RepoTab, RepoTabPanel, RepositoryActiveTab, RepositoryMenuOpen, SettingValueText,
+    RepoTab, RepoTabPanel, RepositoryActiveTab, RepositoryMenuOpen, SettingValueText, UiAssets,
     UpgradeBarFill, UpgradeCard, UpgradeCardMetaText, UpgradeCostText, spawn_setting_tile,
 };
 use crate::i18n::{ActiveLanguage, UiKey, tr_season_pref, tr_season_short};
 use crate::save::{SaveProfile, save_profile};
 use crate::settings::{AppSettings, GraphicsQuality};
 
-pub(crate) fn spawn_tab_settings(scroll: &mut ChildSpawnerCommands) {
+pub(crate) fn spawn_tab_settings(scroll: &mut ChildSpawnerCommands, ui_assets: &UiAssets) {
     // TAB 6: VISUAL SETTINGS TILES (Each tile displays its own live value pill!)
+    let card_chrome = &ui_assets.chrome_card_frame;
     scroll
         .spawn((
             RepoTabPanel(RepoTab::Settings),
@@ -31,6 +32,7 @@ pub(crate) fn spawn_tab_settings(scroll: &mut ChildSpawnerCommands) {
                 0,
                 UiKey::CycleLanguage,
                 Color::srgb(0.24, 0.56, 0.88),
+                card_chrome.clone(),
                 |_click: On<PointerClick>,
                  mut settings: ResMut<AppSettings>,
                  mut active_lang: ResMut<ActiveLanguage>,
@@ -46,6 +48,7 @@ pub(crate) fn spawn_tab_settings(scroll: &mut ChildSpawnerCommands) {
                 1,
                 UiKey::CycleDifficulty,
                 Color::srgb(0.92, 0.56, 0.16),
+                card_chrome.clone(),
                 |_click: On<PointerClick>,
                  mut upgrades: ResMut<RepositoryUpgrades>,
                  mut profile: ResMut<SaveProfile>| {
@@ -59,6 +62,7 @@ pub(crate) fn spawn_tab_settings(scroll: &mut ChildSpawnerCommands) {
                 2,
                 UiKey::CycleSeason,
                 Color::srgb(0.88, 0.36, 0.48),
+                card_chrome.clone(),
                 |_click: On<PointerClick>,
                  mut settings: ResMut<AppSettings>,
                  mut season: ResMut<ActiveSeason>,
@@ -74,6 +78,7 @@ pub(crate) fn spawn_tab_settings(scroll: &mut ChildSpawnerCommands) {
                 3,
                 UiKey::CycleQuality,
                 Color::srgb(0.36, 0.54, 0.90),
+                card_chrome.clone(),
                 |_click: On<PointerClick>,
                  mut settings: ResMut<AppSettings>,
                  mut profile: ResMut<SaveProfile>| {
@@ -92,6 +97,7 @@ pub(crate) fn spawn_tab_settings(scroll: &mut ChildSpawnerCommands) {
                 4,
                 UiKey::CycleFps,
                 Color::srgb(0.24, 0.74, 0.48),
+                card_chrome.clone(),
                 |_click: On<PointerClick>,
                  mut settings: ResMut<AppSettings>,
                  mut profile: ResMut<SaveProfile>| {
@@ -105,6 +111,7 @@ pub(crate) fn spawn_tab_settings(scroll: &mut ChildSpawnerCommands) {
                 5,
                 UiKey::ToggleShowFps,
                 Color::srgb(0.32, 0.54, 0.74),
+                card_chrome.clone(),
                 |_click: On<PointerClick>,
                  mut settings: ResMut<AppSettings>,
                  mut profile: ResMut<SaveProfile>| {
@@ -118,6 +125,7 @@ pub(crate) fn spawn_tab_settings(scroll: &mut ChildSpawnerCommands) {
                 6,
                 UiKey::ToggleTerminology,
                 Color::srgb(0.18, 0.74, 0.84),
+                card_chrome.clone(),
                 |_click: On<PointerClick>,
                  mut settings: ResMut<AppSettings>,
                  mut profile: ResMut<SaveProfile>| {
@@ -131,6 +139,7 @@ pub(crate) fn spawn_tab_settings(scroll: &mut ChildSpawnerCommands) {
                 7,
                 UiKey::CycleScreenShake,
                 Color::srgb(0.56, 0.48, 0.86),
+                card_chrome.clone(),
                 |_click: On<PointerClick>,
                  mut settings: ResMut<AppSettings>,
                  mut profile: ResMut<SaveProfile>| {
@@ -150,6 +159,7 @@ pub(crate) fn spawn_tab_settings(scroll: &mut ChildSpawnerCommands) {
                 8,
                 UiKey::ToggleAudio,
                 Color::srgb(0.82, 0.42, 0.62),
+                card_chrome.clone(),
                 |_click: On<PointerClick>,
                  mut settings: ResMut<AppSettings>,
                  mut profile: ResMut<SaveProfile>| {
@@ -167,6 +177,7 @@ pub(crate) fn spawn_tab_settings(scroll: &mut ChildSpawnerCommands) {
                 9,
                 UiKey::ToggleMusic,
                 Color::srgb(0.42, 0.64, 0.94),
+                card_chrome.clone(),
                 |_click: On<PointerClick>,
                  mut settings: ResMut<AppSettings>,
                  mut profile: ResMut<SaveProfile>| {
@@ -180,6 +191,7 @@ pub(crate) fn spawn_tab_settings(scroll: &mut ChildSpawnerCommands) {
                 10,
                 UiKey::ToggleHaptics,
                 Color::srgb(0.64, 0.52, 0.88),
+                card_chrome.clone(),
                 |_click: On<PointerClick>,
                  mut settings: ResMut<AppSettings>,
                  mut profile: ResMut<SaveProfile>| {
@@ -193,6 +205,7 @@ pub(crate) fn spawn_tab_settings(scroll: &mut ChildSpawnerCommands) {
                 11,
                 UiKey::ToggleDevMode,
                 Color::srgb(0.32, 0.40, 0.54),
+                card_chrome.clone(),
                 |_click: On<PointerClick>,
                  mut settings: ResMut<AppSettings>,
                  mut active_tab: ResMut<RepositoryActiveTab>,
@@ -219,7 +232,7 @@ pub fn sync_visual_upgrades_and_settings(
     settings: Res<AppSettings>,
     season: Res<ActiveSeason>,
     active_lang: Res<ActiveLanguage>,
-    mut upg_card_q: Query<(&UpgradeCard, &mut BackgroundColor)>,
+    mut upg_card_q: Query<(&UpgradeCard, &mut ImageNode)>,
     mut upg_bar_q: Query<(&UpgradeBarFill, &mut Node)>,
     mut upg_meta_q: Query<
         (&UpgradeCardMetaText, &mut Text),
@@ -290,14 +303,14 @@ pub fn sync_visual_upgrades_and_settings(
             }
         };
 
-        for (card, mut bg) in &mut upg_card_q {
+        for (card, mut img) in &mut upg_card_q {
             let (lv, max_lv, cost, _) = stats_for(card.0);
-            bg.0 = if lv >= max_lv {
-                Color::srgb(0.08, 0.24, 0.16)
+            img.color = if lv >= max_lv {
+                Color::srgb(0.84, 1.0, 0.88)
             } else if profile.total_commits >= cost {
-                Color::srgb(0.11, 0.19, 0.32)
+                Color::WHITE
             } else {
-                Color::srgb(0.07, 0.10, 0.17)
+                Color::srgb(0.72, 0.76, 0.82)
             };
         }
         for (bar, mut node) in &mut upg_bar_q {

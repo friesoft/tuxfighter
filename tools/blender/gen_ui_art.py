@@ -8,6 +8,7 @@ Run via Blender's bundled Python (zero display/GPU needed):
 import math
 import os
 import struct
+import sys
 import zlib
 import numpy as np
 
@@ -874,15 +875,31 @@ def generate_weapon_portraits():
 
 
 def main():
-    generate_all_chrome()
-    generate_all_medallions()
-    generate_portraits()
-    generate_icons()
-    generate_perk_badges()
-    generate_weapon_portraits()
-    print(
-        "Generated painted 9-slice UI chrome, trophy medallions, 27 portraits, 10 icons, 12 perk badges, and 6 weapon portraits."
-    )
+    overwrite = "--overwrite-painted" in sys.argv
+    if overwrite:
+        generate_all_chrome()
+        generate_all_medallions()
+        generate_portraits()
+        generate_icons()
+        generate_perk_badges()
+        generate_weapon_portraits()
+        print(
+            "Overwrote all procedural UI chrome, trophy medallions, 27 portraits, 10 icons, 12 perk badges, and 6 weapon portraits."
+        )
+    else:
+        icons_dir = os.path.join(REPO_ROOT, "assets/ui/icons")
+        bomb_path = os.path.join(icons_dir, "icon_bomb.png")
+        bomb_backup = None
+        if os.path.exists(bomb_path):
+            with open(bomb_path, "rb") as f:
+                bomb_backup = f.read()
+        generate_icons()
+        if bomb_backup is not None:
+            with open(bomb_path, "wb") as f:
+                f.write(bomb_backup)
+        print(
+            "Preserved painted Nano Banana UI art (pass --overwrite-painted to regenerate procedural fallbacks)."
+        )
 
 
 if __name__ == "__main__":

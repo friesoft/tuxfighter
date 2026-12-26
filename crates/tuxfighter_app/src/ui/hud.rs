@@ -42,6 +42,7 @@ pub fn spawn_hud(
         icon_star: images.add(make_ui_icon_star()),
         icon_gear: images.add(make_ui_icon_gear()),
         distro_wheel: images.add(make_distro_wheel_texture()),
+        chrome_title_logo: asset_server.load("ui/chrome/title_logo.png"),
         chrome_panel_dark: asset_server.load("ui/chrome/panel_dark.png"),
         chrome_panel_accent: asset_server.load("ui/chrome/panel_accent.png"),
         chrome_btn_primary: asset_server.load("ui/chrome/btn_primary.png"),
@@ -113,8 +114,8 @@ pub fn spawn_hud(
         weapon_rmrf_plasma: asset_server.load("ui/weapons/weapon_rmrf_plasma.png"),
     };
 
-    // Minimal, uncluttered top HUD bar with crisp procedural icons:
-    // [Menu]  [Shield Squad]  [Fortress S01 ████]  [Coin +0] (+ opt-in FPS pill).
+    // Minimal, uncluttered top HUD bar with sculpted painted chrome:
+    // [Menu]  [Shield Squad]  [Stage Shield + S01 ████]  [Coin +0] (+ opt-in FPS pill).
     commands
         .spawn((
             HudTopBar,
@@ -138,9 +139,9 @@ pub fn spawn_hud(
             })
             .with_children(|left| {
                 left.spawn((
-                    super::sliced_chrome(ui_assets.chrome_btn_secondary.clone(), 16.0),
+                    super::sliced_chrome_axes(ui_assets.chrome_btn_secondary.clone(), 24.0, 16.0),
                     Node {
-                        padding: UiRect::axes(Val::Px(11.0), Val::Px(7.0)),
+                        padding: UiRect::axes(Val::Px(12.0), Val::Px(7.0)),
                         align_items: AlignItems::Center,
                         column_gap: Val::Px(5.0),
                         ..default()
@@ -174,14 +175,13 @@ pub fn spawn_hud(
                 // Live Unified Tux Squad size counter!
                 left.spawn((
                     DefenderBadgePill,
+                    super::sliced_chrome_axes(ui_assets.chrome_pill_badge.clone(), 22.0, 12.0),
                     Node {
-                        padding: UiRect::axes(Val::Px(8.0), Val::Px(6.0)),
-                        border_radius: BorderRadius::all(Val::Px(10.0)),
+                        padding: UiRect::axes(Val::Px(10.0), Val::Px(6.0)),
                         align_items: AlignItems::Center,
                         column_gap: Val::Px(4.0),
                         ..default()
                     },
-                    BackgroundColor(Color::srgba(0.05, 0.14, 0.22, 0.84)),
                 ))
                 .with_children(|pill| {
                     pill.spawn((
@@ -204,50 +204,55 @@ pub fn spawn_hud(
                 });
             });
 
-            // Prominent top-middle sticking-out Stage Crest with big Stage number + Wave/Boss bar.
+            // Prominent top-middle sticking-out Stage Crest with ornate golden-navy shield + Wave/Boss bar.
             top.spawn((
-                super::sliced_chrome(ui_assets.chrome_stage_badge.clone(), 22.0),
+                super::sliced_chrome_axes(ui_assets.chrome_panel_accent.clone(), 36.0, 20.0),
                 Node {
                     margin: UiRect::top(Val::Px(-6.0)),
-                    padding: UiRect::new(Val::Px(14.0), Val::Px(14.0), Val::Px(7.0), Val::Px(9.0)),
+                    padding: UiRect::new(Val::Px(16.0), Val::Px(16.0), Val::Px(5.0), Val::Px(7.0)),
                     align_items: AlignItems::Center,
-                    column_gap: Val::Px(10.0),
+                    column_gap: Val::Px(9.0),
                     ..default()
                 },
             ))
             .with_children(|crest| {
-                // Sticking-out inner Stage Number medallion.
+                // Ornate golden-navy Stage Shield medallion (unsliced emblem).
                 crest
                     .spawn((
+                        ImageNode::new(ui_assets.chrome_stage_badge.clone())
+                            .with_visual_box(bevy::ui::VisualBox::BorderBox),
                         Node {
+                            min_width: Val::Px(54.0),
+                            min_height: Val::Px(54.0),
                             flex_direction: FlexDirection::Column,
                             align_items: AlignItems::Center,
                             justify_content: JustifyContent::Center,
-                            padding: UiRect::axes(Val::Px(9.0), Val::Px(2.0)),
-                            border: UiRect::all(Val::Px(1.5)),
-                            border_radius: BorderRadius::all(Val::Px(11.0)),
+                            padding: UiRect::new(
+                                Val::Px(6.0),
+                                Val::Px(6.0),
+                                Val::Px(2.0),
+                                Val::Px(6.0),
+                            ),
                             ..default()
                         },
-                        BorderColor::all(Color::srgba(1.0, 0.82, 0.28, 0.90)),
-                        BackgroundColor(Color::srgba(0.14, 0.22, 0.38, 0.96)),
                     ))
                     .with_children(|medallion| {
                         medallion.spawn((
                             Text::new("STAGE"),
                             TextFont {
-                                font_size: FontSize::Px(8.5),
+                                font_size: FontSize::Px(7.5),
                                 ..default()
                             },
-                            TextColor(Color::srgb(0.72, 0.90, 1.0)),
+                            TextColor(Color::srgb(0.84, 0.94, 1.0)),
                         ));
                         medallion.spawn((
                             StageNumberText,
                             Text::new("01"),
                             TextFont {
-                                font_size: FontSize::Px(22.0),
+                                font_size: FontSize::Px(20.0),
                                 ..default()
                             },
-                            TextColor(Color::srgb(1.0, 0.88, 0.34)),
+                            TextColor(Color::srgb(1.0, 0.90, 0.42)),
                         ));
                     });
 
@@ -281,7 +286,7 @@ pub fn spawn_hud(
                                     font_size: FontSize::Px(12.5),
                                     ..default()
                                 },
-                                TextColor(Color::srgb(0.68, 0.94, 1.0)),
+                                TextColor(Color::srgb(0.76, 0.95, 1.0)),
                             ));
                         });
                         info.spawn((
@@ -292,7 +297,7 @@ pub fn spawn_hud(
                                 overflow: Overflow::clip(),
                                 ..default()
                             },
-                            BackgroundColor(Color::srgba(0.18, 0.22, 0.30, 0.92)),
+                            BackgroundColor(Color::srgba(0.10, 0.14, 0.22, 0.92)),
                         ))
                         .with_children(|bar| {
                             bar.spawn((
@@ -319,13 +324,12 @@ pub fn spawn_hud(
                 right
                     .spawn((
                         OptionalFpsPill,
+                        super::sliced_chrome_axes(ui_assets.chrome_pill_badge.clone(), 22.0, 12.0),
                         Node {
-                            padding: UiRect::axes(Val::Px(8.0), Val::Px(6.0)),
-                            border_radius: BorderRadius::all(Val::Px(10.0)),
+                            padding: UiRect::axes(Val::Px(10.0), Val::Px(6.0)),
                             display: Display::None,
                             ..default()
                         },
-                        BackgroundColor(Color::srgba(0.05, 0.08, 0.14, 0.80)),
                     ))
                     .with_children(|pill| {
                         pill.spawn((
@@ -341,14 +345,13 @@ pub fn spawn_hud(
 
                 right
                     .spawn((
+                        super::sliced_chrome_axes(ui_assets.chrome_pill_badge.clone(), 22.0, 12.0),
                         Node {
-                            padding: UiRect::axes(Val::Px(8.0), Val::Px(6.0)),
-                            border_radius: BorderRadius::all(Val::Px(10.0)),
+                            padding: UiRect::axes(Val::Px(10.0), Val::Px(6.0)),
                             align_items: AlignItems::Center,
                             column_gap: Val::Px(5.0),
                             ..default()
                         },
-                        BackgroundColor(Color::srgba(0.05, 0.08, 0.14, 0.80)),
                     ))
                     .with_children(|pill| {
                         pill.spawn((
@@ -366,7 +369,7 @@ pub fn spawn_hud(
                                 font_size: FontSize::Px(13.0),
                                 ..default()
                             },
-                            TextColor(Color::srgb(1.0, 0.85, 0.35)),
+                            TextColor(Color::srgb(1.0, 0.88, 0.38)),
                         ));
                     });
             });
@@ -388,12 +391,11 @@ pub fn spawn_hud(
         ))
         .with_children(|wrap| {
             wrap.spawn((
+                super::sliced_chrome_axes(ui_assets.chrome_pill_badge.clone(), 22.0, 12.0),
                 Node {
-                    padding: UiRect::axes(Val::Px(14.0), Val::Px(6.0)),
-                    border_radius: BorderRadius::all(Val::Px(10.0)),
+                    padding: UiRect::axes(Val::Px(16.0), Val::Px(7.0)),
                     ..default()
                 },
-                BackgroundColor(Color::srgba(0.06, 0.10, 0.18, 0.86)),
             ))
             .with_children(|pill| {
                 pill.spawn((
@@ -403,7 +405,7 @@ pub fn spawn_hud(
                         font_size: FontSize::Px(13.0),
                         ..default()
                     },
-                    TextColor(Color::srgb(1.0, 0.88, 0.42)),
+                    TextColor(Color::srgb(1.0, 0.90, 0.44)),
                 ));
             });
         });
@@ -424,12 +426,11 @@ pub fn spawn_hud(
         ))
         .with_children(|wrap| {
             wrap.spawn((
+                super::sliced_chrome_axes(ui_assets.chrome_btn_gold.clone(), 24.0, 16.0),
                 Node {
-                    padding: UiRect::axes(Val::Px(16.0), Val::Px(8.0)),
-                    border_radius: BorderRadius::all(Val::Px(12.0)),
+                    padding: UiRect::axes(Val::Px(18.0), Val::Px(9.0)),
                     ..default()
                 },
-                BackgroundColor(Color::srgba(0.95, 0.72, 0.14, 0.96)),
             ))
             .with_children(|pill| {
                 pill.spawn((
@@ -439,33 +440,30 @@ pub fn spawn_hud(
                         font_size: FontSize::Px(14.0),
                         ..default()
                     },
-                    TextColor(Color::srgb(0.05, 0.06, 0.10)),
+                    TextColor(Color::srgb(0.16, 0.08, 0.02)),
                 ));
             });
         });
 
-    // Bottom-left compact 54x54 painted weapon icon badge (tap to inspect equipped weapon in 3D Showroom!).
+    // Bottom-left compact 58x58 sculpted painted weapon icon badge (tap to inspect equipped weapon!).
     commands
         .spawn((
             WeaponBadgePill,
+            super::sliced_chrome(ui_assets.chrome_card_frame.clone(), 16.0),
             Node {
                 position_type: PositionType::Absolute,
                 bottom: Val::Px(18.0),
                 left: Val::Px(12.0),
-                width: Val::Px(54.0),
-                height: Val::Px(54.0),
-                padding: UiRect::all(Val::Px(4.0)),
+                width: Val::Px(58.0),
+                height: Val::Px(58.0),
+                padding: UiRect::all(Val::Px(5.0)),
                 flex_direction: FlexDirection::Column,
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
                 row_gap: Val::Px(1.0),
-                border: UiRect::all(Val::Px(1.8)),
-                border_radius: BorderRadius::all(Val::Px(13.0)),
                 display: Display::None,
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.06, 0.16, 0.28, 0.90)),
-            BorderColor::all(Color::srgba(0.42, 0.90, 1.0, 0.85)),
         ))
         .observe(
             |_click: On<PointerClick>,
@@ -498,11 +496,11 @@ pub fn spawn_hud(
                     font_size: FontSize::Px(9.5),
                     ..default()
                 },
-                TextColor(Color::srgb(0.82, 0.96, 1.0)),
+                TextColor(Color::srgb(0.95, 0.96, 0.99)),
             ));
         });
 
-    // Bottom-right Active Fork-Bomb + Shield + Team-Up Ultimate controls (hinge-safe corner placement).
+    // Bottom-right Active Fork-Bomb + Shield + Team-Up Ultimate sculpted controls (hinge-safe corner).
     commands
         .spawn((
             super::HudBottomActions,
@@ -520,14 +518,13 @@ pub fn spawn_hud(
             actions
                 .spawn((
                     super::ForkBombButton,
+                    super::sliced_chrome_axes(ui_assets.chrome_btn_gold.clone(), 22.0, 14.0),
                     Node {
-                        padding: UiRect::axes(Val::Px(10.0), Val::Px(9.0)),
-                        border_radius: BorderRadius::all(Val::Px(11.0)),
+                        padding: UiRect::axes(Val::Px(12.0), Val::Px(9.0)),
                         align_items: AlignItems::Center,
                         column_gap: Val::Px(5.0),
                         ..default()
                     },
-                    BackgroundColor(Color::srgba(0.76, 0.34, 0.10, 0.94)),
                 ))
                 .observe(
                     |_click: On<PointerClick>, mut input: ResMut<PlayerInputState>| {
@@ -550,21 +547,20 @@ pub fn spawn_hud(
                             font_size: FontSize::Px(12.5),
                             ..default()
                         },
-                        TextColor(Color::WHITE),
+                        TextColor(Color::srgb(0.16, 0.08, 0.02)),
                     ));
                 });
 
             actions
                 .spawn((
                     super::ShieldButton,
+                    super::sliced_chrome_axes(ui_assets.chrome_btn_secondary.clone(), 22.0, 14.0),
                     Node {
-                        padding: UiRect::axes(Val::Px(10.0), Val::Px(9.0)),
-                        border_radius: BorderRadius::all(Val::Px(11.0)),
+                        padding: UiRect::axes(Val::Px(12.0), Val::Px(9.0)),
                         align_items: AlignItems::Center,
                         column_gap: Val::Px(5.0),
                         ..default()
                     },
-                    BackgroundColor(Color::srgba(0.11, 0.36, 0.56, 0.92)),
                 ))
                 .observe(
                     |_click: On<PointerClick>, mut input: ResMut<PlayerInputState>| {
@@ -594,14 +590,13 @@ pub fn spawn_hud(
             actions
                 .spawn((
                     UltimateButton,
+                    super::sliced_chrome_axes(ui_assets.chrome_btn_primary.clone(), 22.0, 14.0),
                     Node {
-                        padding: UiRect::axes(Val::Px(10.0), Val::Px(9.0)),
-                        border_radius: BorderRadius::all(Val::Px(11.0)),
+                        padding: UiRect::axes(Val::Px(12.0), Val::Px(9.0)),
                         align_items: AlignItems::Center,
                         column_gap: Val::Px(5.0),
                         ..default()
                     },
-                    BackgroundColor(Color::srgba(0.10, 0.16, 0.25, 0.92)),
                 ))
                 .observe(
                     |_click: On<PointerClick>, mut input: ResMut<PlayerInputState>| {
@@ -634,7 +629,7 @@ pub fn spawn_hud(
     modals::spawn_showcase_overlay(&mut commands, &ui_assets);
     modals::spawn_match_overlay(&mut commands, &ui_assets);
     repository::spawn_repository_drawer(&mut commands, &ui_assets);
-    modals::spawn_intro_modal(&mut commands);
+    modals::spawn_intro_modal(&mut commands, &ui_assets);
     modals::spawn_distro_wheel_modal(&mut commands, &ui_assets);
     showroom::spawn_enemy_showroom_overlay(&mut commands, &ui_assets);
     commands.insert_resource(ui_assets);
@@ -808,19 +803,19 @@ pub fn update_hud_status(
 
 pub fn update_defender_badge(
     garrison: Res<DefenseGarrison>,
-    mut def_pill_q: Query<&mut BackgroundColor, With<DefenderBadgePill>>,
+    mut def_pill_q: Query<&mut ImageNode, With<DefenderBadgePill>>,
     mut def_text_q: Query<&mut Text, With<DefenderBadgeText>>,
 ) {
     if let Ok(mut text) = def_text_q.single_mut() {
         **text = format!("{}", garrison.active_count);
     }
-    if let Ok(mut bg) = def_pill_q.single_mut() {
-        bg.0 = if garrison.active_count <= 1 {
-            Color::srgba(0.62, 0.12, 0.16, 0.92)
+    if let Ok(mut img) = def_pill_q.single_mut() {
+        img.color = if garrison.active_count <= 1 {
+            Color::srgb(1.0, 0.56, 0.56)
         } else if garrison.hardened_timer > 0.0 {
-            Color::srgba(0.54, 0.42, 0.06, 0.92)
+            Color::srgb(1.0, 0.90, 0.54)
         } else {
-            Color::srgba(0.05, 0.14, 0.22, 0.84)
+            Color::WHITE
         };
     }
 }
@@ -873,15 +868,16 @@ pub fn update_weapon_and_title_ui(
         ),
     >,
     mut weapon_pill_q: Query<
-        (&mut Node, &mut BackgroundColor, &mut BorderColor),
+        (&mut Node, &mut ImageNode),
         (
             With<WeaponBadgePill>,
+            Without<WeaponBadgeIcon>,
             Without<TitleOverlay>,
             Without<HudTopBar>,
             Without<super::HudBottomActions>,
         ),
     >,
-    mut weapon_icon_q: Query<&mut ImageNode, With<WeaponBadgeIcon>>,
+    mut weapon_icon_q: Query<&mut ImageNode, (With<WeaponBadgeIcon>, Without<WeaponBadgePill>)>,
     mut weapon_text_q: Query<&mut Text, (With<WeaponBadgeText>, Without<TitleStageText>)>,
 ) {
     let is_title = *res.state.get() == MatchState::Title;
@@ -919,43 +915,20 @@ pub fn update_weapon_and_title_ui(
         actions.display = battle_display;
     }
 
-    if let Ok((mut pill_node, mut pill_bg, mut pill_border)) = weapon_pill_q.single_mut() {
+    if let Ok((mut pill_node, mut pill_img)) = weapon_pill_q.single_mut() {
         pill_node.display = battle_display;
-        let (bg, border) = if res.powerups.has_debuff() {
-            (
-                Color::srgba(0.68, 0.12, 0.22, 0.94),
-                Color::srgb(1.0, 0.36, 0.44),
-            )
+        pill_img.color = if res.powerups.has_debuff() {
+            Color::srgb(1.0, 0.56, 0.56)
         } else {
             match res.garrison.weapon {
-                WeaponKind::PingPistol => (
-                    Color::srgba(0.08, 0.18, 0.28, 0.90),
-                    Color::srgba(0.36, 0.88, 1.0, 0.85),
-                ),
-                WeaponKind::ShPeaShooter => (
-                    Color::srgba(0.06, 0.20, 0.26, 0.90),
-                    Color::srgba(0.38, 0.94, 0.72, 0.85),
-                ),
-                WeaponKind::GrepTriSpread => (
-                    Color::srgba(0.28, 0.16, 0.06, 0.92),
-                    Color::srgba(1.0, 0.68, 0.24, 0.90),
-                ),
-                WeaponKind::GccRailgun => (
-                    Color::srgba(0.08, 0.16, 0.36, 0.92),
-                    Color::srgba(0.46, 0.88, 1.0, 0.90),
-                ),
-                WeaponKind::SystemdMinigun => (
-                    Color::srgba(0.32, 0.10, 0.16, 0.92),
-                    Color::srgba(1.0, 0.50, 0.28, 0.90),
-                ),
-                WeaponKind::RmRfPlasma => (
-                    Color::srgba(0.28, 0.08, 0.38, 0.94),
-                    Color::srgba(0.98, 0.38, 0.88, 0.92),
-                ),
+                WeaponKind::PingPistol => Color::srgb(0.90, 0.96, 1.0),
+                WeaponKind::ShPeaShooter => Color::srgb(0.86, 1.0, 0.92),
+                WeaponKind::GrepTriSpread => Color::srgb(1.0, 0.90, 0.72),
+                WeaponKind::GccRailgun => Color::srgb(0.82, 0.94, 1.0),
+                WeaponKind::SystemdMinigun => Color::srgb(1.0, 0.82, 0.74),
+                WeaponKind::RmRfPlasma => Color::srgb(1.0, 0.80, 0.98),
             }
         };
-        pill_bg.0 = bg;
-        *pill_border = BorderColor::all(border);
     }
 
     if let Ok(mut img) = weapon_icon_q.single_mut() {
@@ -980,7 +953,7 @@ pub fn update_ultimate_button(
     layout: Res<DisplayLayoutInfo>,
     stats: Res<MatchStats>,
     launcher_q: Query<&PlayerLauncher>,
-    mut ult_btn_q: Query<&mut BackgroundColor, With<UltimateButton>>,
+    mut ult_btn_q: Query<&mut ImageNode, With<UltimateButton>>,
     mut ult_text_q: Query<&mut Text, With<UltimateButtonText>>,
 ) {
     let lang = active_lang.lang;
@@ -1009,21 +982,21 @@ pub fn update_ultimate_button(
                 format!("{} {pct:.0}%", tr(lang, UiKey::TeamUpCharging))
             };
         }
-        if let Ok(mut bg) = ult_btn_q.single_mut() {
-            bg.0 = if ready {
-                Color::srgb(0.86, 0.56, 0.12)
+        if let Ok(mut img) = ult_btn_q.single_mut() {
+            img.color = if ready {
+                Color::srgb(1.0, 0.96, 0.72)
             } else {
-                Color::srgba(0.10, 0.16, 0.25, 0.92)
+                Color::srgb(0.60, 0.66, 0.74)
             };
         }
     }
 }
 
-/// Updates the player-triggerable Active Energy Shield button readout and matte tint.
+/// Updates the player-triggerable Active Energy Shield button readout and painted chrome tint.
 pub fn update_shield_button(
     active_lang: Res<ActiveLanguage>,
     garrison: Res<DefenseGarrison>,
-    mut btn_q: Query<&mut BackgroundColor, With<super::ShieldButton>>,
+    mut btn_q: Query<&mut ImageNode, With<super::ShieldButton>>,
     mut text_q: Query<&mut Text, With<super::ShieldButtonText>>,
 ) {
     let label = tr(active_lang.lang, UiKey::ShieldBtn);
@@ -1036,22 +1009,22 @@ pub fn update_shield_button(
             label.to_string()
         };
     }
-    if let Ok(mut bg) = btn_q.single_mut() {
-        bg.0 = if garrison.is_shield_active() {
-            Color::srgb(0.12, 0.62, 0.78)
+    if let Ok(mut img) = btn_q.single_mut() {
+        img.color = if garrison.is_shield_active() {
+            Color::srgb(0.76, 1.0, 1.0)
         } else if garrison.can_activate_shield() {
-            Color::srgb(0.12, 0.44, 0.66)
+            Color::WHITE
         } else {
-            Color::srgba(0.10, 0.14, 0.20, 0.88)
+            Color::srgb(0.56, 0.62, 0.70)
         };
     }
 }
 
-/// Updates the player-throwable Fork-Bomb button readout and warm orange ready tint.
+/// Updates the player-throwable Fork-Bomb button readout and painted chrome tint.
 pub fn update_fork_bomb_button(
     active_lang: Res<ActiveLanguage>,
     garrison: Res<DefenseGarrison>,
-    mut btn_q: Query<&mut BackgroundColor, With<super::ForkBombButton>>,
+    mut btn_q: Query<&mut ImageNode, With<super::ForkBombButton>>,
     mut text_q: Query<&mut Text, With<super::ForkBombButtonText>>,
 ) {
     let label = if active_lang.is_de() { "BOMBE" } else { "BOMB" };
@@ -1062,11 +1035,11 @@ pub fn update_fork_bomb_button(
             label.to_string()
         };
     }
-    if let Ok(mut bg) = btn_q.single_mut() {
-        bg.0 = if garrison.can_throw_fork_bomb() {
-            Color::srgba(0.84, 0.36, 0.08, 0.96)
+    if let Ok(mut img) = btn_q.single_mut() {
+        img.color = if garrison.can_throw_fork_bomb() {
+            Color::WHITE
         } else {
-            Color::srgba(0.12, 0.14, 0.20, 0.88)
+            Color::srgb(0.56, 0.60, 0.68)
         };
     }
 }

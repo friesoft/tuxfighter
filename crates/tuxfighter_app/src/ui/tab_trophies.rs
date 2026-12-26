@@ -29,17 +29,14 @@ pub(crate) fn spawn_tab_trophies(scroll: &mut ChildSpawnerCommands, ui_assets: &
         .with_children(|ach| {
             // Top Golden Trophy Progress Banner
             ach.spawn((
+                super::sliced_chrome_axes(ui_assets.chrome_panel_accent.clone(), 36.0, 20.0),
                 Node {
                     width: Val::Percent(100.0),
-                    padding: UiRect::all(Val::Px(12.0)),
+                    padding: UiRect::all(Val::Px(14.0)),
                     flex_direction: FlexDirection::Column,
                     row_gap: Val::Px(8.0),
-                    border: UiRect::all(Val::Px(2.0)),
-                    border_radius: BorderRadius::all(Val::Px(14.0)),
                     ..default()
                 },
-                BorderColor::all(Color::srgba(1.0, 0.82, 0.28, 0.82)),
-                BackgroundColor(Color::srgba(0.20, 0.15, 0.06, 0.90)),
             ))
             .with_children(|banner| {
                 banner
@@ -77,13 +74,16 @@ pub(crate) fn spawn_tab_trophies(scroll: &mut ChildSpawnerCommands, ui_assets: &
                         });
                         top.spawn((
                             PlayGamesUiButton,
+                            super::sliced_chrome_axes(
+                                ui_assets.chrome_btn_primary.clone(),
+                                22.0,
+                                14.0,
+                            ),
                             Node {
-                                padding: UiRect::axes(Val::Px(12.0), Val::Px(7.0)),
-                                border_radius: BorderRadius::all(Val::Px(8.0)),
+                                padding: UiRect::axes(Val::Px(14.0), Val::Px(7.0)),
                                 display: Display::None,
                                 ..default()
                             },
-                            BackgroundColor(Color::srgb(0.12, 0.62, 0.34)),
                         ))
                         .observe(|_click: On<PointerClick>| {
                             open_platform_achievements_ui();
@@ -138,19 +138,16 @@ pub(crate) fn spawn_tab_trophies(scroll: &mut ChildSpawnerCommands, ui_assets: &
                 for (idx, def) in ACHIEVEMENT_CATALOG.iter().enumerate() {
                     grid.spawn((
                         AchievementCard(idx),
+                        super::sliced_chrome(ui_assets.chrome_card_frame.clone(), 22.0),
                         Node {
                             flex_grow: 1.0,
                             flex_basis: Val::Px(295.0),
                             min_width: Val::Px(235.0),
-                            padding: UiRect::all(Val::Px(11.0)),
+                            padding: UiRect::all(Val::Px(13.0)),
                             flex_direction: FlexDirection::Column,
                             row_gap: Val::Px(6.0),
-                            border: UiRect::all(Val::Px(1.8)),
-                            border_radius: BorderRadius::all(Val::Px(13.0)),
                             ..default()
                         },
-                        BorderColor::all(Color::srgba(0.30, 0.42, 0.62, 0.60)),
-                        BackgroundColor(Color::srgb(0.09, 0.13, 0.22)),
                     ))
                     .with_children(|card| {
                         // Top row: Trophy Icon + Title + Reward/Done Badge
@@ -265,7 +262,7 @@ pub fn sync_visual_achievements_hall(
     profile: Res<SaveProfile>,
     active_lang: Res<ActiveLanguage>,
     ui_assets: Res<UiAssets>,
-    mut medal_q: Query<(&AchievementMedalImage, &mut ImageNode)>,
+    mut medal_q: Query<(&AchievementMedalImage, &mut ImageNode), Without<AchievementCard>>,
     mut summary_q: Query<
         &mut Text,
         (
@@ -279,7 +276,7 @@ pub fn sync_visual_achievements_hall(
         &mut Node,
         (With<TrophyOverallBarFill>, Without<AchievementCardBarFill>),
     >,
-    mut card_q: Query<(&AchievementCard, &mut BackgroundColor, &mut BorderColor)>,
+    mut card_q: Query<(&AchievementCard, &mut ImageNode), Without<AchievementMedalImage>>,
     mut badge_q: Query<
         (&AchievementCardBadge, &mut Text, &mut TextColor),
         (
@@ -336,16 +333,14 @@ pub fn sync_visual_achievements_hall(
         bar.width = Val::Percent(pct);
     }
 
-    for (card, mut bg, mut border) in &mut card_q {
+    for (card, mut img) in &mut card_q {
         if let Some(def) = ACHIEVEMENT_CATALOG.get(card.0) {
             let done = profile.achievements.is_unlocked(def.id);
-            if done {
-                bg.0 = Color::srgb(0.14, 0.24, 0.14);
-                *border = BorderColor::all(Color::srgb(1.0, 0.84, 0.28));
+            img.color = if done {
+                Color::srgb(1.0, 0.96, 0.78)
             } else {
-                bg.0 = Color::srgb(0.09, 0.13, 0.22);
-                *border = BorderColor::all(Color::srgba(0.30, 0.44, 0.66, 0.58));
-            }
+                Color::srgb(0.84, 0.86, 0.90)
+            };
         }
     }
 

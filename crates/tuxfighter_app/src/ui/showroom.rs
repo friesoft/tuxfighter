@@ -37,11 +37,11 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
         .with_children(|root| {
             // Top floating Showroom Header Bar (transparent center keeps 3D pedestal clear!)
             root.spawn((
-                super::sliced_chrome(ui_assets.chrome_panel_accent.clone(), 20.0),
+                super::sliced_chrome_axes(ui_assets.chrome_panel_accent.clone(), 36.0, 20.0),
                 Node {
                     width: Val::Percent(100.0),
                     max_width: Val::Px(820.0),
-                    padding: UiRect::axes(Val::Px(16.0), Val::Px(10.0)),
+                    padding: UiRect::axes(Val::Px(18.0), Val::Px(10.0)),
                     justify_content: JustifyContent::SpaceBetween,
                     align_items: AlignItems::Center,
                     flex_wrap: FlexWrap::Wrap,
@@ -72,13 +72,13 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
                             font_size: FontSize::Px(16.5),
                             ..default()
                         },
-                        TextColor(Color::srgb(1.0, 0.90, 0.94)),
+                        TextColor(Color::srgb(1.0, 0.92, 0.94)),
                     ));
                     left.spawn((
                         ShowroomCountPill,
-                        super::sliced_chrome(ui_assets.chrome_pill_badge.clone(), 12.0),
+                        super::sliced_chrome_axes(ui_assets.chrome_pill_badge.clone(), 22.0, 12.0),
                         Node {
-                            padding: UiRect::axes(Val::Px(10.0), Val::Px(3.0)),
+                            padding: UiRect::axes(Val::Px(12.0), Val::Px(4.0)),
                             ..default()
                         },
                     ))
@@ -103,9 +103,13 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
                 .with_children(|right| {
                     right
                         .spawn((
-                            super::sliced_chrome(ui_assets.chrome_btn_secondary.clone(), 14.0),
+                            super::sliced_chrome_axes(
+                                ui_assets.chrome_btn_secondary.clone(),
+                                24.0,
+                                16.0,
+                            ),
                             Node {
-                                padding: UiRect::axes(Val::Px(12.0), Val::Px(7.0)),
+                                padding: UiRect::axes(Val::Px(14.0), Val::Px(8.0)),
                                 ..default()
                             },
                         ))
@@ -127,9 +131,13 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
 
                     right
                         .spawn((
-                            super::sliced_chrome(ui_assets.chrome_btn_danger.clone(), 14.0),
+                            super::sliced_chrome_axes(
+                                ui_assets.chrome_btn_danger.clone(),
+                                24.0,
+                                16.0,
+                            ),
                             Node {
-                                padding: UiRect::axes(Val::Px(16.0), Val::Px(7.0)),
+                                padding: UiRect::axes(Val::Px(16.0), Val::Px(8.0)),
                                 ..default()
                             },
                         ))
@@ -300,12 +308,12 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
                 ShowroomInfoCard,
                 ScrollPosition::default(),
                 bevy::picking::hover::Hovered::default(),
-                super::sliced_chrome(ui_assets.chrome_panel_dark.clone(), 22.0),
+                super::sliced_chrome_axes(ui_assets.chrome_panel_dark.clone(), 34.0, 32.0),
                 Node {
                     width: Val::Percent(100.0),
                     max_width: Val::Px(820.0),
                     max_height: Val::Percent(52.0),
-                    padding: UiRect::all(Val::Px(14.0)),
+                    padding: UiRect::all(Val::Px(16.0)),
                     flex_direction: FlexDirection::Column,
                     row_gap: Val::Px(8.0),
                     overflow: Overflow::scroll_y(),
@@ -385,14 +393,15 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
                         title_grp
                             .spawn((
                                 ShowroomRolePill,
-                                super::sliced_chrome(ui_assets.chrome_pill_badge.clone(), 12.0),
+                                super::sliced_chrome_axes(
+                                    ui_assets.chrome_pill_badge.clone(),
+                                    22.0,
+                                    12.0,
+                                ),
                                 Node {
-                                    padding: UiRect::axes(Val::Px(10.0), Val::Px(3.0)),
-                                    border: UiRect::all(Val::Px(1.0)),
-                                    border_radius: BorderRadius::all(Val::Px(999.0)),
+                                    padding: UiRect::axes(Val::Px(12.0), Val::Px(4.0)),
                                     ..default()
                                 },
-                                BorderColor::all(Color::srgba(0.98, 0.72, 0.24, 0.65)),
                             ))
                             .with_children(|pill| {
                                 pill.spawn((
@@ -402,24 +411,21 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
                                         font_size: FontSize::Px(11.0),
                                         ..default()
                                     },
-                                    TextColor(Color::srgb(1.0, 0.86, 0.36)),
+                                    TextColor(Color::srgb(1.0, 0.88, 0.40)),
                                 ));
                             });
                     });
 
                     hdr.spawn((
                         ShowroomShieldBreakerBadge,
+                        super::sliced_chrome_axes(ui_assets.chrome_btn_danger.clone(), 22.0, 14.0),
                         Node {
-                            padding: UiRect::axes(Val::Px(9.0), Val::Px(4.0)),
+                            padding: UiRect::axes(Val::Px(11.0), Val::Px(5.0)),
                             column_gap: Val::Px(5.0),
                             align_items: AlignItems::Center,
-                            border_radius: BorderRadius::all(Val::Px(999.0)),
-                            border: UiRect::all(Val::Px(1.2)),
                             display: Display::None,
                             ..default()
                         },
-                        BackgroundColor(Color::srgba(0.46, 0.12, 0.10, 0.92)),
-                        BorderColor::all(Color::srgb(1.0, 0.74, 0.24)),
                     ))
                     .with_children(|sb| {
                         sb.spawn((
@@ -437,7 +443,7 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
                                 font_size: FontSize::Px(10.5),
                                 ..default()
                             },
-                            TextColor(Color::srgb(1.0, 0.88, 0.42)),
+                            TextColor(Color::srgb(1.0, 0.90, 0.48)),
                         ));
                     });
                 });
@@ -539,6 +545,7 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
                 .with_children(|grid| {
                     spawn_intel_box(
                         grid,
+                        ui_assets.chrome_card_frame.clone(),
                         0,
                         "UNIQUE ATTACK",
                         Color::srgb(1.0, 0.62, 0.26),
@@ -546,6 +553,7 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
                     );
                     spawn_intel_box(
                         grid,
+                        ui_assets.chrome_card_frame.clone(),
                         1,
                         "WEAKNESS",
                         Color::srgb(0.36, 0.96, 0.64),
@@ -553,6 +561,7 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
                     );
                     spawn_intel_box(
                         grid,
+                        ui_assets.chrome_card_frame.clone(),
                         2,
                         "STRENGTH",
                         Color::srgb(1.0, 0.36, 0.44),
@@ -560,6 +569,7 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
                     );
                     spawn_intel_box(
                         grid,
+                        ui_assets.chrome_card_frame.clone(),
                         3,
                         "COUNTERPLAY",
                         Color::srgb(0.42, 0.88, 1.0),
@@ -569,17 +579,14 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
 
                 // Dedicated LORE panel
                 card.spawn((
+                    super::sliced_chrome(ui_assets.chrome_card_frame.clone(), 16.0),
                     Node {
                         width: Val::Percent(100.0),
-                        padding: UiRect::axes(Val::Px(10.0), Val::Px(7.0)),
+                        padding: UiRect::axes(Val::Px(12.0), Val::Px(9.0)),
                         flex_direction: FlexDirection::Column,
                         row_gap: Val::Px(2.0),
-                        border_radius: BorderRadius::all(Val::Px(9.0)),
-                        border: UiRect::all(Val::Px(1.0)),
                         ..default()
                     },
-                    BackgroundColor(Color::srgba(0.05, 0.08, 0.14, 0.84)),
-                    BorderColor::all(Color::srgba(0.42, 0.56, 0.78, 0.38)),
                 ))
                 .with_children(|lore| {
                     lore.spawn((
@@ -589,7 +596,7 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
                             font_size: FontSize::Px(10.0),
                             ..default()
                         },
-                        TextColor(Color::srgb(0.66, 0.78, 0.96)),
+                        TextColor(Color::srgb(0.84, 0.90, 0.98)),
                     ));
                     lore.spawn((
                         ShowroomLoreText,
@@ -598,7 +605,7 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
                             font_size: FontSize::Px(11.8),
                             ..default()
                         },
-                        TextColor(Color::srgb(0.88, 0.93, 1.0)),
+                        TextColor(Color::srgb(0.92, 0.95, 1.0)),
                     ));
                 });
 
@@ -642,17 +649,14 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
                         chips
                             .spawn((
                                 ShowroomChip(idx),
+                                super::sliced_chrome(ui_assets.chrome_card_frame.clone(), 12.0),
                                 Node {
-                                    padding: UiRect::axes(Val::Px(7.0), Val::Px(4.0)),
-                                    border: UiRect::all(Val::Px(1.5)),
-                                    border_radius: BorderRadius::all(Val::Px(9.0)),
+                                    padding: UiRect::axes(Val::Px(9.0), Val::Px(5.0)),
                                     align_items: AlignItems::Center,
                                     flex_shrink: 0.0,
                                     column_gap: Val::Px(4.0),
                                     ..default()
                                 },
-                                BorderColor::all(Color::srgba(0.36, 0.50, 0.72, 0.50)),
-                                BackgroundColor(Color::srgb(0.10, 0.15, 0.25)),
                             ))
                             .observe(
                                 move |_click: On<PointerClick>,
@@ -688,6 +692,7 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
 
 fn spawn_intel_box<M: Component>(
     parent: &mut ChildSpawnerCommands,
+    card_chrome: Handle<Image>,
     label_slot: u8,
     heading: &str,
     accent: Color,
@@ -695,19 +700,16 @@ fn spawn_intel_box<M: Component>(
 ) {
     parent
         .spawn((
+            super::sliced_chrome(card_chrome, 16.0),
             Node {
                 flex_grow: 1.0,
                 flex_basis: Val::Px(210.0),
                 min_width: Val::Px(150.0),
-                padding: UiRect::axes(Val::Px(9.0), Val::Px(6.0)),
+                padding: UiRect::axes(Val::Px(11.0), Val::Px(8.0)),
                 flex_direction: FlexDirection::Column,
                 row_gap: Val::Px(2.0),
-                border_radius: BorderRadius::all(Val::Px(9.0)),
-                border: UiRect::all(Val::Px(1.0)),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.06, 0.10, 0.18, 0.86)),
-            BorderColor::all(accent.with_alpha(0.45)),
         ))
         .with_children(|bx| {
             bx.spawn((
@@ -726,7 +728,7 @@ fn spawn_intel_box<M: Component>(
                     font_size: FontSize::Px(11.4),
                     ..default()
                 },
-                TextColor(Color::srgb(0.92, 0.96, 1.0)),
+                TextColor(Color::srgb(0.94, 0.96, 1.0)),
             ));
         });
 }
@@ -1005,7 +1007,7 @@ pub fn update_showroom_ui(
             Without<ShowroomCountPill>,
         ),
     >,
-    mut role_pill_q: Query<&mut BorderColor, (With<ShowroomRolePill>, Without<ShowroomChip>)>,
+    mut role_pill_q: Query<&mut ImageNode, (With<ShowroomRolePill>, Without<ShowroomChip>)>,
     mut stat_bar_q: Query<
         (&ShowroomStatFill, &mut Node),
         (
@@ -1016,7 +1018,7 @@ pub fn update_showroom_ui(
             Without<ShowroomCountPill>,
         ),
     >,
-    mut chip_q: Query<(&ShowroomChip, &mut BackgroundColor, &mut BorderColor)>,
+    mut chip_q: Query<(&ShowroomChip, &mut ImageNode), Without<ShowroomRolePill>>,
     mut texts: ShowroomTextQueries,
     mut aux: ShowroomAuxQueries,
     mut mode_q: ShowroomModeQueries,
@@ -1105,8 +1107,8 @@ pub fn update_showroom_ui(
             **t = winfo.role(is_de).to_string();
             col.0 = winfo.accent;
         }
-        if let Ok(mut border) = role_pill_q.single_mut() {
-            *border = BorderColor::all(winfo.accent.with_alpha(0.76));
+        if let Ok(mut img) = role_pill_q.single_mut() {
+            img.color = winfo.accent.mix(&Color::WHITE, 0.50);
         }
         if let Ok(mut sb_node) = sb_badge_q.single_mut() {
             sb_node.display = Display::Flex;
@@ -1210,12 +1212,12 @@ pub fn update_showroom_ui(
             col.0 = Color::srgb(0.62, 0.68, 0.80);
         }
     }
-    if let Ok(mut border) = role_pill_q.single_mut() {
-        *border = BorderColor::all(if unlocked {
-            info.accent.with_alpha(0.70)
+    if let Ok(mut img) = role_pill_q.single_mut() {
+        img.color = if unlocked {
+            info.accent.mix(&Color::WHITE, 0.50)
         } else {
-            Color::srgba(0.45, 0.52, 0.66, 0.45)
-        });
+            Color::srgb(0.64, 0.68, 0.76)
+        };
     }
 
     if let Ok(mut sb_node) = sb_badge_q.single_mut() {
@@ -1310,20 +1312,17 @@ pub fn update_showroom_ui(
         };
     }
 
-    for (chip, mut bg, mut border) in &mut chip_q {
+    for (chip, mut img) in &mut chip_q {
         let c_kind = crate::save::SHOWROOM_ENEMIES[chip.0];
         let c_open = profile.has_encountered_enemy(c_kind);
         let c_info = crate::save::enemy_showroom_info(c_kind);
-        if chip.0 == idx {
-            bg.0 = Color::srgb(0.18, 0.36, 0.56);
-            *border = BorderColor::all(Color::srgb(1.0, 0.88, 0.36));
+        img.color = if chip.0 == idx {
+            Color::srgb(1.0, 0.96, 0.72)
         } else if c_open {
-            bg.0 = Color::srgb(0.10, 0.16, 0.28);
-            *border = BorderColor::all(c_info.accent);
+            c_info.accent.mix(&Color::WHITE, 0.60)
         } else {
-            bg.0 = Color::srgb(0.06, 0.08, 0.14);
-            *border = BorderColor::all(Color::srgba(0.28, 0.34, 0.44, 0.48));
-        }
+            Color::srgb(0.58, 0.62, 0.70)
+        };
     }
 
     for (chip, mut text, mut color) in &mut aux.chip_text {

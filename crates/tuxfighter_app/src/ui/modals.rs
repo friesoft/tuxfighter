@@ -74,16 +74,15 @@ pub(crate) fn spawn_perk_draft_overlay(commands: &mut Commands, ui_assets: &UiAs
                     cards
                         .spawn((
                             PerkCardSlot(slot),
+                            super::sliced_chrome(ui_assets.chrome_card_frame.clone(), 22.0),
                             Node {
                                 width: Val::Px(176.0),
-                                min_height: Val::Px(186.0),
+                                min_height: Val::Px(188.0),
                                 flex_direction: FlexDirection::Column,
                                 justify_content: JustifyContent::FlexStart,
                                 align_items: AlignItems::Center,
                                 row_gap: Val::Px(8.0),
-                                padding: UiRect::all(Val::Px(12.0)),
-                                border: UiRect::all(Val::Px(2.5)),
-                                border_radius: BorderRadius::all(Val::Px(18.0)),
+                                padding: UiRect::all(Val::Px(14.0)),
                                 display: if slot < 3 {
                                     Display::Flex
                                 } else {
@@ -91,8 +90,6 @@ pub(crate) fn spawn_perk_draft_overlay(commands: &mut Commands, ui_assets: &UiAs
                                 },
                                 ..default()
                             },
-                            BorderColor::all(Color::srgba(1.0, 0.92, 0.55, 0.92)),
-                            BackgroundColor(Color::srgb(0.14, 0.56, 0.88)),
                         ))
                         .observe(
                             move |_click: On<PointerClick>,
@@ -117,29 +114,15 @@ pub(crate) fn spawn_perk_draft_overlay(commands: &mut Commands, ui_assets: &UiAs
                         )
                         .with_children(|card| {
                             card.spawn((
+                                PerkCardIcon(slot),
+                                ImageNode::new(ui_assets.perk_ricochet.clone()),
                                 Node {
                                     width: Val::Px(74.0),
                                     height: Val::Px(74.0),
-                                    justify_content: JustifyContent::Center,
-                                    align_items: AlignItems::Center,
-                                    border_radius: BorderRadius::all(Val::Px(18.0)),
-                                    border: UiRect::all(Val::Px(1.5)),
+                                    flex_shrink: 0.0,
                                     ..default()
                                 },
-                                BackgroundColor(Color::srgba(0.04, 0.08, 0.16, 0.72)),
-                                BorderColor::all(Color::srgba(1.0, 1.0, 1.0, 0.35)),
-                            ))
-                            .with_children(|frame| {
-                                frame.spawn((
-                                    PerkCardIcon(slot),
-                                    ImageNode::new(ui_assets.perk_ricochet.clone()),
-                                    Node {
-                                        width: Val::Px(64.0),
-                                        height: Val::Px(64.0),
-                                        ..default()
-                                    },
-                                ));
-                            });
+                            ));
 
                             card.spawn((
                                 PerkCardTitleText(slot),
@@ -157,7 +140,7 @@ pub(crate) fn spawn_perk_draft_overlay(commands: &mut Commands, ui_assets: &UiAs
                                     font_size: FontSize::Px(12.0),
                                     ..default()
                                 },
-                                TextColor(Color::srgb(0.95, 0.98, 1.0)),
+                                TextColor(Color::srgb(0.95, 0.96, 0.99)),
                             ));
                         });
                 }
@@ -167,7 +150,7 @@ pub(crate) fn spawn_perk_draft_overlay(commands: &mut Commands, ui_assets: &UiAs
 
 pub(crate) fn spawn_showcase_overlay(commands: &mut Commands, ui_assets: &UiAssets) {
     // Compact mid-battle Weapon / Boss mini-showroom card (stays open until dismissed;
-    // tapping the card or "3D SHOWROOM" opens the full interactive 3D Showroom).
+    // tapping the card or "SHOW DETAILS" opens the full interactive view).
     commands
         .spawn((
             ShowcaseOverlay,
@@ -191,18 +174,15 @@ pub(crate) fn spawn_showcase_overlay(commands: &mut Commands, ui_assets: &UiAsse
             root.spawn((
                 ShowcaseCard,
                 UiTransform::default(),
-                super::sliced_chrome(ui_assets.chrome_panel_dark.clone(), 20.0),
+                super::sliced_chrome_axes(ui_assets.chrome_panel_dark.clone(), 34.0, 32.0),
                 Node {
                     width: Val::Percent(88.0),
-                    max_width: Val::Px(370.0),
-                    padding: UiRect::all(Val::Px(14.0)),
+                    max_width: Val::Px(376.0),
+                    padding: UiRect::all(Val::Px(18.0)),
                     flex_direction: FlexDirection::Column,
                     row_gap: Val::Px(10.0),
-                    border: UiRect::all(Val::Px(2.0)),
-                    border_radius: BorderRadius::all(Val::Px(18.0)),
                     ..default()
                 },
-                BorderColor::all(Color::srgb(0.32, 0.88, 1.0)),
             ))
             .observe(
                 |_click: On<PointerClick>,
@@ -248,18 +228,15 @@ pub(crate) fn spawn_showcase_overlay(commands: &mut Commands, ui_assets: &UiAsse
                             font_size: FontSize::Px(11.5),
                             ..default()
                         },
-                        TextColor(Color::srgb(1.0, 0.86, 0.32)),
+                        TextColor(Color::srgb(1.0, 0.88, 0.38)),
                     ));
                     hdr.spawn((
                         ShowcaseRolePill,
-                        super::sliced_chrome(ui_assets.chrome_pill_badge.clone(), 10.0),
+                        super::sliced_chrome_axes(ui_assets.chrome_pill_badge.clone(), 22.0, 12.0),
                         Node {
-                            padding: UiRect::axes(Val::Px(9.0), Val::Px(2.0)),
-                            border: UiRect::all(Val::Px(1.0)),
-                            border_radius: BorderRadius::all(Val::Px(999.0)),
+                            padding: UiRect::axes(Val::Px(12.0), Val::Px(4.0)),
                             ..default()
                         },
-                        BorderColor::all(Color::srgba(0.98, 0.72, 0.24, 0.65)),
                     ))
                     .with_children(|pill| {
                         pill.spawn((
@@ -269,12 +246,12 @@ pub(crate) fn spawn_showcase_overlay(commands: &mut Commands, ui_assets: &UiAsse
                                 font_size: FontSize::Px(10.5),
                                 ..default()
                             },
-                            TextColor(Color::srgb(1.0, 0.86, 0.36)),
+                            TextColor(Color::srgb(1.0, 0.88, 0.40)),
                         ));
                     });
                 });
 
-                // Main horizontal preview: 72x72 painted portrait + name + concise description
+                // Main horizontal preview: 74x74 painted portrait + name + concise description
                 card.spawn(Node {
                     width: Val::Percent(100.0),
                     flex_direction: FlexDirection::Row,
@@ -287,8 +264,8 @@ pub(crate) fn spawn_showcase_overlay(commands: &mut Commands, ui_assets: &UiAsse
                         ShowcasePortraitImage,
                         ImageNode::new(ui_assets.weapon_sh_blaster.clone()),
                         Node {
-                            width: Val::Px(72.0),
-                            height: Val::Px(72.0),
+                            width: Val::Px(74.0),
+                            height: Val::Px(74.0),
                             flex_shrink: 0.0,
                             ..default()
                         },
@@ -317,12 +294,12 @@ pub(crate) fn spawn_showcase_overlay(commands: &mut Commands, ui_assets: &UiAsse
                                 font_size: FontSize::Px(11.5),
                                 ..default()
                             },
-                            TextColor(Color::srgb(0.90, 0.94, 1.0)),
+                            TextColor(Color::srgb(0.92, 0.95, 1.0)),
                         ));
                     });
                 });
 
-                // Action buttons: 3D SHOWROOM + CONTINUE
+                // Action buttons: SHOW DETAILS + CONTINUE
                 card.spawn(Node {
                     width: Val::Percent(100.0),
                     flex_direction: FlexDirection::Row,
@@ -333,7 +310,11 @@ pub(crate) fn spawn_showcase_overlay(commands: &mut Commands, ui_assets: &UiAsse
                 })
                 .with_children(|btns| {
                     btns.spawn((
-                        super::sliced_chrome(ui_assets.chrome_btn_secondary.clone(), 12.0),
+                        super::sliced_chrome_axes(
+                            ui_assets.chrome_btn_secondary.clone(),
+                            24.0,
+                            16.0,
+                        ),
                         Node {
                             flex_grow: 1.0,
                             justify_content: JustifyContent::Center,
@@ -381,7 +362,7 @@ pub(crate) fn spawn_showcase_overlay(commands: &mut Commands, ui_assets: &UiAsse
                     });
 
                     btns.spawn((
-                        super::sliced_chrome(ui_assets.chrome_btn_primary.clone(), 12.0),
+                        super::sliced_chrome_axes(ui_assets.chrome_btn_primary.clone(), 24.0, 16.0),
                         Node {
                             flex_grow: 1.0,
                             justify_content: JustifyContent::Center,
@@ -464,17 +445,14 @@ pub(crate) fn spawn_match_overlay(commands: &mut Commands, ui_assets: &UiAssets)
             overlay
                 .spawn((
                     VictoryDebriefBox,
+                    super::sliced_chrome_axes(ui_assets.chrome_panel_dark.clone(), 34.0, 32.0),
                     Node {
                         width: Val::Percent(94.0),
                         max_width: Val::Px(640.0),
-                        padding: UiRect::all(Val::Px(14.0)),
-                        border_radius: BorderRadius::all(Val::Px(14.0)),
-                        border: UiRect::all(Val::Px(1.5)),
+                        padding: UiRect::all(Val::Px(18.0)),
                         display: Display::None,
                         ..default()
                     },
-                    BackgroundColor(Color::srgba(0.06, 0.12, 0.22, 0.94)),
-                    BorderColor::all(Color::srgba(0.32, 0.86, 1.0, 0.65)),
                 ))
                 .with_children(|box_node| {
                     box_node.spawn((
@@ -484,19 +462,19 @@ pub(crate) fn spawn_match_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                             font_size: FontSize::Px(12.5),
                             ..default()
                         },
-                        TextColor(Color::srgb(0.88, 0.94, 1.0)),
+                        TextColor(Color::srgb(0.92, 0.95, 1.0)),
                     ));
                 });
 
-            // Post-Stage Mini Enemy Showroom (click any enemy to open full 3D Showroom for it!)
+            // Post-Stage Mini Enemy & Weapon Strip (click any card to open full details!)
             overlay
                 .spawn((
                     StageMiniShowroomBox,
-                    super::sliced_chrome(ui_assets.chrome_panel_dark.clone(), 18.0),
+                    super::sliced_chrome_axes(ui_assets.chrome_panel_dark.clone(), 34.0, 32.0),
                     Node {
                         width: Val::Percent(94.0),
                         max_width: Val::Px(640.0),
-                        padding: UiRect::all(Val::Px(12.0)),
+                        padding: UiRect::all(Val::Px(16.0)),
                         flex_direction: FlexDirection::Column,
                         row_gap: Val::Px(8.0),
                         display: Display::None,
@@ -511,7 +489,7 @@ pub(crate) fn spawn_match_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                             font_size: FontSize::Px(12.0),
                             ..default()
                         },
-                        TextColor(Color::srgb(0.68, 0.92, 1.0)),
+                        TextColor(Color::srgb(0.76, 0.92, 1.0)),
                     ));
 
                     mini.spawn((
@@ -553,20 +531,17 @@ pub(crate) fn spawn_match_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                             strip
                                 .spawn((
                                     StageMiniEnemyCard(slot),
+                                    super::sliced_chrome(ui_assets.chrome_card_frame.clone(), 16.0),
                                     Node {
-                                        width: Val::Px(88.0),
-                                        padding: UiRect::all(Val::Px(7.0)),
+                                        width: Val::Px(92.0),
+                                        padding: UiRect::all(Val::Px(9.0)),
                                         flex_direction: FlexDirection::Column,
                                         align_items: AlignItems::Center,
                                         row_gap: Val::Px(4.0),
-                                        border: UiRect::all(Val::Px(1.8)),
-                                        border_radius: BorderRadius::all(Val::Px(12.0)),
                                         flex_shrink: 0.0,
                                         display: Display::None,
                                         ..default()
                                     },
-                                    BackgroundColor(Color::srgba(0.08, 0.13, 0.24, 0.94)),
-                                    BorderColor::all(Color::srgba(0.40, 0.65, 0.92, 0.65)),
                                 ))
                                 .observe(
                                     move |_click: On<PointerClick>,
@@ -605,7 +580,7 @@ pub(crate) fn spawn_match_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                         }
                     });
 
-                    // Newly gathered weapons strip (click any weapon to open the full 3D Weapon Showroom!)
+                    // Newly gathered weapons strip (click any weapon to open details!)
                     mini.spawn((
                         StageMiniWeaponsBox,
                         Node {
@@ -625,7 +600,7 @@ pub(crate) fn spawn_match_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                                 font_size: FontSize::Px(12.0),
                                 ..default()
                             },
-                            TextColor(Color::srgb(1.0, 0.86, 0.36)),
+                            TextColor(Color::srgb(1.0, 0.88, 0.38)),
                         ));
                         wbox.spawn((
                             StageMiniWeaponsStrip,
@@ -666,20 +641,20 @@ pub(crate) fn spawn_match_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                                 strip
                                     .spawn((
                                         StageMiniWeaponCard(slot),
+                                        super::sliced_chrome(
+                                            ui_assets.chrome_card_frame.clone(),
+                                            16.0,
+                                        ),
                                         Node {
-                                            width: Val::Px(88.0),
-                                            padding: UiRect::all(Val::Px(7.0)),
+                                            width: Val::Px(92.0),
+                                            padding: UiRect::all(Val::Px(9.0)),
                                             flex_direction: FlexDirection::Column,
                                             align_items: AlignItems::Center,
                                             row_gap: Val::Px(4.0),
-                                            border: UiRect::all(Val::Px(1.8)),
-                                            border_radius: BorderRadius::all(Val::Px(12.0)),
                                             flex_shrink: 0.0,
                                             display: Display::None,
                                             ..default()
                                         },
-                                        BackgroundColor(Color::srgba(0.10, 0.14, 0.26, 0.94)),
-                                        BorderColor::all(Color::srgba(0.98, 0.78, 0.30, 0.75)),
                                     ))
                                     .observe(
                                         move |_click: On<PointerClick>,
@@ -738,18 +713,15 @@ pub(crate) fn spawn_match_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                 .with_children(|row| {
                     for idx in 0..3 {
                         row.spawn((
+                            super::sliced_chrome(ui_assets.chrome_card_frame.clone(), 20.0),
                             Node {
-                                width: Val::Px(210.0),
-                                padding: UiRect::axes(Val::Px(12.0), Val::Px(10.0)),
-                                border_radius: BorderRadius::all(Val::Px(14.0)),
-                                border: UiRect::all(Val::Px(1.8)),
+                                width: Val::Px(216.0),
+                                padding: UiRect::axes(Val::Px(14.0), Val::Px(12.0)),
                                 flex_direction: FlexDirection::Row,
                                 align_items: AlignItems::Center,
                                 column_gap: Val::Px(10.0),
                                 ..default()
                             },
-                            BackgroundColor(Color::srgb(0.14, 0.30, 0.62)),
-                            BorderColor::all(Color::srgba(0.62, 0.88, 1.0, 0.72)),
                         ))
                         .observe(
                             move |_click: On<PointerClick>, mut queue: ResMut<StageActionQueue>| {
@@ -761,8 +733,8 @@ pub(crate) fn spawn_match_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                                 DraftModuleIcon(idx),
                                 ImageNode::new(ui_assets.perk_ricochet.clone()),
                                 Node {
-                                    width: Val::Px(40.0),
-                                    height: Val::Px(40.0),
+                                    width: Val::Px(42.0),
+                                    height: Val::Px(42.0),
                                     flex_shrink: 0.0,
                                     ..default()
                                 },
@@ -791,14 +763,13 @@ pub(crate) fn spawn_match_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                 .with_children(|row| {
                     row.spawn((
                         NextStageButton,
+                        super::sliced_chrome_axes(ui_assets.chrome_btn_primary.clone(), 24.0, 16.0),
                         Node {
-                            padding: UiRect::axes(Val::Px(20.0), Val::Px(12.0)),
-                            border_radius: BorderRadius::all(Val::Px(12.0)),
+                            padding: UiRect::axes(Val::Px(22.0), Val::Px(12.0)),
                             align_items: AlignItems::Center,
                             column_gap: Val::Px(7.0),
                             ..default()
                         },
-                        BackgroundColor(Color::srgb(0.16, 0.78, 0.44)),
                     ))
                     .observe(
                         |_click: On<PointerClick>,
@@ -835,12 +806,15 @@ pub(crate) fn spawn_match_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                     });
 
                     row.spawn((
+                        super::sliced_chrome_axes(
+                            ui_assets.chrome_btn_secondary.clone(),
+                            24.0,
+                            16.0,
+                        ),
                         Node {
-                            padding: UiRect::axes(Val::Px(20.0), Val::Px(12.0)),
-                            border_radius: BorderRadius::all(Val::Px(12.0)),
+                            padding: UiRect::axes(Val::Px(22.0), Val::Px(12.0)),
                             ..default()
                         },
-                        BackgroundColor(Color::srgb(0.14, 0.58, 0.94)),
                     ))
                     .observe(
                         |_click: On<PointerClick>, mut queue: ResMut<StageActionQueue>| {
@@ -860,12 +834,11 @@ pub(crate) fn spawn_match_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                     });
 
                     row.spawn((
+                        super::sliced_chrome_axes(ui_assets.chrome_btn_gold.clone(), 24.0, 16.0),
                         Node {
-                            padding: UiRect::axes(Val::Px(20.0), Val::Px(12.0)),
-                            border_radius: BorderRadius::all(Val::Px(12.0)),
+                            padding: UiRect::axes(Val::Px(22.0), Val::Px(12.0)),
                             ..default()
                         },
-                        BackgroundColor(Color::srgb(0.32, 0.26, 0.62)),
                     ))
                     .observe(
                         |_click: On<PointerClick>, mut queue: ResMut<StageActionQueue>| {
@@ -880,17 +853,16 @@ pub(crate) fn spawn_match_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                                 font_size: FontSize::Px(16.0),
                                 ..default()
                             },
-                            TextColor(Color::WHITE),
+                            TextColor(Color::srgb(0.16, 0.08, 0.02)),
                         ));
                     });
 
                     row.spawn((
+                        super::sliced_chrome_axes(ui_assets.chrome_btn_danger.clone(), 24.0, 16.0),
                         Node {
-                            padding: UiRect::axes(Val::Px(20.0), Val::Px(12.0)),
-                            border_radius: BorderRadius::all(Val::Px(12.0)),
+                            padding: UiRect::axes(Val::Px(22.0), Val::Px(12.0)),
                             ..default()
                         },
-                        BackgroundColor(Color::srgb(0.48, 0.22, 0.28)),
                     ))
                     .observe(
                         |_click: On<PointerClick>, mut queue: ResMut<StageActionQueue>| {
@@ -912,7 +884,7 @@ pub(crate) fn spawn_match_overlay(commands: &mut Commands, ui_assets: &UiAssets)
         });
 }
 
-pub(crate) fn spawn_intro_modal(commands: &mut Commands) {
+pub(crate) fn spawn_intro_modal(commands: &mut Commands, ui_assets: &UiAssets) {
     commands
         .spawn((
             IntroOverlay,
@@ -932,20 +904,17 @@ pub(crate) fn spawn_intro_modal(commands: &mut Commands) {
         .with_children(|backdrop| {
             backdrop
                 .spawn((
+                    super::sliced_chrome_axes(ui_assets.chrome_panel_dark.clone(), 34.0, 32.0),
                     Node {
                         width: Val::Percent(92.0),
                         max_width: Val::Px(540.0),
                         max_height: Val::Vh(86.0),
-                        padding: UiRect::all(Val::Px(22.0)),
+                        padding: UiRect::all(Val::Px(24.0)),
                         flex_direction: FlexDirection::Column,
                         align_items: AlignItems::Center,
                         row_gap: Val::Px(14.0),
-                        border_radius: BorderRadius::all(Val::Px(18.0)),
-                        border: UiRect::all(Val::Px(2.0)),
                         ..default()
                     },
-                    BackgroundColor(Color::srgba(0.06, 0.11, 0.20, 0.98)),
-                    BorderColor::all(Color::srgb(0.32, 0.88, 1.0)),
                 ))
                 .with_children(|card| {
                     card.spawn((
@@ -990,7 +959,7 @@ pub(crate) fn spawn_intro_modal(commands: &mut Commands) {
                                 font_size: FontSize::Px(14.0),
                                 ..default()
                             },
-                            TextColor(Color::srgb(0.90, 0.94, 1.0)),
+                            TextColor(Color::srgb(0.92, 0.95, 1.0)),
                         ));
                     });
                     card.spawn(Node {
@@ -1003,12 +972,15 @@ pub(crate) fn spawn_intro_modal(commands: &mut Commands) {
                     })
                     .with_children(|row| {
                         row.spawn((
+                            super::sliced_chrome_axes(
+                                ui_assets.chrome_btn_primary.clone(),
+                                24.0,
+                                16.0,
+                            ),
                             Node {
                                 padding: UiRect::axes(Val::Px(24.0), Val::Px(12.0)),
-                                border_radius: BorderRadius::all(Val::Px(11.0)),
                                 ..default()
                             },
-                            BackgroundColor(Color::srgb(0.14, 0.66, 0.39)),
                         ))
                         .observe(
                             |_click: On<PointerClick>,
@@ -1034,14 +1006,15 @@ pub(crate) fn spawn_intro_modal(commands: &mut Commands) {
                         });
 
                         row.spawn((
+                            super::sliced_chrome_axes(
+                                ui_assets.chrome_btn_secondary.clone(),
+                                24.0,
+                                16.0,
+                            ),
                             Node {
-                                padding: UiRect::axes(Val::Px(20.0), Val::Px(12.0)),
-                                border_radius: BorderRadius::all(Val::Px(11.0)),
-                                border: UiRect::all(Val::Px(1.5)),
+                                padding: UiRect::axes(Val::Px(22.0), Val::Px(12.0)),
                                 ..default()
                             },
-                            BorderColor::all(Color::srgb(0.36, 0.52, 0.72)),
-                            BackgroundColor(Color::srgb(0.14, 0.20, 0.30)),
                         ))
                         .observe(
                             |_click: On<PointerClick>,
@@ -1087,19 +1060,16 @@ pub(crate) fn spawn_distro_wheel_modal(commands: &mut Commands, ui_assets: &UiAs
         .with_children(|backdrop| {
             backdrop
                 .spawn((
+                    super::sliced_chrome_axes(ui_assets.chrome_panel_dark.clone(), 34.0, 32.0),
                     Node {
                         width: Val::Percent(92.0),
                         max_width: Val::Px(540.0),
-                        padding: UiRect::all(Val::Px(20.0)),
+                        padding: UiRect::all(Val::Px(22.0)),
                         flex_direction: FlexDirection::Column,
                         align_items: AlignItems::Center,
                         row_gap: Val::Px(12.0),
-                        border_radius: BorderRadius::all(Val::Px(18.0)),
-                        border: UiRect::all(Val::Px(2.0)),
                         ..default()
                     },
-                    BackgroundColor(Color::srgba(0.06, 0.11, 0.20, 0.98)),
-                    BorderColor::all(Color::srgb(0.32, 0.86, 1.0)),
                 ))
                 .with_children(|card| {
                     card.spawn((
@@ -1123,12 +1093,15 @@ pub(crate) fn spawn_distro_wheel_modal(commands: &mut Commands, ui_assets: &UiAs
                         for path in EditorPath::ALL {
                             row.spawn((
                                 EditorPathBtn(path),
+                                super::sliced_chrome_axes(
+                                    ui_assets.chrome_pill_badge.clone(),
+                                    22.0,
+                                    12.0,
+                                ),
                                 Node {
-                                    padding: UiRect::axes(Val::Px(14.0), Val::Px(9.0)),
-                                    border_radius: BorderRadius::all(Val::Px(10.0)),
+                                    padding: UiRect::axes(Val::Px(16.0), Val::Px(9.0)),
                                     ..default()
                                 },
-                                BackgroundColor(Color::srgb(0.14, 0.20, 0.34)),
                             ))
                             .observe(
                                 move |_click: On<PointerClick>,
@@ -1159,7 +1132,7 @@ pub(crate) fn spawn_distro_wheel_modal(commands: &mut Commands, ui_assets: &UiAs
                             font_size: FontSize::Px(13.0),
                             ..default()
                         },
-                        TextColor(Color::srgb(0.76, 0.92, 1.0)),
+                        TextColor(Color::srgb(0.84, 0.92, 1.0)),
                     ));
 
                     // Pointer arrow above the spinning 6-slice Distro Wheel!
@@ -1204,12 +1177,15 @@ pub(crate) fn spawn_distro_wheel_modal(commands: &mut Commands, ui_assets: &UiAs
                     })
                     .with_children(|row| {
                         row.spawn((
+                            super::sliced_chrome_axes(
+                                ui_assets.chrome_btn_gold.clone(),
+                                24.0,
+                                16.0,
+                            ),
                             Node {
-                                padding: UiRect::axes(Val::Px(18.0), Val::Px(11.0)),
-                                border_radius: BorderRadius::all(Val::Px(12.0)),
+                                padding: UiRect::axes(Val::Px(20.0), Val::Px(11.0)),
                                 ..default()
                             },
-                            BackgroundColor(Color::srgb(0.86, 0.50, 0.14)),
                         ))
                         .observe(
                             |_click: On<PointerClick>,
@@ -1227,17 +1203,20 @@ pub(crate) fn spawn_distro_wheel_modal(commands: &mut Commands, ui_assets: &UiAs
                                     font_size: FontSize::Px(14.0),
                                     ..default()
                                 },
-                                TextColor(Color::WHITE),
+                                TextColor(Color::srgb(0.16, 0.08, 0.02)),
                             ));
                         });
 
                         row.spawn((
+                            super::sliced_chrome_axes(
+                                ui_assets.chrome_btn_primary.clone(),
+                                24.0,
+                                16.0,
+                            ),
                             Node {
-                                padding: UiRect::axes(Val::Px(22.0), Val::Px(11.0)),
-                                border_radius: BorderRadius::all(Val::Px(12.0)),
+                                padding: UiRect::axes(Val::Px(24.0), Val::Px(11.0)),
                                 ..default()
                             },
-                            BackgroundColor(Color::srgb(0.14, 0.76, 0.44)),
                         ))
                         .observe(
                             |_click: On<PointerClick>, mut wheel: ResMut<DistroWheelModal>| {
@@ -1311,7 +1290,7 @@ pub struct MiniShowroomQueries<'w, 's> {
         (
             &'static StageMiniEnemyCard,
             &'static mut Node,
-            &'static mut BorderColor,
+            &'static mut ImageNode,
         ),
         (
             Without<StageMiniShowroomBox>,
@@ -1322,13 +1301,21 @@ pub struct MiniShowroomQueries<'w, 's> {
             Without<NextStageButton>,
             Without<DraftModuleRow>,
             Without<StageMiniWeaponCard>,
+            Without<StageMiniEnemyPortrait>,
+            Without<StageMiniWeaponPortrait>,
+            Without<DraftModuleIcon>,
         ),
     >,
     pub portrait_q: Query<
         'w,
         's,
         (&'static StageMiniEnemyPortrait, &'static mut ImageNode),
-        (Without<DraftModuleIcon>, Without<StageMiniWeaponPortrait>),
+        (
+            Without<DraftModuleIcon>,
+            Without<StageMiniWeaponPortrait>,
+            Without<StageMiniEnemyCard>,
+            Without<StageMiniWeaponCard>,
+        ),
     >,
     pub name_q: Query<
         'w,
@@ -1381,7 +1368,7 @@ pub struct MiniShowroomQueries<'w, 's> {
         (
             &'static StageMiniWeaponCard,
             &'static mut Node,
-            &'static mut BorderColor,
+            &'static mut ImageNode,
         ),
         (
             Without<StageMiniShowroomBox>,
@@ -1392,13 +1379,21 @@ pub struct MiniShowroomQueries<'w, 's> {
             Without<NextStageButton>,
             Without<DraftModuleRow>,
             Without<StageMiniEnemyCard>,
+            Without<StageMiniEnemyPortrait>,
+            Without<StageMiniWeaponPortrait>,
+            Without<DraftModuleIcon>,
         ),
     >,
     pub weapon_portrait_q: Query<
         'w,
         's,
         (&'static StageMiniWeaponPortrait, &'static mut ImageNode),
-        (Without<DraftModuleIcon>, Without<StageMiniEnemyPortrait>),
+        (
+            Without<DraftModuleIcon>,
+            Without<StageMiniEnemyPortrait>,
+            Without<StageMiniEnemyCard>,
+            Without<StageMiniWeaponCard>,
+        ),
     >,
     pub weapon_name_q: Query<
         'w,
@@ -1421,6 +1416,8 @@ pub struct MiniShowroomQueries<'w, 's> {
         (
             Without<StageMiniEnemyPortrait>,
             Without<StageMiniWeaponPortrait>,
+            Without<StageMiniEnemyCard>,
+            Without<StageMiniWeaponCard>,
         ),
     >,
 }
@@ -1613,10 +1610,10 @@ pub fn update_overlay_and_toasts(
                     )
                 };
             }
-            for (card, mut node, mut border) in &mut mini.card_q {
+            for (card, mut node, mut img) in &mut mini.card_q {
                 if let Some(&kind) = res.stats.stage_enemies.get(card.0) {
                     node.display = Display::Flex;
-                    *border = BorderColor::all(enemy_showroom_info(kind).accent.with_alpha(0.82));
+                    img.color = enemy_showroom_info(kind).accent.mix(&Color::WHITE, 0.62);
                 } else {
                     node.display = Display::None;
                 }
@@ -1653,11 +1650,10 @@ pub fn update_overlay_and_toasts(
                         )
                     };
                 }
-                for (card, mut node, mut border) in &mut mini.weapon_card_q {
+                for (card, mut node, mut img) in &mut mini.weapon_card_q {
                     if let Some(&weapon) = res.stats.stage_weapons.get(card.0) {
                         node.display = Display::Flex;
-                        *border =
-                            BorderColor::all(weapon_showroom_info(weapon).accent.with_alpha(0.85));
+                        img.color = weapon_showroom_info(weapon).accent.mix(&Color::WHITE, 0.65);
                     } else {
                         node.display = Display::None;
                     }
@@ -1779,11 +1775,36 @@ pub struct ShowcaseRes<'w> {
 #[allow(clippy::type_complexity)]
 pub struct ShowcaseCardQueries<'w, 's> {
     pub overlay_q: Query<'w, 's, &'static mut Node, With<ShowcaseOverlay>>,
-    pub card_q:
-        Query<'w, 's, (&'static mut UiTransform, &'static mut BorderColor), With<ShowcaseCard>>,
-    pub role_pill_q:
-        Query<'w, 's, &'static mut BorderColor, (With<ShowcaseRolePill>, Without<ShowcaseCard>)>,
-    pub portrait_q: Query<'w, 's, &'static mut ImageNode, With<ShowcasePortraitImage>>,
+    pub card_q: Query<
+        'w,
+        's,
+        (&'static mut UiTransform, &'static mut ImageNode),
+        (
+            With<ShowcaseCard>,
+            Without<ShowcaseRolePill>,
+            Without<ShowcasePortraitImage>,
+        ),
+    >,
+    pub role_pill_q: Query<
+        'w,
+        's,
+        &'static mut ImageNode,
+        (
+            With<ShowcaseRolePill>,
+            Without<ShowcaseCard>,
+            Without<ShowcasePortraitImage>,
+        ),
+    >,
+    pub portrait_q: Query<
+        'w,
+        's,
+        &'static mut ImageNode,
+        (
+            With<ShowcasePortraitImage>,
+            Without<ShowcaseCard>,
+            Without<ShowcaseRolePill>,
+        ),
+    >,
 }
 
 #[derive(bevy::ecs::system::SystemParam)]
@@ -1935,12 +1956,12 @@ pub fn update_showcase_popup(
         None => Color::srgb(0.28, 0.92, 1.0),
     };
 
-    if let Ok((mut tf, mut border)) = cards.card_q.single_mut() {
+    if let Ok((mut tf, mut img)) = cards.card_q.single_mut() {
         tf.scale = Vec2::splat(zoom);
-        *border = BorderColor::all(accent_color);
+        img.color = accent_color.mix(&Color::WHITE, 0.72);
     }
-    if let Ok(mut role_border) = cards.role_pill_q.single_mut() {
-        *role_border = BorderColor::all(accent_color.with_alpha(0.75));
+    if let Ok(mut role_img) = cards.role_pill_q.single_mut() {
+        role_img.color = accent_color.mix(&Color::WHITE, 0.55);
     }
     if let Ok(mut insp) = texts.inspect_q.single_mut() {
         **insp = if is_de { "DETAILS" } else { "SHOW DETAILS" }.to_string();
@@ -2061,7 +2082,7 @@ pub fn update_intro_and_distro_wheel(
     >,
     mut wheel_overlay_q: Query<&mut Node, (With<DistroWheelOverlay>, Without<IntroOverlay>)>,
     mut wheel_graphic_q: Query<&mut UiTransform, With<DistroWheelGraphic>>,
-    mut path_btns_q: Query<(&EditorPathBtn, &mut BackgroundColor)>,
+    mut path_btns_q: Query<(&EditorPathBtn, &mut ImageNode)>,
     mut path_bonus_q: Query<
         &mut Text,
         (
@@ -2154,11 +2175,11 @@ pub fn update_intro_and_distro_wheel(
     }
 
     let active_path = res.upgrades.editor_path;
-    for (btn, mut bg) in &mut path_btns_q {
-        bg.0 = if btn.0 == active_path {
-            Color::srgb(0.16, 0.62, 0.92)
+    for (btn, mut img) in &mut path_btns_q {
+        img.color = if btn.0 == active_path {
+            Color::srgb(1.0, 0.96, 0.72)
         } else {
-            Color::srgb(0.14, 0.20, 0.34)
+            Color::srgb(0.68, 0.74, 0.84)
         };
     }
 
@@ -2224,10 +2245,10 @@ pub fn update_perk_draft_and_fun_ui(
         ),
     >,
     mut card_slot_q: Query<
-        (&PerkCardSlot, &mut Node, &mut BackgroundColor),
-        Without<PerkDraftOverlay>,
+        (&PerkCardSlot, &mut Node, &mut ImageNode),
+        (Without<PerkDraftOverlay>, Without<PerkCardIcon>),
     >,
-    mut card_icon_q: Query<(&PerkCardIcon, &mut ImageNode)>,
+    mut card_icon_q: Query<(&PerkCardIcon, &mut ImageNode), Without<PerkCardSlot>>,
     mut card_title_q: Query<
         (&PerkCardTitleText, &mut Text),
         (
@@ -2332,11 +2353,11 @@ pub fn update_perk_draft_and_fun_ui(
         };
     }
 
-    for (slot, mut node, mut bg) in &mut card_slot_q {
+    for (slot, mut node, mut img) in &mut card_slot_q {
         if let Some(&kind) = res.draft.choices.get(slot.0) {
             node.display = Display::Flex;
             let (r, g, b) = kind.card_rgb();
-            bg.0 = Color::srgb(r, g, b);
+            img.color = Color::srgb(r, g, b).mix(&Color::WHITE, 0.58);
         } else {
             node.display = Display::None;
         }

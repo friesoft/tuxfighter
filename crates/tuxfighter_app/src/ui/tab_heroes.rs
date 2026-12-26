@@ -29,20 +29,17 @@ pub(crate) fn spawn_tab_heroes(scroll: &mut ChildSpawnerCommands, ui_assets: &Ui
         .with_children(|col| {
             // Active Team-Up Synergy Banner + Quick Partner Cycle button.
             col.spawn((
+                super::sliced_chrome_axes(ui_assets.chrome_panel_accent.clone(), 36.0, 20.0),
                 Node {
                     width: Val::Percent(100.0),
-                    padding: UiRect::axes(Val::Px(12.0), Val::Px(10.0)),
+                    padding: UiRect::axes(Val::Px(14.0), Val::Px(11.0)),
                     justify_content: JustifyContent::SpaceBetween,
                     align_items: AlignItems::Center,
                     flex_wrap: FlexWrap::Wrap,
                     column_gap: Val::Px(8.0),
                     row_gap: Val::Px(6.0),
-                    border: UiRect::all(Val::Px(1.5)),
-                    border_radius: BorderRadius::all(Val::Px(12.0)),
                     ..default()
                 },
-                BorderColor::all(Color::srgba(1.0, 0.72, 0.24, 0.78)),
-                BackgroundColor(Color::srgba(0.18, 0.14, 0.08, 0.85)),
             ))
             .with_children(|banner| {
                 banner.spawn((
@@ -65,7 +62,7 @@ pub(crate) fn spawn_tab_heroes(scroll: &mut ChildSpawnerCommands, ui_assets: &Ui
                         spawn_localized_btn(
                             btns,
                             UiKey::CyclePartner,
-                            Color::srgb(0.76, 0.42, 0.14),
+                            ui_assets.chrome_btn_primary.clone(),
                             |_click: On<PointerClick>,
                              mut profile: ResMut<SaveProfile>,
                              mut loadout: ResMut<HeroLoadout>| {
@@ -87,14 +84,14 @@ pub(crate) fn spawn_tab_heroes(scroll: &mut ChildSpawnerCommands, ui_assets: &Ui
                             },
                         );
                         spawn_localized_btn(
-                        btns,
-                        UiKey::BuildWheelBtn,
-                        Color::srgb(0.18, 0.42, 0.66),
-                        |_click: On<PointerClick>,
-                         mut wheel: ResMut<super::DistroWheelModal>| {
-                            wheel.open = true;
-                        },
-                    );
+                            btns,
+                            UiKey::BuildWheelBtn,
+                            ui_assets.chrome_btn_secondary.clone(),
+                            |_click: On<PointerClick>,
+                             mut wheel: ResMut<super::DistroWheelModal>| {
+                                wheel.open = true;
+                            },
+                        );
                     });
             });
 
@@ -112,19 +109,16 @@ pub(crate) fn spawn_tab_heroes(scroll: &mut ChildSpawnerCommands, ui_assets: &Ui
                     roster
                         .spawn((
                             HeroRosterCard(hero),
+                            super::sliced_chrome(ui_assets.chrome_card_frame.clone(), 22.0),
                             Node {
                                 flex_grow: 1.0,
                                 flex_basis: Val::Px(185.0),
                                 min_width: Val::Px(150.0),
-                                padding: UiRect::all(Val::Px(10.0)),
+                                padding: UiRect::all(Val::Px(12.0)),
                                 flex_direction: FlexDirection::Column,
                                 row_gap: Val::Px(5.0),
-                                border: UiRect::all(Val::Px(2.0)),
-                                border_radius: BorderRadius::all(Val::Px(12.0)),
                                 ..default()
                             },
-                            BorderColor::all(accent),
-                            BackgroundColor(Color::srgb(0.09, 0.14, 0.24)),
                         ))
                         .observe(
                             move |_click: On<PointerClick>,
@@ -162,8 +156,8 @@ pub(crate) fn spawn_tab_heroes(scroll: &mut ChildSpawnerCommands, ui_assets: &Ui
                                 top.spawn((
                                     ImageNode::new(ui_assets.hero_portrait(hero)),
                                     Node {
-                                        width: Val::Px(46.0),
-                                        height: Val::Px(46.0),
+                                        width: Val::Px(48.0),
+                                        height: Val::Px(48.0),
                                         flex_shrink: 0.0,
                                         ..default()
                                     },
@@ -174,7 +168,7 @@ pub(crate) fn spawn_tab_heroes(scroll: &mut ChildSpawnerCommands, ui_assets: &Ui
                                         font_size: FontSize::Px(14.5),
                                         ..default()
                                     },
-                                    TextColor(Color::WHITE),
+                                    TextColor(accent.mix(&Color::WHITE, 0.55)),
                                 ));
                             });
                             card.spawn((
@@ -208,22 +202,19 @@ pub(crate) fn spawn_tab_heroes(scroll: &mut ChildSpawnerCommands, ui_assets: &Ui
             })
             .with_children(|hats| {
                 for hat in TuxHatStyle::ALL {
-                    let accent = hat_accent_color(hat);
+                    let _accent = hat_accent_color(hat);
                     hats.spawn((
                         HatCard(hat),
+                        super::sliced_chrome(ui_assets.chrome_card_frame.clone(), 16.0),
                         Node {
                             flex_grow: 1.0,
                             flex_basis: Val::Px(155.0),
                             min_width: Val::Px(135.0),
-                            padding: UiRect::axes(Val::Px(10.0), Val::Px(8.0)),
+                            padding: UiRect::axes(Val::Px(12.0), Val::Px(9.0)),
                             flex_direction: FlexDirection::Column,
                             row_gap: Val::Px(3.0),
-                            border: UiRect::all(Val::Px(1.8)),
-                            border_radius: BorderRadius::all(Val::Px(11.0)),
                             ..default()
                         },
-                        BorderColor::all(accent),
-                        BackgroundColor(Color::srgb(0.09, 0.13, 0.22)),
                     ))
                     .observe(
                         move |_click: On<PointerClick>, mut profile: ResMut<SaveProfile>| {
@@ -269,16 +260,17 @@ pub(crate) fn spawn_tab_heroes(scroll: &mut ChildSpawnerCommands, ui_assets: &Ui
                     scarves
                         .spawn((
                             ScarfCard(scarf),
+                            super::sliced_chrome_axes(
+                                ui_assets.chrome_pill_badge.clone(),
+                                22.0,
+                                12.0,
+                            ),
                             Node {
-                                padding: UiRect::axes(Val::Px(10.0), Val::Px(7.0)),
+                                padding: UiRect::axes(Val::Px(12.0), Val::Px(7.0)),
                                 align_items: AlignItems::Center,
                                 column_gap: Val::Px(7.0),
-                                border: UiRect::all(Val::Px(1.8)),
-                                border_radius: BorderRadius::all(Val::Px(10.0)),
                                 ..default()
                             },
-                            BorderColor::all(swatch_col),
-                            BackgroundColor(Color::srgb(0.09, 0.14, 0.23)),
                         ))
                         .observe(
                             move |_click: On<PointerClick>, mut profile: ResMut<SaveProfile>| {
@@ -332,7 +324,7 @@ pub fn sync_visual_heroes_and_cosmetics(
         ),
     >,
     mut hero_card_q: Query<
-        (&HeroRosterCard, &mut BackgroundColor),
+        (&HeroRosterCard, &mut ImageNode),
         (Without<HatCard>, Without<ScarfCard>),
     >,
     mut hero_badge_q: Query<
@@ -344,7 +336,7 @@ pub fn sync_visual_heroes_and_cosmetics(
         ),
     >,
     mut hat_card_q: Query<
-        (&HatCard, &mut BackgroundColor),
+        (&HatCard, &mut ImageNode),
         (Without<HeroRosterCard>, Without<ScarfCard>),
     >,
     mut hat_text_q: Query<
@@ -356,7 +348,7 @@ pub fn sync_visual_heroes_and_cosmetics(
         ),
     >,
     mut scarf_card_q: Query<
-        (&ScarfCard, &mut BackgroundColor),
+        (&ScarfCard, &mut ImageNode),
         (Without<HeroRosterCard>, Without<HatCard>),
     >,
     mut scarf_text_q: Query<
@@ -387,16 +379,16 @@ pub fn sync_visual_heroes_and_cosmetics(
         );
     }
 
-    for (card, mut bg) in &mut hero_card_q {
+    for (card, mut img) in &mut hero_card_q {
         let hero = card.0;
-        bg.0 = if loadout.primary == hero {
-            Color::srgb(0.14, 0.34, 0.52)
+        img.color = if loadout.primary == hero {
+            Color::srgb(0.84, 0.98, 1.0)
         } else if loadout.partner == Some(hero) {
-            Color::srgb(0.34, 0.20, 0.10)
+            Color::srgb(1.0, 0.90, 0.72)
         } else if loadout.unlocked_heroes.contains(&hero) {
-            Color::srgb(0.10, 0.18, 0.28)
+            Color::WHITE
         } else {
-            Color::srgb(0.07, 0.09, 0.15)
+            Color::srgb(0.64, 0.68, 0.76)
         };
     }
     for (badge, mut text, mut color) in &mut hero_badge_q {
@@ -433,15 +425,15 @@ pub fn sync_visual_heroes_and_cosmetics(
         }
     }
 
-    for (card, mut bg) in &mut hat_card_q {
+    for (card, mut img) in &mut hat_card_q {
         let hat = card.0;
         let unlocked = hat.is_unlocked(&profile);
-        bg.0 = if profile.active_hat == hat {
-            Color::srgb(0.24, 0.34, 0.14)
+        img.color = if profile.active_hat == hat {
+            Color::srgb(0.86, 1.0, 0.82)
         } else if unlocked {
-            Color::srgb(0.10, 0.16, 0.26)
+            Color::WHITE
         } else {
-            Color::srgb(0.06, 0.09, 0.14)
+            Color::srgb(0.62, 0.66, 0.74)
         };
     }
     for (lbl, mut text, mut color) in &mut hat_text_q {
@@ -475,14 +467,14 @@ pub fn sync_visual_heroes_and_cosmetics(
         }
     }
 
-    for (card, mut bg) in &mut scarf_card_q {
+    for (card, mut img) in &mut scarf_card_q {
         let scarf = card.0;
-        bg.0 = if profile.active_scarf == scarf {
-            Color::srgb(0.16, 0.30, 0.44)
+        img.color = if profile.active_scarf == scarf {
+            Color::srgb(0.86, 1.0, 0.88)
         } else if stars >= scarf.required_stars() {
-            Color::srgb(0.10, 0.15, 0.24)
+            Color::WHITE
         } else {
-            Color::srgb(0.06, 0.08, 0.13)
+            Color::srgb(0.62, 0.66, 0.74)
         };
     }
     for (lbl, mut text, mut color) in &mut scarf_text_q {

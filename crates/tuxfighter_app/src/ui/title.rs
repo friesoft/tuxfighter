@@ -21,20 +21,21 @@ pub(crate) fn spawn_title_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
                 flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(12.0),
+                row_gap: Val::Px(8.0),
                 padding: UiRect::all(Val::Px(20.0)),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.02, 0.04, 0.09, 0.56)),
+            BackgroundColor(Color::srgba(0.02, 0.04, 0.09, 0.34)),
         ))
         .with_children(|title| {
             title.spawn((
-                Text::new("TUXFIGHTER"),
-                TextFont {
-                    font_size: FontSize::Px(46.0),
+                ImageNode::new(ui_assets.chrome_title_logo.clone()),
+                Node {
+                    width: Val::Px(244.0),
+                    height: Val::Px(92.0),
+                    flex_shrink: 0.0,
                     ..default()
                 },
-                TextColor(Color::srgb(0.46, 0.94, 1.0)),
             ));
             title.spawn((
                 TitleStageText,
@@ -43,18 +44,15 @@ pub(crate) fn spawn_title_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                     font_size: FontSize::Px(16.0),
                     ..default()
                 },
-                TextColor(Color::srgb(1.0, 0.86, 0.36)),
+                TextColor(Color::srgb(1.0, 0.88, 0.38)),
             ));
             title
                 .spawn((
+                    super::sliced_chrome_axes(ui_assets.chrome_pill_badge.clone(), 22.0, 12.0),
                     Node {
-                        padding: UiRect::axes(Val::Px(14.0), Val::Px(5.0)),
-                        border: UiRect::all(Val::Px(1.5)),
-                        border_radius: BorderRadius::all(Val::Px(999.0)),
+                        padding: UiRect::axes(Val::Px(16.0), Val::Px(6.0)),
                         ..default()
                     },
-                    BorderColor::all(Color::srgba(0.92, 0.76, 0.28, 0.65)),
-                    BackgroundColor(Color::srgba(0.08, 0.11, 0.18, 0.90)),
                 ))
                 .with_children(|goal| {
                     goal.spawn((
@@ -68,10 +66,11 @@ pub(crate) fn spawn_title_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                     ));
                 });
 
-            // Clean 4-row 276px action block: PLAY | SHOP & SQUAD + SHOWROOM | TROPHIES + SETTINGS | HOW TO PLAY
+            // Clean 4-row 276px action block: PLAY | SHOP & SQUAD + ENEMIES | TROPHIES + SETTINGS | HOW TO PLAY
+            // Bottom margin offsets the top logo/stage/goal block so PLAY sits dead-center at y = 0.48 on 1280x720.
             title
                 .spawn(Node {
-                    margin: UiRect::top(Val::Px(8.0)),
+                    margin: UiRect::new(Val::Px(0.0), Val::Px(0.0), Val::Px(4.0), Val::Px(28.0)),
                     width: Val::Px(276.0),
                     max_width: Val::Percent(92.0),
                     flex_direction: FlexDirection::Column,
@@ -82,7 +81,7 @@ pub(crate) fn spawn_title_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                 .with_children(|col| {
                     // Row 1: Primary PLAY button
                     col.spawn((
-                        super::sliced_chrome(ui_assets.chrome_btn_primary.clone(), 20.0),
+                        super::sliced_chrome_axes(ui_assets.chrome_btn_primary.clone(), 28.0, 18.0),
                         Node {
                             width: Val::Percent(100.0),
                             height: Val::Px(56.0),
@@ -119,7 +118,7 @@ pub(crate) fn spawn_title_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                         ));
                     });
 
-                    // Row 2: SHOP & SQUAD + SHOWROOM
+                    // Row 2: SHOP & SQUAD + ENEMIES
                     col.spawn(Node {
                         width: Val::Percent(100.0),
                         column_gap: Val::Px(10.0),
@@ -127,7 +126,11 @@ pub(crate) fn spawn_title_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                     })
                     .with_children(|row| {
                         row.spawn((
-                            super::sliced_chrome(ui_assets.chrome_btn_secondary.clone(), 16.0),
+                            super::sliced_chrome_axes(
+                                ui_assets.chrome_btn_secondary.clone(),
+                                24.0,
+                                16.0,
+                            ),
                             Node {
                                 flex_grow: 1.0,
                                 flex_basis: Val::Px(0.0),
@@ -169,7 +172,11 @@ pub(crate) fn spawn_title_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                         });
 
                         row.spawn((
-                            super::sliced_chrome(ui_assets.chrome_btn_secondary.clone(), 16.0),
+                            super::sliced_chrome_axes(
+                                ui_assets.chrome_btn_secondary.clone(),
+                                24.0,
+                                16.0,
+                            ),
                             Node {
                                 flex_grow: 1.0,
                                 flex_basis: Val::Px(0.0),
@@ -219,7 +226,11 @@ pub(crate) fn spawn_title_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                     })
                     .with_children(|row| {
                         row.spawn((
-                            super::sliced_chrome(ui_assets.chrome_btn_gold.clone(), 16.0),
+                            super::sliced_chrome_axes(
+                                ui_assets.chrome_btn_gold.clone(),
+                                24.0,
+                                16.0,
+                            ),
                             Node {
                                 flex_grow: 1.0,
                                 flex_basis: Val::Px(0.0),
@@ -257,11 +268,16 @@ pub(crate) fn spawn_title_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                                     ..default()
                                 },
                                 TextColor(Color::srgb(0.16, 0.08, 0.02)),
+                                // Dark ink reads sharply on warm gold button chrome.
                             ));
                         });
 
                         row.spawn((
-                            super::sliced_chrome(ui_assets.chrome_btn_secondary.clone(), 16.0),
+                            super::sliced_chrome_axes(
+                                ui_assets.chrome_btn_secondary.clone(),
+                                24.0,
+                                16.0,
+                            ),
                             Node {
                                 flex_grow: 1.0,
                                 flex_basis: Val::Px(0.0),
@@ -305,10 +321,10 @@ pub(crate) fn spawn_title_overlay(commands: &mut Commands, ui_assets: &UiAssets)
 
                     // Row 4: Compact HOW TO PLAY button (Warm-Up now lives neatly inside How To Play)
                     col.spawn((
-                        super::sliced_chrome(ui_assets.chrome_card_frame.clone(), 16.0),
+                        super::sliced_chrome(ui_assets.chrome_card_frame.clone(), 22.0),
                         Node {
                             width: Val::Percent(100.0),
-                            height: Val::Px(40.0),
+                            height: Val::Px(42.0),
                             padding: UiRect::axes(Val::Px(14.0), Val::Px(6.0)),
                             justify_content: JustifyContent::Center,
                             align_items: AlignItems::Center,
@@ -328,7 +344,7 @@ pub(crate) fn spawn_title_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                                 font_size: FontSize::Px(13.0),
                                 ..default()
                             },
-                            TextColor(Color::srgb(0.84, 0.90, 0.98)),
+                            TextColor(Color::srgb(0.92, 0.94, 0.98)),
                         ));
                     });
                 });
@@ -350,16 +366,13 @@ pub(crate) fn spawn_title_overlay(commands: &mut Commands, ui_assets: &UiAssets)
         ))
         .with_children(|wrap| {
             wrap.spawn((
+                super::sliced_chrome_axes(ui_assets.chrome_panel_accent.clone(), 36.0, 20.0),
                 Node {
-                    padding: UiRect::axes(Val::Px(16.0), Val::Px(10.0)),
-                    border_radius: BorderRadius::all(Val::Px(14.0)),
-                    border: UiRect::all(Val::Px(2.0)),
+                    padding: UiRect::axes(Val::Px(18.0), Val::Px(11.0)),
                     align_items: AlignItems::Center,
                     column_gap: Val::Px(12.0),
                     ..default()
                 },
-                BackgroundColor(Color::srgba(0.05, 0.14, 0.24, 0.94)),
-                BorderColor::all(Color::srgb(0.32, 0.94, 1.0)),
             ))
             .with_children(|pill| {
                 pill.spawn((
@@ -372,12 +385,11 @@ pub(crate) fn spawn_title_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                     TextColor(Color::srgb(0.95, 0.98, 1.0)),
                 ));
                 pill.spawn((
+                    super::sliced_chrome_axes(ui_assets.chrome_btn_secondary.clone(), 22.0, 14.0),
                     Node {
-                        padding: UiRect::axes(Val::Px(10.0), Val::Px(5.0)),
-                        border_radius: BorderRadius::all(Val::Px(8.0)),
+                        padding: UiRect::axes(Val::Px(12.0), Val::Px(6.0)),
                         ..default()
                     },
-                    BackgroundColor(Color::srgb(0.28, 0.34, 0.48)),
                 ))
                 .observe(
                     |_click: On<PointerClick>, mut queue: ResMut<StageActionQueue>| {

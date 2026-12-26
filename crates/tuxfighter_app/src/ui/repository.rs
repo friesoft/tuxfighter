@@ -56,12 +56,12 @@ pub(crate) fn spawn_repository_drawer(commands: &mut Commands, ui_assets: &UiAss
         .with_children(|backdrop| {
             backdrop
                 .spawn((
-                    super::sliced_chrome(ui_assets.chrome_panel_dark.clone(), 24.0),
+                    super::sliced_chrome_axes(ui_assets.chrome_panel_dark.clone(), 34.0, 32.0),
                     Node {
                         width: Val::Percent(96.0),
                         max_width: Val::Px(760.0),
                         max_height: Val::Vh(92.0),
-                        padding: UiRect::all(Val::Px(20.0)),
+                        padding: UiRect::all(Val::Px(22.0)),
                         flex_direction: FlexDirection::Column,
                         row_gap: Val::Px(12.0),
                         ..default()
@@ -98,16 +98,17 @@ pub(crate) fn spawn_repository_drawer(commands: &mut Commands, ui_assets: &UiAss
                                 ));
                                 // Gold Coins Pill
                                 left.spawn((
+                                    super::sliced_chrome_axes(
+                                        ui_assets.chrome_pill_badge.clone(),
+                                        22.0,
+                                        12.0,
+                                    ),
                                     Node {
-                                        padding: UiRect::axes(Val::Px(10.0), Val::Px(5.0)),
-                                        border: UiRect::all(Val::Px(1.5)),
-                                        border_radius: BorderRadius::all(Val::Px(10.0)),
+                                        padding: UiRect::axes(Val::Px(12.0), Val::Px(5.0)),
                                         align_items: AlignItems::Center,
                                         column_gap: Val::Px(5.0),
                                         ..default()
                                     },
-                                    BorderColor::all(Color::srgba(1.0, 0.82, 0.24, 0.75)),
-                                    BackgroundColor(Color::srgba(0.24, 0.18, 0.06, 0.92)),
                                 ))
                                 .with_children(|pill| {
                                     pill.spawn((
@@ -130,16 +131,17 @@ pub(crate) fn spawn_repository_drawer(commands: &mut Commands, ui_assets: &UiAss
                                 });
                                 // Star Count Pill
                                 left.spawn((
+                                    super::sliced_chrome_axes(
+                                        ui_assets.chrome_pill_badge.clone(),
+                                        22.0,
+                                        12.0,
+                                    ),
                                     Node {
-                                        padding: UiRect::axes(Val::Px(10.0), Val::Px(5.0)),
-                                        border: UiRect::all(Val::Px(1.5)),
-                                        border_radius: BorderRadius::all(Val::Px(10.0)),
+                                        padding: UiRect::axes(Val::Px(12.0), Val::Px(5.0)),
                                         align_items: AlignItems::Center,
                                         column_gap: Val::Px(5.0),
                                         ..default()
                                     },
-                                    BorderColor::all(Color::srgba(0.45, 0.88, 1.0, 0.65)),
-                                    BackgroundColor(Color::srgba(0.10, 0.18, 0.30, 0.92)),
                                 ))
                                 .with_children(|pill| {
                                     pill.spawn((
@@ -170,7 +172,7 @@ pub(crate) fn spawn_repository_drawer(commands: &mut Commands, ui_assets: &UiAss
                                 spawn_localized_btn(
                                     btns,
                                     UiKey::StartMenuBtn,
-                                    Color::srgb(0.48, 0.22, 0.28),
+                                    ui_assets.chrome_btn_danger.clone(),
                                     |_click: On<PointerClick>,
                                      mut queue: ResMut<StageActionQueue>| {
                                         queue.return_to_title = true;
@@ -179,7 +181,7 @@ pub(crate) fn spawn_repository_drawer(commands: &mut Commands, ui_assets: &UiAss
                                 spawn_localized_btn(
                                     btns,
                                     UiKey::ResumeBattle,
-                                    Color::srgb(0.16, 0.74, 0.42),
+                                    ui_assets.chrome_btn_primary.clone(),
                                     |_click: On<PointerClick>,
                                      mut queue: ResMut<StageActionQueue>| {
                                         queue.toggle_repository = true;
@@ -227,10 +229,13 @@ pub(crate) fn spawn_repository_drawer(commands: &mut Commands, ui_assets: &UiAss
                             ] {
                                 tabs.spawn((
                                     RepoTabButton(tab),
+                                    super::sliced_chrome_axes(
+                                        ui_assets.chrome_pill_badge.clone(),
+                                        22.0,
+                                        12.0,
+                                    ),
                                     Node {
-                                        padding: UiRect::axes(Val::Px(11.0), Val::Px(8.0)),
-                                        border: UiRect::all(Val::Px(1.5)),
-                                        border_radius: BorderRadius::all(Val::Px(10.0)),
+                                        padding: UiRect::axes(Val::Px(13.0), Val::Px(8.0)),
                                         align_items: AlignItems::Center,
                                         column_gap: Val::Px(6.0),
                                         display: if tab == RepoTab::Dev {
@@ -240,8 +245,6 @@ pub(crate) fn spawn_repository_drawer(commands: &mut Commands, ui_assets: &UiAss
                                         },
                                         ..default()
                                     },
-                                    BorderColor::all(Color::srgba(0.35, 0.52, 0.78, 0.40)),
-                                    BackgroundColor(Color::srgb(0.12, 0.18, 0.30)),
                                 ))
                                 .observe(
                                     move |_click: On<PointerClick>,
@@ -279,7 +282,7 @@ pub(crate) fn spawn_repository_drawer(commands: &mut Commands, ui_assets: &UiAss
                             font_size: FontSize::Px(12.5),
                             ..default()
                         },
-                        TextColor(Color::srgb(0.76, 0.86, 0.98)),
+                        TextColor(Color::srgb(0.86, 0.90, 0.98)),
                     ));
 
                     // Scrollable tab content viewport (supports touch/mouse drag, mouse wheel, and keys).
@@ -332,8 +335,8 @@ pub(crate) fn spawn_repository_drawer(commands: &mut Commands, ui_assets: &UiAss
                             tab_heroes::spawn_tab_heroes(scroll, ui_assets);
                             tab_stages::spawn_tab_stages(scroll, ui_assets);
                             tab_trophies::spawn_tab_trophies(scroll, ui_assets);
-                            tab_settings::spawn_tab_settings(scroll);
-                            tab_stages::spawn_tab_dev(scroll);
+                            tab_settings::spawn_tab_settings(scroll, ui_assets);
+                            tab_stages::spawn_tab_dev(scroll, ui_assets);
                         });
                 });
         });
@@ -431,12 +434,7 @@ pub fn update_repository_drawer(
         ),
     >,
     mut tab_btns_q: Query<
-        (
-            &RepoTabButton,
-            &mut Node,
-            &mut BackgroundColor,
-            &mut BorderColor,
-        ),
+        (&RepoTabButton, &mut Node, &mut ImageNode),
         (
             Without<RepositoryDrawer>,
             Without<RepoTabPanel>,
@@ -527,7 +525,7 @@ pub fn update_repository_drawer(
             Display::None
         };
     }
-    for (btn, mut node, mut bg, mut border) in &mut tab_btns_q {
+    for (btn, mut node, mut img) in &mut tab_btns_q {
         if btn.0 == RepoTab::Dev {
             node.display = if settings.dev_mode {
                 Display::Flex
@@ -535,13 +533,11 @@ pub fn update_repository_drawer(
                 Display::None
             };
         }
-        if btn.0 == current {
-            bg.0 = Color::srgb(0.16, 0.44, 0.72);
-            *border = BorderColor::all(Color::srgb(0.54, 0.88, 1.0));
+        img.color = if btn.0 == current {
+            Color::srgb(1.0, 0.96, 0.78)
         } else {
-            bg.0 = Color::srgb(0.11, 0.15, 0.23);
-            *border = BorderColor::all(Color::srgba(0.32, 0.44, 0.62, 0.42));
-        }
+            Color::srgb(0.68, 0.74, 0.84)
+        };
     }
     if let Ok(mut pg_node) = play_btn_q.single_mut() {
         pg_node.display = if current == RepoTab::Trophies && platform_achievements_available() {

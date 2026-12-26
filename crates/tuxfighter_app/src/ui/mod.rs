@@ -55,6 +55,7 @@ pub struct UiAssets {
     pub icon_gear: Handle<Image>,
     pub distro_wheel: Handle<Image>,
     // Painted 9-slice UI chrome
+    pub chrome_title_logo: Handle<Image>,
     pub chrome_panel_dark: Handle<Image>,
     pub chrome_panel_accent: Handle<Image>,
     pub chrome_btn_primary: Handle<Image>,
@@ -234,6 +235,16 @@ pub(crate) fn sliced_chrome(handle: Handle<Image>, border_px: f32) -> ImageNode 
     ImageNode::new(handle)
         .with_mode(NodeImageMode::Sliced(TextureSlicer {
             border: BorderRect::all(border_px),
+            ..default()
+        }))
+        .with_visual_box(VisualBox::BorderBox)
+}
+
+/// Non-square 9-slice helper for wide sculpted pill buttons and ornate banners.
+pub(crate) fn sliced_chrome_axes(handle: Handle<Image>, bx: f32, by: f32) -> ImageNode {
+    ImageNode::new(handle)
+        .with_mode(NodeImageMode::Sliced(TextureSlicer {
+            border: BorderRect::axes(bx, by),
             ..default()
         }))
         .with_visual_box(VisualBox::BorderBox)
@@ -773,24 +784,22 @@ pub(crate) fn spawn_setting_tile<M>(
     slot: u8,
     key: UiKey,
     accent: Color,
+    card_chrome: Handle<Image>,
     handler: impl bevy::ecs::observer::IntoEntityObserver<M>,
 ) {
     parent
         .spawn((
+            sliced_chrome(card_chrome, 22.0),
             Node {
                 flex_grow: 1.0,
                 flex_basis: Val::Px(195.0),
                 min_width: Val::Px(165.0),
-                padding: UiRect::axes(Val::Px(12.0), Val::Px(10.0)),
+                padding: UiRect::axes(Val::Px(14.0), Val::Px(11.0)),
                 justify_content: JustifyContent::SpaceBetween,
                 align_items: AlignItems::Center,
                 column_gap: Val::Px(8.0),
-                border: UiRect::all(Val::Px(1.8)),
-                border_radius: BorderRadius::all(Val::Px(12.0)),
                 ..default()
             },
-            BorderColor::all(accent),
-            BackgroundColor(Color::srgb(0.09, 0.14, 0.24)),
         ))
         .observe(handler)
         .with_children(|tile| {
@@ -801,22 +810,22 @@ pub(crate) fn spawn_setting_tile<M>(
                     font_size: FontSize::Px(12.5),
                     ..default()
                 },
-                TextColor(Color::WHITE),
+                TextColor(Color::srgb(0.95, 0.96, 0.99)),
             ));
             tile.spawn((
                 Node {
-                    padding: UiRect::axes(Val::Px(8.0), Val::Px(4.0)),
-                    border_radius: BorderRadius::all(Val::Px(7.0)),
+                    padding: UiRect::axes(Val::Px(9.0), Val::Px(4.0)),
+                    border_radius: BorderRadius::all(Val::Px(999.0)),
                     ..default()
                 },
-                BackgroundColor(accent),
+                BackgroundColor(accent.with_alpha(0.90)),
             ))
             .with_children(|pill| {
                 pill.spawn((
                     SettingValueText(slot),
                     Text::new("..."),
                     TextFont {
-                        font_size: FontSize::Px(11.5),
+                        font_size: FontSize::Px(11.2),
                         ..default()
                     },
                     TextColor(Color::WHITE),
@@ -828,17 +837,18 @@ pub(crate) fn spawn_setting_tile<M>(
 pub(crate) fn spawn_localized_btn<M>(
     parent: &mut ChildSpawnerCommands,
     key: UiKey,
-    bg: Color,
+    chrome: Handle<Image>,
     observer: impl bevy::ecs::observer::IntoEntityObserver<M>,
 ) {
     parent
         .spawn((
+            sliced_chrome_axes(chrome, 26.0, 16.0),
             Node {
-                padding: UiRect::axes(Val::Px(13.0), Val::Px(9.0)),
-                border_radius: BorderRadius::all(Val::Px(10.0)),
+                padding: UiRect::axes(Val::Px(16.0), Val::Px(10.0)),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
                 ..default()
             },
-            BackgroundColor(bg),
         ))
         .observe(observer)
         .with_children(|btn| {
@@ -871,7 +881,8 @@ pub fn sync_localized_labels(
 mod tests {
     use std::path::Path;
 
-    const ALL_UI_PNGS: [&str; 69] = [
+    const ALL_UI_PNGS: [&str; 70] = [
+        "chrome/title_logo.png",
         "chrome/panel_dark.png",
         "chrome/panel_accent.png",
         "chrome/btn_primary.png",
