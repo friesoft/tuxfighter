@@ -79,7 +79,15 @@ pub fn spawn_battle_camera(mut commands: Commands) {
 
     #[cfg(not(all(target_arch = "wasm32", feature = "webgl2", not(feature = "webgpu"))))]
     commands.entity(cam_entity).insert(Bloom {
-        intensity: 0.20,
+        intensity: 0.04,
+        low_frequency_boost: 0.25,
+        low_frequency_boost_curvature: 0.5,
+        high_pass_frequency: 0.85,
+        prefilter: bevy::post_process::bloom::BloomPrefilter {
+            threshold: 1.15,
+            threshold_softness: 0.25,
+        },
+        composite_mode: bevy::post_process::bloom::BloomCompositeMode::Additive,
         ..Bloom::NATURAL
     });
 
@@ -155,9 +163,9 @@ pub fn apply_graphics_quality(
     }
     let (shadows, bloom_intensity) = match settings.quality {
         GraphicsQuality::Low => (false, 0.0),
-        GraphicsQuality::Medium => (false, 0.12),
-        GraphicsQuality::High => (true, 0.18),
-        GraphicsQuality::Ultra => (true, 0.25),
+        GraphicsQuality::Medium => (false, 0.025),
+        GraphicsQuality::High => (true, 0.04),
+        GraphicsQuality::Ultra => (true, 0.06),
     };
     if let Ok(mut light) = light_q.single_mut() {
         light.shadow_maps_enabled = shadows;

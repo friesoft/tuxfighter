@@ -776,14 +776,8 @@ def _bake_parts_ao(objs):
                 dist = (wp - oc).length
                 if dist < orad * 0.92:
                     prox -= 0.065 * (1.0 - dist / (orad * 0.92))
-            shade = max(0.58, min(1.0, hemi * ground_ao * max(0.74, prox) + c_off))
-            # Subtle painterly warm-key / cool-shadow tint (matches Nano Banana shading)
-            warm = 0.04 * (0.5 + 0.5 * wn.z)
-            cool = 0.055 * (1.0 - (0.5 + 0.5 * wn.z))
-            r = max(0.52, min(1.0, shade + warm - cool * 0.6))
-            g = max(0.54, min(1.0, shade + warm * 0.35 - cool * 0.25))
-            b = max(0.56, min(1.0, shade - warm * 0.45 + cool))
-            ca.data[vi].color = (r, g, b, 1.0)
+            shade = max(0.60, min(1.0, hemi * ground_ao * max(0.76, prox) + c_off))
+            ca.data[vi].color = (shade, shade, shade, 1.0)
 
 
 def add_expressive_eye(
