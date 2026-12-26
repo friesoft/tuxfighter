@@ -676,6 +676,12 @@ pub fn animate_scrolling_world(
             * Affine2::from_scale(Vec2::new(6.0, 6.0));
     }
 
+    // Stream cyan -O3 SpeedPad arrow chevrons briskly forward (-Z / +V in texture space).
+    assets.speed_scroll_v = (assets.speed_scroll_v + dt * 1.35).rem_euclid(1.0);
+    if let Some(mut mat) = materials.get_mut(&assets.mat_speed_pad) {
+        mat.uv_transform = Affine2::from_translation(Vec2::new(0.0, assets.speed_scroll_v));
+    }
+
     // Scroll borders, arches & both depth layers of world landmarks with optional living sway.
     for (decor, sway_opt, mut tf) in &mut q.decor_q {
         tf.translation.z += decor.speed * dt;

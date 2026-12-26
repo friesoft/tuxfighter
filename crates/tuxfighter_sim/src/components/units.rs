@@ -514,6 +514,8 @@ pub struct DefenseGarrison {
     pub shield_active_timer: f32,
     /// > 0.0 while the Active Energy Shield is recharging.
     pub shield_cooldown: f32,
+    /// > 0.0 while the tactical Fork-Bomb throw is recharging.
+    pub fork_bomb_cooldown: f32,
     pub reinforce_progress: u32,
     pub reinforce_threshold: u32,
     /// Periodic scrolling supply drop timer for rarer mid-match power-up crates.
@@ -537,6 +539,7 @@ impl Default for DefenseGarrison {
             hardened_timer: 0.0,
             shield_active_timer: 0.0,
             shield_cooldown: 0.0,
+            fork_bomb_cooldown: 0.0,
             reinforce_progress: 0,
             reinforce_threshold: 16,
             supply_drop_timer: 22.0,
@@ -551,6 +554,7 @@ impl Default for DefenseGarrison {
 impl DefenseGarrison {
     pub const SHIELD_DURATION_SECS: f32 = 4.0;
     pub const SHIELD_COOLDOWN_SECS: f32 = 18.0;
+    pub const FORK_BOMB_COOLDOWN_SECS: f32 = 7.5;
 
     pub fn is_shield_active(&self) -> bool {
         self.shield_active_timer > 0.0
@@ -558,6 +562,10 @@ impl DefenseGarrison {
 
     pub fn can_activate_shield(&self) -> bool {
         self.shield_cooldown <= 0.0 && self.shield_active_timer <= 0.0
+    }
+
+    pub fn can_throw_fork_bomb(&self) -> bool {
+        self.fork_bomb_cooldown <= 0.0
     }
 
     /// Computes the world XZ offset for a Tux Squad member in a tight organic circular/hex phalanx

@@ -104,6 +104,7 @@ impl Plugin for TuxFighterAppPlugin {
                     render::attach_projectile_visuals,
                     render::attach_pickup_visuals,
                     render::attach_and_sync_fun_visuals,
+                    render::attach_and_sync_fork_bomb_visuals,
                 ),
             )
             .add_systems(
@@ -159,6 +160,7 @@ impl Plugin for TuxFighterAppPlugin {
                     ui::update_showcase_popup,
                     ui::update_perk_draft_and_fun_ui,
                     ui::update_showroom_ui,
+                    ui::update_fork_bomb_button,
                     ui::update_shield_button,
                     ui::update_ultimate_button,
                     ui::update_repository_drawer,
@@ -204,6 +206,7 @@ fn handle_back_navigation(
     if back_pressed {
         if showroom.open {
             showroom.open = false;
+            showroom.mode = ui::ShowroomMode::Bestiary;
             showroom.dragging = false;
         } else if wheel.open {
             wheel.open = false;
@@ -375,6 +378,8 @@ fn handle_stage_and_menu_actions(
                 With<tuxfighter_sim::components::ExplosiveBarrel>,
                 With<tuxfighter_sim::components::GoldenLootBug>,
                 With<tuxfighter_sim::components::RollingBomb>,
+                With<tuxfighter_sim::components::ThrownForkBomb>,
+                With<render::ForkBombTargetRing>,
                 With<tuxfighter_sim::components::EnemyProjectile>,
             )>,
         )>,

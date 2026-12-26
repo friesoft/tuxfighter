@@ -225,6 +225,7 @@ pub struct Projectile {
     pub cryo: bool,
     pub chain_lightning: bool,
     pub overdrive_rainbow: bool,
+    pub overclocked: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

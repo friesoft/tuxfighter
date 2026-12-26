@@ -301,3 +301,16 @@ impl Default for RollingBomb {
         }
     }
 }
+
+/// Player-thrown tactical cluster Fork-Bomb arcing to a target coordinate and splitting on detonation.
+#[derive(Component, Debug, Clone)]
+pub struct ThrownForkBomb {
+    pub start: Vec2,
+    pub target: Vec2,
+    pub elapsed: f32,
+    pub flight_time: f32,
+    pub radius: f32,
+    pub damage: f32,
+    pub is_secondary: bool,
+    pub split_count: u8,
+}

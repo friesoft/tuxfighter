@@ -2,19 +2,19 @@ use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use tuxfighter_sim::components::{
     CaptureRelay, CronGear, CursedCrate, DefenderSentinel, EnemyBase, Gate, GateKind, HeroId,
-    LaneObstacle, PowerUpCrate, Projectile, SimPosition, SpeedPad, SwarmUnit, Team, UnitKind,
-    WeaponCrate, WeaponKind,
+    LaneObstacle, PowerUpCrate, Projectile, SimPosition, SpeedPad, SwarmUnit, Team, ThrownForkBomb,
+    UnitKind, WeaponCrate, WeaponKind,
 };
 use tuxfighter_sim::heroes::HeroLoadout;
 
 use super::animations::GltfScenePending;
 use super::assets::{
     BaseVisualAttached, BattleRenderAssets, CrateVisualAttached, CursedCrateVisualAttached,
-    DefenderShieldVisual, DefenderVisualAttached, GatePaneVisual, GateSignVisual,
-    GateVisualAttached, GearVisualAttached, MonolithHpFillVisual, ObstacleHpFillVisual,
-    ObstacleVisualAttached, ProjectileVisualAttached, RelayCoreVisual, RelayVisualAttached,
-    RotatingOrnament, SpawnPopAnim, SpeedPadVisualAttached, UnitHpFillVisual, UnitVisualAttached,
-    WeaponCrateVisualAttached,
+    DefenderShieldVisual, DefenderVisualAttached, ForkBombTargetRing, ForkBombVisualAttached,
+    GatePaneVisual, GateSignVisual, GateVisualAttached, GearVisualAttached, MonolithHpFillVisual,
+    ObstacleHpFillVisual, ObstacleVisualAttached, ProjectileVisualAttached, RelayCoreVisual,
+    RelayVisualAttached, RotatingOrnament, SpawnPopAnim, SpeedPadVisualAttached, UnitHpFillVisual,
+    UnitVisualAttached, WeaponCrateVisualAttached,
 };
 use super::gltf_assets::{GltfModelLibrary, is_flying_unit};
 use crate::textures::make_gate_banner_texture;
@@ -1022,5 +1022,89 @@ pub fn sync_unit_hp_bars(
                 tf.translation.x = -bar.half_width * (1.0 - frac);
             }
         }
+    }
+}
+
+/// Attaches glowing spinning orange-cyan shells & ground target reticle rings for player-thrown
+/// Fork-Bombs and animates them along high parabolic arcs until detonation.
+#[allow(clippy::type_complexity)]
+pub fn attach_and_sync_fork_bomb_visuals(
+    mut commands: Commands,
+    time: Res<Time>,
+    assets: Res<BattleRenderAssets>,
+    new_bombs_q: Query<(Entity, &ThrownForkBomb, &SimPosition), Without<ForkBombVisualAttached>>,
+    mut bombs_q: Query<
+        (Entity, &ThrownForkBomb, &SimPosition, &mut Transform),
+        Without<ForkBombTargetRing>,
+    >,
+    mut rings_q: Query<(Entity, &ForkBombTargetRing, &mut Transform), Without<ThrownForkBomb>>,
+) {
+    for (entity, bomb, pos) in &new_bombs_q {
+        let s = if bomb.is_secondary { 0.72 } else { 1.18 };
+        commands
+            .entity(entity)
+            .insert((
+                ForkBombVisualAttached,
+                Transform::from_xyz(pos.current.x, 0.72, pos.current.y).with_scale(Vec3::splat(s)),
+                Visibility::default(),
+            ))
+            .with_children(|parent| {
+                parent.spawn((
+                    NotShadowCaster,
+                    Mesh3d(assets.plasma_orb_mesh.clone()),
+                    MeshMaterial3d(assets.mat_bolt_ferris.clone()),
+                    Transform::from_scale(Vec3::splat(1.15)),
+                ));
+                parent.spawn((
+                    NotShadowCaster,
+                    Mesh3d(assets.unit_head_mesh.clone()),
+                    MeshMaterial3d(assets.mat_tux_pupil.clone()),
+                    Transform::from_scale(Vec3::splat(0.66)),
+                ));
+                parent.spawn((
+                    NotShadowCaster,
+                    RotatingOrnament { speed: 12.0 },
+                    Mesh3d(assets.halo_torus_mesh.clone()),
+                    MeshMaterial3d(assets.mat_bolt_cyan.clone()),
+                    Transform::from_rotation(Quat::from_rotation_x(0.85))
+                        .with_scale(Vec3::splat(1.22)),
+                ));
+            });
+
+        if !bomb.is_secondary {
+            commands.spawn((
+                ForkBombTargetRing {
+                    owner: entity,
+                    radius: bomb.radius,
+                },
+                NotShadowCaster,
+                Mesh3d(assets.halo_torus_mesh.clone()),
+                MeshMaterial3d(assets.mat_bolt_ferris.clone()),
+                Transform::from_xyz(bomb.target.x, 0.08, bomb.target.y).with_scale(Vec3::new(
+                    bomb.radius * 0.95,
+                    0.16,
+                    bomb.radius * 0.95,
+                )),
+            ));
+        }
+    }
+
+    let elapsed = time.elapsed_secs();
+    for (_, bomb, pos, mut tf) in &mut bombs_q {
+        let t = (bomb.elapsed / bomb.flight_time.max(0.05)).clamp(0.0, 1.0);
+        let peak = if bomb.is_secondary { 2.0 } else { 4.2 };
+        let y = 0.55 + (t * std::f32::consts::PI).sin() * peak;
+        tf.translation = Vec3::new(pos.current.x, y, pos.current.y);
+        tf.rotation = Quat::from_rotation_y(elapsed * 8.5) * Quat::from_rotation_x(elapsed * 6.2);
+    }
+
+    let pulse = 0.92 + (elapsed * 18.0).sin() * 0.08;
+    for (ring_ent, ring, mut tf) in &mut rings_q {
+        if bombs_q.get(ring.owner).is_err() {
+            commands.entity(ring_ent).despawn();
+            continue;
+        }
+        let s = ring.radius * 0.96 * pulse;
+        tf.scale = Vec3::new(s, 0.16, s);
     }
 }

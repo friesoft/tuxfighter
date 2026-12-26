@@ -1,33 +1,38 @@
-use bevy::picking::events::PointerClick;
+use bevy::picking::events::{PointerClick, PointerDrag, PointerDragEnd, PointerDragStart};
 use bevy::prelude::*;
 use bevy::text::FontSize;
 use tuxfighter_sim::components::{
     DefenseGarrison, EditorPath, MatchState, MatchStats, RepositoryUpgrades, ShowcaseKind,
-    ShowcasePause, SimFeedback, WaveDirector, WeaponKind,
+    ShowcasePause, SimFeedback, UnitKind, WaveDirector,
 };
 use tuxfighter_sim::endless::EndlessRunState;
 
 use super::{
     AchievementToastBox, AchievementToastText, DistroWheelGraphic, DistroWheelModal,
-    DistroWheelOverlay, DistroWheelResultText, DraftModuleBtnText, DraftModuleRow,
+    DistroWheelOverlay, DistroWheelResultText, DraftModuleBtnText, DraftModuleIcon, DraftModuleRow,
     EditorPathBonusText, EditorPathBtn, IntroBodyText, IntroModalOpen, IntroOverlay,
     LocalizedLabel, MatchOverlay, MatchOverlayTitle, NextStageButton, NextStageButtonText,
-    PerkCardDescText, PerkCardSlot, PerkCardTitleText, PerkDraftHeaderText, PerkDraftOverlay,
-    RepositoryMenuOpen, ShowcaseBadgeText, ShowcaseCard, ShowcaseCountdownText, ShowcaseDescText,
-    ShowcaseOverlay, ShowcaseTitleText, ShowcaseWaveIntelText, StageActionQueue, TitleNextGoalText,
-    UiAssets, VictoryDebriefBox, VictoryDebriefText,
+    PerkCardDescText, PerkCardIcon, PerkCardSlot, PerkCardTitleText, PerkDraftHeaderText,
+    PerkDraftOverlay, RepositoryMenuOpen, ShowcaseBadgeText, ShowcaseCard, ShowcaseContinueText,
+    ShowcaseCountdownText, ShowcaseDescText, ShowcaseDragHint, ShowcaseIntelLabel,
+    ShowcaseIntelText, ShowcaseOverlay, ShowcaseRolePill, ShowcaseRoleText, ShowcaseSpecialBadge,
+    ShowcaseSpecialText, ShowcaseStatFill, ShowcaseStatVal, ShowcaseTitleText,
+    ShowcaseWaveIntelText, ShowroomModal, ShowroomMode, StageActionQueue, StageMiniEnemyCard,
+    StageMiniEnemyName, StageMiniEnemyPortrait, StageMiniShowroomBox, StageMiniShowroomStrip,
+    StageMiniShowroomTitle, TitleNextGoalText, UiAssets, VictoryDebriefBox, VictoryDebriefText,
 };
 use crate::achievements::AchievementToastQueue;
 use crate::i18n::{ActiveLanguage, UiKey, tr, tr_kernel_module_desc, tr_stage_debrief};
-use crate::save::{SaveProfile, save_profile};
+use crate::save::{SaveProfile, enemy_showroom_info, save_profile, weapon_showroom_info};
 use crate::textures::update_countdown_ring_image;
 
-pub(crate) fn spawn_perk_draft_overlay(commands: &mut Commands) {
-    // Between-wave "Pick 1 of 3 Crazy Super-Perks!" modal (Vampire-Survivors style excitement!).
+pub(crate) fn spawn_perk_draft_overlay(commands: &mut Commands, ui_assets: &UiAssets) {
+    // Between-wave visual Perk Draft modal (3 to 5 cards scaling with campaign stage!).
     commands
         .spawn((
             PerkDraftOverlay,
             GlobalZIndex(45),
+            ScrollPosition::default(),
             Node {
                 position_type: PositionType::Absolute,
                 top: Val::Px(0.0),
@@ -37,19 +42,20 @@ pub(crate) fn spawn_perk_draft_overlay(commands: &mut Commands) {
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
                 flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(16.0),
-                padding: UiRect::all(Val::Px(20.0)),
+                row_gap: Val::Px(14.0),
+                padding: UiRect::all(Val::Px(18.0)),
+                overflow: Overflow::scroll_y(),
                 display: Display::None,
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.02, 0.04, 0.10, 0.78)),
+            BackgroundColor(Color::srgba(0.02, 0.04, 0.10, 0.82)),
         ))
         .with_children(|root| {
             root.spawn((
                 PerkDraftHeaderText,
-                Text::new("WAVE CLEARED! PICK A SUPER PERK! (1 / 2 / 3)"),
+                Text::new("WAVE CLEARED! PICK A POWER-UP!"),
                 TextFont {
-                    font_size: FontSize::Px(22.0),
+                    font_size: FontSize::Px(21.0),
                     ..default()
                 },
                 TextColor(Color::srgb(1.0, 0.88, 0.30)),
@@ -59,26 +65,31 @@ pub(crate) fn spawn_perk_draft_overlay(commands: &mut Commands) {
                 flex_wrap: FlexWrap::Wrap,
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Stretch,
-                column_gap: Val::Px(14.0),
-                row_gap: Val::Px(14.0),
-                max_width: Val::Px(780.0),
+                column_gap: Val::Px(12.0),
+                row_gap: Val::Px(12.0),
+                max_width: Val::Px(960.0),
                 ..default()
             })
             .with_children(|cards| {
-                for slot in 0..3 {
+                for slot in 0..5_usize {
                     cards
                         .spawn((
                             PerkCardSlot(slot),
                             Node {
-                                width: Val::Px(225.0),
-                                min_height: Val::Px(138.0),
+                                width: Val::Px(176.0),
+                                min_height: Val::Px(186.0),
                                 flex_direction: FlexDirection::Column,
-                                justify_content: JustifyContent::Center,
+                                justify_content: JustifyContent::FlexStart,
                                 align_items: AlignItems::Center,
                                 row_gap: Val::Px(8.0),
-                                padding: UiRect::all(Val::Px(16.0)),
-                                border: UiRect::all(Val::Px(3.0)),
+                                padding: UiRect::all(Val::Px(12.0)),
+                                border: UiRect::all(Val::Px(2.5)),
                                 border_radius: BorderRadius::all(Val::Px(18.0)),
+                                display: if slot < 3 {
+                                    Display::Flex
+                                } else {
+                                    Display::None
+                                },
                                 ..default()
                             },
                             BorderColor::all(Color::srgba(1.0, 0.92, 0.55, 0.92)),
@@ -93,7 +104,9 @@ pub(crate) fn spawn_perk_draft_overlay(commands: &mut Commands) {
                                 if !draft.active {
                                     return;
                                 }
-                                let kind = draft.choices[slot];
+                                let Some(&kind) = draft.choices.get(slot) else {
+                                    return;
+                                };
                                 perks.picked.push(kind);
                                 if kind == tuxfighter_sim::components::RunPerkKind::GiantTuxSquad {
                                     garrison.active_count =
@@ -105,10 +118,35 @@ pub(crate) fn spawn_perk_draft_overlay(commands: &mut Commands) {
                         )
                         .with_children(|card| {
                             card.spawn((
+                                Node {
+                                    width: Val::Px(74.0),
+                                    height: Val::Px(74.0),
+                                    justify_content: JustifyContent::Center,
+                                    align_items: AlignItems::Center,
+                                    border_radius: BorderRadius::all(Val::Px(18.0)),
+                                    border: UiRect::all(Val::Px(1.5)),
+                                    ..default()
+                                },
+                                BackgroundColor(Color::srgba(0.04, 0.08, 0.16, 0.72)),
+                                BorderColor::all(Color::srgba(1.0, 1.0, 1.0, 0.35)),
+                            ))
+                            .with_children(|frame| {
+                                frame.spawn((
+                                    PerkCardIcon(slot),
+                                    ImageNode::new(ui_assets.perk_ricochet.clone()),
+                                    Node {
+                                        width: Val::Px(64.0),
+                                        height: Val::Px(64.0),
+                                        ..default()
+                                    },
+                                ));
+                            });
+
+                            card.spawn((
                                 PerkCardTitleText(slot),
                                 Text::new("SUPER PERK"),
                                 TextFont {
-                                    font_size: FontSize::Px(18.0),
+                                    font_size: FontSize::Px(15.0),
                                     ..default()
                                 },
                                 TextColor(Color::WHITE),
@@ -117,7 +155,7 @@ pub(crate) fn spawn_perk_draft_overlay(commands: &mut Commands) {
                                 PerkCardDescText(slot),
                                 Text::new("Stackable power-up!"),
                                 TextFont {
-                                    font_size: FontSize::Px(13.0),
+                                    font_size: FontSize::Px(12.0),
                                     ..default()
                                 },
                                 TextColor(Color::srgb(0.95, 0.98, 1.0)),
@@ -129,73 +167,65 @@ pub(crate) fn spawn_perk_draft_overlay(commands: &mut Commands) {
 }
 
 pub(crate) fn spawn_showcase_overlay(commands: &mut Commands, ui_assets: &UiAssets) {
-    // Centered Coin-Flip Zoom-In Showcase Popup (pauses wave for 5s on new Weapon or Boss arrival!).
+    // Unified 3D Showroom-style Weapon & Boss Unlock Overlay:
+    // top chrome bar + 5s countdown ring, transparent center drag-to-rotate 3D pedestal viewport,
+    // and bottom tactical dossier card with stat bars, 2x2 grid & lore!
     commands
         .spawn((
             ShowcaseOverlay,
+            GlobalZIndex(48),
             Node {
                 position_type: PositionType::Absolute,
                 width: Val::Percent(100.0),
                 height: Val::Percent(100.0),
-                justify_content: JustifyContent::Center,
+                flex_direction: FlexDirection::Column,
+                justify_content: JustifyContent::SpaceBetween,
                 align_items: AlignItems::Center,
-                padding: UiRect::all(Val::Px(22.0)),
+                padding: UiRect::all(Val::Px(12.0)),
+                row_gap: Val::Px(6.0),
                 display: Display::None,
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.02, 0.04, 0.09, 0.68)),
         ))
-        .observe(
-            |_click: On<PointerClick>, mut showcase: ResMut<ShowcasePause>| {
-                if showcase.active && showcase.age >= 0.35 {
-                    showcase.dismiss();
-                }
-            },
-        )
-        .with_children(|overlay| {
-            overlay
-                .spawn((
-                    ShowcaseCard,
-                    UiTransform::default(),
-                    Node {
-                        width: Val::Percent(88.0),
-                        max_width: Val::Px(430.0),
-                        padding: UiRect::all(Val::Px(22.0)),
-                        flex_direction: FlexDirection::Column,
-                        align_items: AlignItems::Center,
-                        row_gap: Val::Px(10.0),
-                        border_radius: BorderRadius::all(Val::Px(20.0)),
-                        border: UiRect::all(Val::Px(2.5)),
+        .with_children(|root| {
+            // Top Header Bar: Category Badge + 5s circular countdown ring + Continue button
+            root.spawn((
+                super::sliced_chrome(ui_assets.chrome_panel_accent.clone(), 20.0),
+                Node {
+                    width: Val::Percent(100.0),
+                    max_width: Val::Px(820.0),
+                    padding: UiRect::axes(Val::Px(16.0), Val::Px(10.0)),
+                    justify_content: JustifyContent::SpaceBetween,
+                    align_items: AlignItems::Center,
+                    flex_wrap: FlexWrap::Wrap,
+                    column_gap: Val::Px(10.0),
+                    row_gap: Val::Px(6.0),
+                    ..default()
+                },
+            ))
+            .with_children(|top| {
+                top.spawn((
+                    ShowcaseBadgeText,
+                    Text::new("NEW WEAPON"),
+                    TextFont {
+                        font_size: FontSize::Px(15.5),
                         ..default()
                     },
-                    BackgroundColor(Color::srgba(0.06, 0.11, 0.20, 0.96)),
-                    BorderColor::all(Color::srgb(0.32, 0.88, 1.0)),
-                ))
-                .with_children(|card| {
-                    // Top row: category badge + 5s circular countdown ring!
-                    card.spawn(Node {
-                        width: Val::Percent(100.0),
-                        justify_content: JustifyContent::SpaceBetween,
-                        align_items: AlignItems::Center,
-                        ..default()
-                    })
-                    .with_children(|top| {
-                        top.spawn((
-                            ShowcaseBadgeText,
-                            Text::new("NEW WEAPON!"),
-                            TextFont {
-                                font_size: FontSize::Px(13.0),
-                                ..default()
-                            },
-                            TextColor(Color::srgb(1.0, 0.86, 0.32)),
-                        ));
+                    TextColor(Color::srgb(1.0, 0.86, 0.32)),
+                ));
 
-                        // 56x56 circular countdown ring with centered numeric seconds!
-                        top.spawn((
+                top.spawn(Node {
+                    align_items: AlignItems::Center,
+                    column_gap: Val::Px(10.0),
+                    ..default()
+                })
+                .with_children(|right| {
+                    right
+                        .spawn((
                             ImageNode::new(ui_assets.countdown_ring.clone()),
                             Node {
-                                width: Val::Px(52.0),
-                                height: Val::Px(52.0),
+                                width: Val::Px(46.0),
+                                height: Val::Px(46.0),
                                 justify_content: JustifyContent::Center,
                                 align_items: AlignItems::Center,
                                 ..default()
@@ -206,95 +236,408 @@ pub(crate) fn spawn_showcase_overlay(commands: &mut Commands, ui_assets: &UiAsse
                                 ShowcaseCountdownText,
                                 Text::new("5"),
                                 TextFont {
-                                    font_size: FontSize::Px(20.0),
+                                    font_size: FontSize::Px(18.0),
                                     ..default()
                                 },
                                 TextColor(Color::WHITE),
                             ));
                         });
-                    });
 
-                    card.spawn((
-                        ShowcaseTitleText,
-                        Text::new("grep 3-Way"),
+                    right
+                        .spawn((
+                            super::sliced_chrome(ui_assets.chrome_btn_primary.clone(), 14.0),
+                            Node {
+                                padding: UiRect::axes(Val::Px(16.0), Val::Px(8.0)),
+                                ..default()
+                            },
+                        ))
+                        .observe(
+                            |_click: On<PointerClick>, mut showcase: ResMut<ShowcasePause>| {
+                                if showcase.active && showcase.age >= 0.25 {
+                                    showcase.dismiss();
+                                }
+                            },
+                        )
+                        .with_children(|btn| {
+                            btn.spawn((
+                                ShowcaseContinueText,
+                                Text::new("CONTINUE"),
+                                TextFont {
+                                    font_size: FontSize::Px(12.5),
+                                    ..default()
+                                },
+                                TextColor(Color::WHITE),
+                            ));
+                        });
+                });
+            });
+
+            // Transparent interactive drag-to-rotate viewport exposing the live 3D pedestal!
+            root.spawn(Node {
+                width: Val::Percent(100.0),
+                flex_grow: 1.0,
+                min_height: Val::Px(120.0),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::FlexEnd,
+                padding: UiRect::bottom(Val::Px(6.0)),
+                ..default()
+            })
+            .observe(
+                |_start: On<PointerDragStart>, mut showroom: ResMut<ShowroomModal>| {
+                    showroom.dragging = true;
+                    showroom.auto_spin = false;
+                    showroom.yaw_velocity = 0.0;
+                },
+            )
+            .observe(
+                |drag: On<PointerDrag>, mut showroom: ResMut<ShowroomModal>| {
+                    let dyaw = drag.delta.x * 0.011;
+                    showroom.yaw += dyaw;
+                    showroom.yaw_velocity = (dyaw * 42.0).clamp(-8.5, 8.5);
+                    showroom.pitch = (showroom.pitch + drag.delta.y * 0.0065).clamp(-0.21, 0.38);
+                },
+            )
+            .observe(
+                |_end: On<PointerDragEnd>, mut showroom: ResMut<ShowroomModal>| {
+                    showroom.dragging = false;
+                },
+            )
+            .with_children(|zone| {
+                zone.spawn((
+                    Node {
+                        padding: UiRect::axes(Val::Px(12.0), Val::Px(4.0)),
+                        border_radius: BorderRadius::all(Val::Px(999.0)),
+                        ..default()
+                    },
+                    BackgroundColor(Color::srgba(0.05, 0.08, 0.13, 0.72)),
+                ))
+                .with_children(|pill| {
+                    pill.spawn((
+                        ShowcaseDragHint,
+                        Text::new("Drag to rotate · Tap CONTINUE when ready"),
                         TextFont {
-                            font_size: FontSize::Px(26.0),
+                            font_size: FontSize::Px(11.0),
                             ..default()
                         },
-                        TextColor(Color::srgb(0.42, 0.96, 1.0)),
+                        TextColor(Color::srgba(0.84, 0.92, 1.0, 0.90)),
                     ));
+                });
+            });
 
-                    card.spawn((
+            // Bottom Tactical Dossier Card (identical design to Enemy Bestiary Showroom!)
+            root.spawn((
+                ShowcaseCard,
+                ScrollPosition::default(),
+                bevy::picking::hover::Hovered::default(),
+                UiTransform::default(),
+                super::sliced_chrome(ui_assets.chrome_panel_dark.clone(), 22.0),
+                Node {
+                    width: Val::Percent(100.0),
+                    max_width: Val::Px(820.0),
+                    max_height: Val::Percent(50.0),
+                    padding: UiRect::all(Val::Px(14.0)),
+                    flex_direction: FlexDirection::Column,
+                    row_gap: Val::Px(8.0),
+                    border: UiRect::all(Val::Px(2.0)),
+                    border_radius: BorderRadius::all(Val::Px(18.0)),
+                    overflow: Overflow::scroll_y(),
+                    ..default()
+                },
+                BorderColor::all(Color::srgb(0.32, 0.88, 1.0)),
+            ))
+            .observe(
+                |mut drag: On<PointerDrag>,
+                 mut card_q: Query<(&mut ScrollPosition, &ComputedNode), With<ShowcaseCard>>| {
+                    drag.propagate(false);
+                    if let Ok((mut sp, computed)) = card_q.single_mut() {
+                        let max_y = ((computed.content_size.y - computed.size.y)
+                            * computed.inverse_scale_factor)
+                            .max(0.0);
+                        sp.y = (sp.y - drag.delta.y).clamp(0.0, max_y);
+                    }
+                },
+            )
+            .with_children(|card| {
+                // Header: Title + Role/Tier Pill + Special Trait Badge
+                card.spawn(Node {
+                    width: Val::Percent(100.0),
+                    justify_content: JustifyContent::SpaceBetween,
+                    align_items: AlignItems::Center,
+                    flex_wrap: FlexWrap::Wrap,
+                    column_gap: Val::Px(8.0),
+                    row_gap: Val::Px(5.0),
+                    ..default()
+                })
+                .with_children(|hdr| {
+                    hdr.spawn(Node {
+                        align_items: AlignItems::Center,
+                        flex_wrap: FlexWrap::Wrap,
+                        column_gap: Val::Px(8.0),
+                        row_gap: Val::Px(4.0),
+                        ..default()
+                    })
+                    .with_children(|tg| {
+                        tg.spawn((
+                            ShowcaseTitleText,
+                            Text::new("grep 3-Way"),
+                            TextFont {
+                                font_size: FontSize::Px(18.5),
+                                ..default()
+                            },
+                            TextColor(Color::srgb(0.42, 0.96, 1.0)),
+                        ));
+                        tg.spawn((
+                            ShowcaseRolePill,
+                            super::sliced_chrome(ui_assets.chrome_pill_badge.clone(), 12.0),
+                            Node {
+                                padding: UiRect::axes(Val::Px(10.0), Val::Px(3.0)),
+                                border: UiRect::all(Val::Px(1.0)),
+                                border_radius: BorderRadius::all(Val::Px(999.0)),
+                                ..default()
+                            },
+                            BorderColor::all(Color::srgba(0.98, 0.72, 0.24, 0.65)),
+                        ))
+                        .with_children(|pill| {
+                            pill.spawn((
+                                ShowcaseRoleText,
+                                Text::new("TIER 2"),
+                                TextFont {
+                                    font_size: FontSize::Px(11.0),
+                                    ..default()
+                                },
+                                TextColor(Color::srgb(1.0, 0.86, 0.36)),
+                            ));
+                        });
+                    });
+
+                    hdr.spawn((
+                        ShowcaseSpecialBadge,
+                        Node {
+                            padding: UiRect::axes(Val::Px(10.0), Val::Px(4.0)),
+                            border_radius: BorderRadius::all(Val::Px(999.0)),
+                            border: UiRect::all(Val::Px(1.2)),
+                            align_items: AlignItems::Center,
+                            column_gap: Val::Px(5.0),
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgba(0.24, 0.14, 0.36, 0.90)),
+                        BorderColor::all(Color::srgb(0.96, 0.72, 0.26)),
+                    ))
+                    .with_children(|sb| {
+                        sb.spawn((
+                            ShowcaseSpecialText,
+                            Text::new("SPECIAL"),
+                            TextFont {
+                                font_size: FontSize::Px(10.5),
+                                ..default()
+                            },
+                            TextColor(Color::srgb(1.0, 0.90, 0.44)),
+                        ));
+                    });
+                });
+
+                // 3 Stat Bars with painted PNG icons & numeric readouts
+                card.spawn(Node {
+                    width: Val::Percent(100.0),
+                    flex_wrap: FlexWrap::Wrap,
+                    column_gap: Val::Px(12.0),
+                    row_gap: Val::Px(5.0),
+                    ..default()
+                })
+                .with_children(|stats_row| {
+                    for (slot, icon, col, def_val) in [
+                        (0_u8, ui_assets.icon_atk.clone(), Color::srgb(1.0, 0.46, 0.30), "DMG 50"),
+                        (1_u8, ui_assets.icon_spd.clone(), Color::srgb(0.32, 0.88, 1.0), "ROF 50"),
+                        (2_u8, ui_assets.icon_hp.clone(), Color::srgb(0.28, 0.92, 0.56), "SPEC 50"),
+                    ] {
+                        stats_row
+                            .spawn(Node {
+                                flex_grow: 1.0,
+                                flex_basis: Val::Px(168.0),
+                                align_items: AlignItems::Center,
+                                column_gap: Val::Px(6.0),
+                                ..default()
+                            })
+                            .with_children(|item| {
+                                item.spawn((
+                                    ImageNode::new(icon),
+                                    Node {
+                                        width: Val::Px(16.0),
+                                        height: Val::Px(16.0),
+                                        flex_shrink: 0.0,
+                                        ..default()
+                                    },
+                                ));
+                                item.spawn((
+                                    ShowcaseStatVal(slot),
+                                    Text::new(def_val),
+                                    TextFont {
+                                        font_size: FontSize::Px(11.5),
+                                        ..default()
+                                    },
+                                    TextColor(Color::srgb(0.92, 0.96, 1.0)),
+                                    Node {
+                                        min_width: Val::Px(58.0),
+                                        ..default()
+                                    },
+                                ));
+                                item.spawn((
+                                    Node {
+                                        flex_grow: 1.0,
+                                        height: Val::Px(8.0),
+                                        border_radius: BorderRadius::all(Val::Px(4.0)),
+                                        overflow: Overflow::clip(),
+                                        ..default()
+                                    },
+                                    BackgroundColor(Color::srgb(0.08, 0.12, 0.22)),
+                                ))
+                                .with_children(|track| {
+                                    track.spawn((
+                                        ShowcaseStatFill(slot),
+                                        Node {
+                                            width: Val::Percent(50.0),
+                                            height: Val::Percent(100.0),
+                                            border_radius: BorderRadius::all(Val::Px(4.0)),
+                                            ..default()
+                                        },
+                                        BackgroundColor(col),
+                                    ));
+                                });
+                            });
+                    }
+                });
+
+                // 2x2 Tactical Intel Grid
+                card.spawn(Node {
+                    width: Val::Percent(100.0),
+                    flex_wrap: FlexWrap::Wrap,
+                    column_gap: Val::Px(7.0),
+                    row_gap: Val::Px(6.0),
+                    ..default()
+                })
+                .with_children(|grid| {
+                    for (slot, heading, accent) in [
+                        (0_u8, "PATTERN", Color::srgb(1.0, 0.62, 0.26)),
+                        (1_u8, "BEST AGAINST", Color::srgb(0.36, 0.96, 0.64)),
+                        (2_u8, "TRAITS", Color::srgb(1.0, 0.36, 0.44)),
+                        (3_u8, "TACTICAL TIP", Color::srgb(0.42, 0.88, 1.0)),
+                    ] {
+                        grid.spawn((
+                            Node {
+                                flex_grow: 1.0,
+                                flex_basis: Val::Px(210.0),
+                                min_width: Val::Px(150.0),
+                                padding: UiRect::axes(Val::Px(9.0), Val::Px(6.0)),
+                                flex_direction: FlexDirection::Column,
+                                row_gap: Val::Px(2.0),
+                                border_radius: BorderRadius::all(Val::Px(9.0)),
+                                border: UiRect::all(Val::Px(1.0)),
+                                ..default()
+                            },
+                            BackgroundColor(Color::srgba(0.06, 0.10, 0.18, 0.86)),
+                            BorderColor::all(accent.with_alpha(0.45)),
+                        ))
+                        .with_children(|bx| {
+                            bx.spawn((
+                                ShowcaseIntelLabel(slot),
+                                Text::new(heading),
+                                TextFont {
+                                    font_size: FontSize::Px(9.8),
+                                    ..default()
+                                },
+                                TextColor(accent),
+                            ));
+                            bx.spawn((
+                                ShowcaseIntelText(slot),
+                                Text::new(""),
+                                TextFont {
+                                    font_size: FontSize::Px(11.4),
+                                    ..default()
+                                },
+                                TextColor(Color::srgb(0.92, 0.96, 1.0)),
+                            ));
+                        });
+                    }
+                });
+
+                // Lore / Description + Current Wave Info box
+                card.spawn((
+                    Node {
+                        width: Val::Percent(100.0),
+                        padding: UiRect::axes(Val::Px(10.0), Val::Px(7.0)),
+                        flex_direction: FlexDirection::Column,
+                        row_gap: Val::Px(4.0),
+                        border_radius: BorderRadius::all(Val::Px(9.0)),
+                        border: UiRect::all(Val::Px(1.0)),
+                        ..default()
+                    },
+                    BackgroundColor(Color::srgba(0.05, 0.08, 0.14, 0.86)),
+                    BorderColor::all(Color::srgba(0.42, 0.56, 0.78, 0.38)),
+                ))
+                .with_children(|lore| {
+                    lore.spawn((
                         ShowcaseDescText,
                         Text::new(""),
                         TextFont {
-                            font_size: FontSize::Px(14.0),
+                            font_size: FontSize::Px(11.8),
                             ..default()
                         },
-                        TextColor(Color::srgb(0.92, 0.95, 1.0)),
+                        TextColor(Color::srgb(0.90, 0.94, 1.0)),
                     ));
-
-                    // Divider pill showing current/upcoming wave enemies & stage Boss!
-                    card.spawn((
-                        Node {
-                            width: Val::Percent(100.0),
-                            padding: UiRect::all(Val::Px(12.0)),
-                            border_radius: BorderRadius::all(Val::Px(12.0)),
-                            margin: UiRect::top(Val::Px(4.0)),
-                            ..default()
-                        },
-                        BackgroundColor(Color::srgba(0.11, 0.16, 0.28, 0.90)),
-                    ))
-                    .with_children(|intel| {
-                        intel.spawn((
-                            ShowcaseWaveIntelText,
-                            Text::new(""),
-                            TextFont {
-                                font_size: FontSize::Px(13.0),
-                                ..default()
-                            },
-                            TextColor(Color::srgb(0.84, 0.90, 0.98)),
-                        ));
-                    });
-
-                    card.spawn((
-                        LocalizedLabel(UiKey::TapToContinue),
-                        Text::new("Tap card to skip countdown"),
+                    lore.spawn((
+                        ShowcaseWaveIntelText,
+                        Text::new(""),
                         TextFont {
-                            font_size: FontSize::Px(12.0),
+                            font_size: FontSize::Px(11.2),
                             ..default()
                         },
-                        TextColor(Color::srgba(0.65, 0.78, 0.92, 0.85)),
+                        TextColor(Color::srgb(0.58, 0.88, 1.0)),
                     ));
                 });
+            });
         });
 }
 
 pub(crate) fn spawn_match_overlay(commands: &mut Commands, ui_assets: &UiAssets) {
-    // Victory / Kernel Panic / Pause overlay (with Endless Kernel Module draft cards).
+    // Scrollable Victory / Kernel Panic / Pause overlay with post-stage Mini Enemy Showroom
+    // and painted icons on Endless Kernel Module draft cards!
     commands
         .spawn((
             MatchOverlay,
+            GlobalZIndex(40),
+            ScrollPosition::default(),
             Node {
                 position_type: PositionType::Absolute,
                 width: Val::Percent(100.0),
                 height: Val::Percent(100.0),
-                justify_content: JustifyContent::Center,
+                justify_content: JustifyContent::FlexStart,
                 align_items: AlignItems::Center,
                 flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(18.0),
-                padding: UiRect::all(Val::Px(24.0)),
+                row_gap: Val::Px(14.0),
+                padding: UiRect::axes(Val::Px(18.0), Val::Px(26.0)),
+                overflow: Overflow::scroll_y(),
                 display: Display::None,
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.02, 0.04, 0.08, 0.82)),
+            BackgroundColor(Color::srgba(0.02, 0.04, 0.08, 0.86)),
         ))
+        .observe(
+            |drag: On<PointerDrag>,
+             mut ov_q: Query<(&mut ScrollPosition, &ComputedNode), With<MatchOverlay>>| {
+                if let Ok((mut sp, computed)) = ov_q.single_mut() {
+                    let max_y = ((computed.content_size.y - computed.size.y)
+                        * computed.inverse_scale_factor)
+                        .max(0.0);
+                    sp.y = (sp.y - drag.delta.y).clamp(0.0, max_y);
+                }
+            },
+        )
         .with_children(|overlay| {
             overlay.spawn((
                 MatchOverlayTitle,
                 Text::new("WAVES CLEARED!"),
                 TextFont {
-                    font_size: FontSize::Px(26.0),
+                    font_size: FontSize::Px(24.0),
                     ..default()
                 },
                 TextColor(Color::srgb(0.42, 1.0, 0.65)),
@@ -305,8 +648,8 @@ pub(crate) fn spawn_match_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                 .spawn((
                     VictoryDebriefBox,
                     Node {
-                        width: Val::Percent(90.0),
-                        max_width: Val::Px(540.0),
+                        width: Val::Percent(94.0),
+                        max_width: Val::Px(640.0),
                         padding: UiRect::all(Val::Px(14.0)),
                         border_radius: BorderRadius::all(Val::Px(14.0)),
                         border: UiRect::all(Val::Px(1.5)),
@@ -321,11 +664,129 @@ pub(crate) fn spawn_match_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                         VictoryDebriefText,
                         Text::new(""),
                         TextFont {
-                            font_size: FontSize::Px(13.0),
+                            font_size: FontSize::Px(12.5),
                             ..default()
                         },
                         TextColor(Color::srgb(0.88, 0.94, 1.0)),
                     ));
+                });
+
+            // Post-Stage Mini Enemy Showroom (click any enemy to open full 3D Showroom for it!)
+            overlay
+                .spawn((
+                    StageMiniShowroomBox,
+                    super::sliced_chrome(ui_assets.chrome_panel_dark.clone(), 18.0),
+                    Node {
+                        width: Val::Percent(94.0),
+                        max_width: Val::Px(640.0),
+                        padding: UiRect::all(Val::Px(12.0)),
+                        flex_direction: FlexDirection::Column,
+                        row_gap: Val::Px(8.0),
+                        display: Display::None,
+                        ..default()
+                    },
+                ))
+                .with_children(|mini| {
+                    mini.spawn((
+                        StageMiniShowroomTitle,
+                        Text::new("STAGE ENEMIES · TAP TO INSPECT IN 3D"),
+                        TextFont {
+                            font_size: FontSize::Px(12.0),
+                            ..default()
+                        },
+                        TextColor(Color::srgb(0.68, 0.92, 1.0)),
+                    ));
+
+                    mini.spawn((
+                        StageMiniShowroomStrip,
+                        ScrollPosition::default(),
+                        bevy::picking::hover::Hovered::default(),
+                        Node {
+                            width: Val::Percent(100.0),
+                            flex_direction: FlexDirection::Row,
+                            overflow: Overflow::scroll_x(),
+                            column_gap: Val::Px(8.0),
+                            padding: UiRect::bottom(Val::Px(4.0)),
+                            ..default()
+                        },
+                    ))
+                    .observe(|mut start: On<PointerDragStart>| {
+                        start.propagate(false);
+                    })
+                    .observe(
+                        |mut drag: On<PointerDrag>,
+                         mut strip_q: Query<
+                            (&mut ScrollPosition, &ComputedNode),
+                            With<StageMiniShowroomStrip>,
+                        >| {
+                            drag.propagate(false);
+                            if let Ok((mut sp, computed)) = strip_q.single_mut() {
+                                let max_x = ((computed.content_size.x - computed.size.x)
+                                    * computed.inverse_scale_factor)
+                                    .max(0.0);
+                                sp.x = (sp.x - drag.delta.x).clamp(0.0, max_x);
+                            }
+                        },
+                    )
+                    .observe(|mut end: On<PointerDragEnd>| {
+                        end.propagate(false);
+                    })
+                    .with_children(|strip| {
+                        for slot in 0..12_usize {
+                            strip
+                                .spawn((
+                                    StageMiniEnemyCard(slot),
+                                    Node {
+                                        width: Val::Px(88.0),
+                                        padding: UiRect::all(Val::Px(7.0)),
+                                        flex_direction: FlexDirection::Column,
+                                        align_items: AlignItems::Center,
+                                        row_gap: Val::Px(4.0),
+                                        border: UiRect::all(Val::Px(1.8)),
+                                        border_radius: BorderRadius::all(Val::Px(12.0)),
+                                        flex_shrink: 0.0,
+                                        display: Display::None,
+                                        ..default()
+                                    },
+                                    BackgroundColor(Color::srgba(0.08, 0.13, 0.24, 0.94)),
+                                    BorderColor::all(Color::srgba(0.40, 0.65, 0.92, 0.65)),
+                                ))
+                                .observe(
+                                    move |_click: On<PointerClick>,
+                                          stats: Res<MatchStats>,
+                                          mut showroom: ResMut<ShowroomModal>| {
+                                        if let Some(&kind) = stats.stage_enemies.get(slot) {
+                                            showroom.mode = ShowroomMode::SingleEnemy(kind);
+                                            showroom.yaw = 0.35;
+                                            showroom.pitch = 0.08;
+                                            showroom.zoom = 1.0;
+                                            showroom.auto_spin = true;
+                                            showroom.open = true;
+                                        }
+                                    },
+                                )
+                                .with_children(|card| {
+                                    card.spawn((
+                                        StageMiniEnemyPortrait(slot),
+                                        ImageNode::new(ui_assets.portrait_drone.clone()),
+                                        Node {
+                                            width: Val::Px(54.0),
+                                            height: Val::Px(54.0),
+                                            ..default()
+                                        },
+                                    ));
+                                    card.spawn((
+                                        StageMiniEnemyName(slot),
+                                        Text::new("Enemy"),
+                                        TextFont {
+                                            font_size: FontSize::Px(10.0),
+                                            ..default()
+                                        },
+                                        TextColor(Color::WHITE),
+                                    ));
+                                });
+                        }
+                    });
                 });
 
             overlay
@@ -344,11 +805,17 @@ pub(crate) fn spawn_match_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                     for idx in 0..3 {
                         row.spawn((
                             Node {
-                                padding: UiRect::axes(Val::Px(16.0), Val::Px(12.0)),
-                                border_radius: BorderRadius::all(Val::Px(12.0)),
+                                width: Val::Px(210.0),
+                                padding: UiRect::axes(Val::Px(12.0), Val::Px(10.0)),
+                                border_radius: BorderRadius::all(Val::Px(14.0)),
+                                border: UiRect::all(Val::Px(1.8)),
+                                flex_direction: FlexDirection::Row,
+                                align_items: AlignItems::Center,
+                                column_gap: Val::Px(10.0),
                                 ..default()
                             },
-                            BackgroundColor(Color::srgb(0.16, 0.34, 0.68)),
+                            BackgroundColor(Color::srgb(0.14, 0.30, 0.62)),
+                            BorderColor::all(Color::srgba(0.62, 0.88, 1.0, 0.72)),
                         ))
                         .observe(
                             move |_click: On<PointerClick>, mut queue: ResMut<StageActionQueue>| {
@@ -357,10 +824,20 @@ pub(crate) fn spawn_match_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                         )
                         .with_children(|btn| {
                             btn.spawn((
+                                DraftModuleIcon(idx),
+                                ImageNode::new(ui_assets.perk_ricochet.clone()),
+                                Node {
+                                    width: Val::Px(40.0),
+                                    height: Val::Px(40.0),
+                                    flex_shrink: 0.0,
+                                    ..default()
+                                },
+                            ));
+                            btn.spawn((
                                 DraftModuleBtnText(idx),
                                 Text::new("MODULE"),
                                 TextFont {
-                                    font_size: FontSize::Px(14.0),
+                                    font_size: FontSize::Px(12.5),
                                     ..default()
                                 },
                                 TextColor(Color::WHITE),
@@ -847,15 +1324,94 @@ pub(crate) fn spawn_distro_wheel_modal(commands: &mut Commands, ui_assets: &UiAs
         });
 }
 
+#[derive(bevy::ecs::system::SystemParam)]
+#[allow(clippy::type_complexity)]
+pub struct MiniShowroomQueries<'w, 's> {
+    pub box_q: Query<
+        'w,
+        's,
+        &'static mut Node,
+        (
+            With<StageMiniShowroomBox>,
+            Without<MatchOverlay>,
+            Without<AchievementToastBox>,
+            Without<NextStageButton>,
+            Without<DraftModuleRow>,
+            Without<StageMiniEnemyCard>,
+        ),
+    >,
+    pub title_q: Query<
+        'w,
+        's,
+        &'static mut Text,
+        (
+            With<StageMiniShowroomTitle>,
+            Without<AchievementToastText>,
+            Without<MatchOverlayTitle>,
+            Without<NextStageButtonText>,
+            Without<DraftModuleBtnText>,
+            Without<StageMiniEnemyName>,
+        ),
+    >,
+    pub card_q: Query<
+        'w,
+        's,
+        (
+            &'static StageMiniEnemyCard,
+            &'static mut Node,
+            &'static mut BorderColor,
+        ),
+        (
+            Without<StageMiniShowroomBox>,
+            Without<MatchOverlay>,
+            Without<AchievementToastBox>,
+            Without<NextStageButton>,
+            Without<DraftModuleRow>,
+        ),
+    >,
+    pub portrait_q: Query<
+        'w,
+        's,
+        (&'static StageMiniEnemyPortrait, &'static mut ImageNode),
+        Without<DraftModuleIcon>,
+    >,
+    pub name_q: Query<
+        'w,
+        's,
+        (&'static StageMiniEnemyName, &'static mut Text),
+        (
+            Without<StageMiniShowroomTitle>,
+            Without<AchievementToastText>,
+            Without<MatchOverlayTitle>,
+            Without<NextStageButtonText>,
+            Without<DraftModuleBtnText>,
+        ),
+    >,
+    pub draft_icon_q: Query<
+        'w,
+        's,
+        (&'static DraftModuleIcon, &'static mut ImageNode),
+        Without<StageMiniEnemyPortrait>,
+    >,
+}
+
+#[derive(bevy::ecs::system::SystemParam)]
+pub struct OverlayRes<'w> {
+    stats: Res<'w, MatchStats>,
+    state: Res<'w, State<MatchState>>,
+    profile: Res<'w, SaveProfile>,
+    endless: Res<'w, EndlessRunState>,
+    active_lang: Res<'w, ActiveLanguage>,
+    repo_open: Res<'w, RepositoryMenuOpen>,
+    showroom: Res<'w, ShowroomModal>,
+    ui_assets: Res<'w, UiAssets>,
+    toasts: Res<'w, AchievementToastQueue>,
+}
+
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_overlay_and_toasts(
-    stats: Res<MatchStats>,
-    state: Res<State<MatchState>>,
-    profile: Res<SaveProfile>,
-    endless: Res<EndlessRunState>,
-    active_lang: Res<ActiveLanguage>,
-    repo_open: Res<RepositoryMenuOpen>,
-    toasts: Res<AchievementToastQueue>,
+    res: OverlayRes,
+    mut mini: MiniShowroomQueries,
     mut toast_box_q: Query<
         &mut Node,
         (
@@ -863,6 +1419,8 @@ pub fn update_overlay_and_toasts(
             Without<MatchOverlay>,
             Without<NextStageButton>,
             Without<DraftModuleRow>,
+            Without<StageMiniShowroomBox>,
+            Without<StageMiniEnemyCard>,
         ),
     >,
     mut toast_text_q: Query<
@@ -872,6 +1430,8 @@ pub fn update_overlay_and_toasts(
             Without<MatchOverlayTitle>,
             Without<NextStageButtonText>,
             Without<DraftModuleBtnText>,
+            Without<StageMiniShowroomTitle>,
+            Without<StageMiniEnemyName>,
         ),
     >,
     mut overlay_q: Query<
@@ -881,6 +1441,8 @@ pub fn update_overlay_and_toasts(
             Without<AchievementToastBox>,
             Without<NextStageButton>,
             Without<DraftModuleRow>,
+            Without<StageMiniShowroomBox>,
+            Without<StageMiniEnemyCard>,
         ),
     >,
     mut next_stage_q: Query<
@@ -890,6 +1452,8 @@ pub fn update_overlay_and_toasts(
             Without<MatchOverlay>,
             Without<AchievementToastBox>,
             Without<DraftModuleRow>,
+            Without<StageMiniShowroomBox>,
+            Without<StageMiniEnemyCard>,
         ),
     >,
     mut draft_row_q: Query<
@@ -899,6 +1463,8 @@ pub fn update_overlay_and_toasts(
             Without<MatchOverlay>,
             Without<AchievementToastBox>,
             Without<NextStageButton>,
+            Without<StageMiniShowroomBox>,
+            Without<StageMiniEnemyCard>,
         ),
     >,
     mut overlay_title_q: Query<
@@ -908,6 +1474,8 @@ pub fn update_overlay_and_toasts(
             Without<AchievementToastText>,
             Without<NextStageButtonText>,
             Without<DraftModuleBtnText>,
+            Without<StageMiniShowroomTitle>,
+            Without<StageMiniEnemyName>,
         ),
     >,
     mut next_btn_text_q: Query<
@@ -917,6 +1485,8 @@ pub fn update_overlay_and_toasts(
             Without<AchievementToastText>,
             Without<MatchOverlayTitle>,
             Without<DraftModuleBtnText>,
+            Without<StageMiniShowroomTitle>,
+            Without<StageMiniEnemyName>,
         ),
     >,
     mut draft_btn_texts_q: Query<
@@ -925,14 +1495,16 @@ pub fn update_overlay_and_toasts(
             Without<AchievementToastText>,
             Without<MatchOverlayTitle>,
             Without<NextStageButtonText>,
+            Without<StageMiniShowroomTitle>,
+            Without<StageMiniEnemyName>,
         ),
     >,
 ) {
-    let lang = active_lang.lang;
-    let is_de = active_lang.is_de();
+    let lang = res.active_lang.lang;
+    let is_de = res.active_lang.is_de();
 
     if let Ok(mut box_node) = toast_box_q.single_mut() {
-        if let Some((ref title, reward, _)) = toasts.active {
+        if let Some((ref title, reward, _)) = res.toasts.active {
             box_node.display = Display::Flex;
             if let Ok(mut text) = toast_text_q.single_mut() {
                 let prefix = if is_de {
@@ -948,16 +1520,61 @@ pub fn update_overlay_and_toasts(
     }
 
     if let Ok(mut overlay_node) = overlay_q.single_mut() {
-        let show_overlay =
-            !repo_open.0 && !matches!(*state.get(), MatchState::Playing | MatchState::Title);
+        let cur_state = *res.state.get();
+        let show_overlay = !res.repo_open.0
+            && !res.showroom.open
+            && !matches!(cur_state, MatchState::Playing | MatchState::Title);
         overlay_node.display = if show_overlay {
             Display::Flex
         } else {
             Display::None
         };
 
-        let is_victory = *state.get() == MatchState::Victory;
-        let show_draft = is_victory && endless.active && endless.pending_draft.is_some();
+        let is_victory = cur_state == MatchState::Victory;
+        let show_mini = matches!(cur_state, MatchState::Victory | MatchState::KernelPanic)
+            && !res.stats.stage_enemies.is_empty();
+        let show_draft = is_victory && res.endless.active && res.endless.pending_draft.is_some();
+
+        if let Ok(mut mini_node) = mini.box_q.single_mut() {
+            mini_node.display = if show_mini {
+                Display::Flex
+            } else {
+                Display::None
+            };
+        }
+        if show_mini {
+            if let Ok(mut mini_title) = mini.title_q.single_mut() {
+                **mini_title = if is_de {
+                    format!(
+                        "STAGE-GEGNER ({}) · TIPPEN FÜR 3D-SHOWROOM",
+                        res.stats.stage_enemies.len()
+                    )
+                } else {
+                    format!(
+                        "STAGE ENEMIES ({}) · TAP TO INSPECT IN 3D",
+                        res.stats.stage_enemies.len()
+                    )
+                };
+            }
+            for (card, mut node, mut border) in &mut mini.card_q {
+                if let Some(&kind) = res.stats.stage_enemies.get(card.0) {
+                    node.display = Display::Flex;
+                    *border = BorderColor::all(enemy_showroom_info(kind).accent.with_alpha(0.82));
+                } else {
+                    node.display = Display::None;
+                }
+            }
+            for (p, mut img) in &mut mini.portrait_q {
+                if let Some(&kind) = res.stats.stage_enemies.get(p.0) {
+                    img.image = res.ui_assets.enemy_portrait(kind);
+                }
+            }
+            for (n, mut text) in &mut mini.name_q {
+                if let Some(&kind) = res.stats.stage_enemies.get(n.0) {
+                    **text = enemy_showroom_info(kind).name(is_de).to_string();
+                }
+            }
+        }
 
         if let Ok(mut draft_node) = draft_row_q.single_mut() {
             draft_node.display = if show_draft {
@@ -967,7 +1584,7 @@ pub fn update_overlay_and_toasts(
             };
         }
 
-        if let Some(picks) = endless.pending_draft {
+        if let Some(picks) = res.endless.pending_draft {
             for (slot, mut text) in &mut draft_btn_texts_q {
                 if let Some(&module) = picks.get(slot.0) {
                     **text = format!(
@@ -975,6 +1592,11 @@ pub fn update_overlay_and_toasts(
                         module.display_name(),
                         tr_kernel_module_desc(lang, module)
                     );
+                }
+            }
+            for (slot, mut icon) in &mut mini.draft_icon_q {
+                if let Some(&module) = picks.get(slot.0) {
+                    icon.image = res.ui_assets.kernel_module_icon(module);
                 }
             }
         }
@@ -987,7 +1609,7 @@ pub fn update_overlay_and_toasts(
             };
         }
         if let Ok(mut next_text) = next_btn_text_q.single_mut() {
-            **next_text = if !endless.active && profile.current_stage >= 14 {
+            **next_text = if !res.endless.active && res.profile.current_stage >= 14 {
                 tr(lang, UiKey::EnterEndless).to_string()
             } else {
                 tr(lang, UiKey::NextStage).to_string()
@@ -995,40 +1617,40 @@ pub fn update_overlay_and_toasts(
         }
 
         if show_overlay && let Ok(mut title) = overlay_title_q.single_mut() {
-            match *state.get() {
+            match cur_state {
                 MatchState::Victory => {
                     if show_draft {
                         **title = if is_de {
                             format!(
                                 "STAGE {} GESCHAFFT! (+{}c) — KERNEL MODULE:",
-                                stats.level_index, stats.commits_earned
+                                res.stats.level_index, res.stats.commits_earned
                             )
                         } else {
                             format!(
                                 "STAGE {} CLEARED! (+{}c) — PICK A KERNEL MODULE:",
-                                stats.level_index, stats.commits_earned
+                                res.stats.level_index, res.stats.commits_earned
                             )
                         };
                     } else {
                         **title = if is_de {
                             format!(
                                 "WELLEN GESCHAFFT — BOSS BESIEGT! (+{} Commits)",
-                                stats.commits_earned
+                                res.stats.commits_earned
                             )
                         } else {
                             format!(
                                 "WAVES CLEARED — BOSS DEFEATED! (+{} Commits)",
-                                stats.commits_earned
+                                res.stats.commits_earned
                             )
                         };
                     }
                 }
                 MatchState::KernelPanic => {
-                    if endless.active {
+                    if res.endless.active {
                         **title = if is_de {
-                            format!("KERNEL PANIC! — Stage {} erreicht", stats.level_index)
+                            format!("KERNEL PANIC! — Stage {} erreicht", res.stats.level_index)
                         } else {
-                            format!("KERNEL PANIC! — Reached Stage {}", stats.level_index)
+                            format!("KERNEL PANIC! — Reached Stage {}", res.stats.level_index)
                         };
                     } else {
                         **title = tr(lang, UiKey::KernelPanicTitle).to_string();
@@ -1054,76 +1676,318 @@ pub struct ShowcaseRes<'w> {
     ui_assets: Res<'w, UiAssets>,
     images: ResMut<'w, Assets<Image>>,
     showcase: ResMut<'w, ShowcasePause>,
+    showroom: ResMut<'w, ShowroomModal>,
 }
 
-/// Triggers and animates the centered Coin-Flip Zoom-In Showcase Card for 5 seconds when
-/// equipping a new mid-run weapon or facing an incoming Stage Boss — complete with live circular
-/// countdown ring and current/upcoming enemy & Boss intel!
-#[allow(clippy::too_many_arguments, clippy::type_complexity)]
-pub fn update_showcase_popup(
-    mut res: ShowcaseRes,
-    mut feedback: MessageReader<SimFeedback>,
-    mut overlay_q: Query<&mut Node, With<ShowcaseOverlay>>,
-    mut card_q: Query<(&mut UiTransform, &mut BorderColor), With<ShowcaseCard>>,
-    mut badge_q: Query<
-        &mut Text,
+#[derive(bevy::ecs::system::SystemParam)]
+#[allow(clippy::type_complexity)]
+pub struct ShowcaseCardQueries<'w, 's> {
+    pub overlay_q: Query<
+        'w,
+        's,
+        &'static mut Node,
+        (
+            With<ShowcaseOverlay>,
+            Without<ShowcaseSpecialBadge>,
+            Without<ShowcaseStatFill>,
+            Without<ShowcaseRolePill>,
+        ),
+    >,
+    pub card_q:
+        Query<'w, 's, (&'static mut UiTransform, &'static mut BorderColor), With<ShowcaseCard>>,
+    pub role_pill_q: Query<
+        'w,
+        's,
+        &'static mut BorderColor,
+        (
+            With<ShowcaseRolePill>,
+            Without<ShowcaseCard>,
+            Without<ShowcaseSpecialBadge>,
+        ),
+    >,
+    pub special_badge_q: Query<
+        'w,
+        's,
+        (&'static mut Node, &'static mut BorderColor),
+        (
+            With<ShowcaseSpecialBadge>,
+            Without<ShowcaseOverlay>,
+            Without<ShowcaseStatFill>,
+            Without<ShowcaseCard>,
+            Without<ShowcaseRolePill>,
+        ),
+    >,
+    pub stat_fill_q: Query<
+        'w,
+        's,
+        (&'static ShowcaseStatFill, &'static mut Node),
+        (
+            Without<ShowcaseOverlay>,
+            Without<ShowcaseSpecialBadge>,
+            Without<ShowcaseRolePill>,
+        ),
+    >,
+}
+
+#[derive(bevy::ecs::system::SystemParam)]
+#[allow(clippy::type_complexity)]
+pub struct ShowcaseTextQueries<'w, 's> {
+    pub badge_q: Query<
+        'w,
+        's,
+        &'static mut Text,
         (
             With<ShowcaseBadgeText>,
             Without<ShowcaseTitleText>,
+            Without<ShowcaseRoleText>,
+            Without<ShowcaseSpecialText>,
+            Without<ShowcaseStatVal>,
+            Without<ShowcaseIntelLabel>,
+            Without<ShowcaseIntelText>,
             Without<ShowcaseDescText>,
             Without<ShowcaseWaveIntelText>,
             Without<ShowcaseCountdownText>,
+            Without<ShowcaseContinueText>,
+            Without<ShowcaseDragHint>,
         ),
     >,
-    mut title_q: Query<
-        (&mut Text, &mut TextColor),
+    pub title_q: Query<
+        'w,
+        's,
+        (&'static mut Text, &'static mut TextColor),
         (
             With<ShowcaseTitleText>,
             Without<ShowcaseBadgeText>,
+            Without<ShowcaseRoleText>,
+            Without<ShowcaseSpecialText>,
+            Without<ShowcaseStatVal>,
+            Without<ShowcaseIntelLabel>,
+            Without<ShowcaseIntelText>,
             Without<ShowcaseDescText>,
             Without<ShowcaseWaveIntelText>,
             Without<ShowcaseCountdownText>,
+            Without<ShowcaseContinueText>,
+            Without<ShowcaseDragHint>,
         ),
     >,
-    mut desc_q: Query<
-        &mut Text,
+    pub role_q: Query<
+        'w,
+        's,
+        (&'static mut Text, &'static mut TextColor),
+        (
+            With<ShowcaseRoleText>,
+            Without<ShowcaseBadgeText>,
+            Without<ShowcaseTitleText>,
+            Without<ShowcaseSpecialText>,
+            Without<ShowcaseStatVal>,
+            Without<ShowcaseIntelLabel>,
+            Without<ShowcaseIntelText>,
+            Without<ShowcaseDescText>,
+            Without<ShowcaseWaveIntelText>,
+            Without<ShowcaseCountdownText>,
+            Without<ShowcaseContinueText>,
+            Without<ShowcaseDragHint>,
+        ),
+    >,
+    pub special_q: Query<
+        'w,
+        's,
+        &'static mut Text,
+        (
+            With<ShowcaseSpecialText>,
+            Without<ShowcaseBadgeText>,
+            Without<ShowcaseTitleText>,
+            Without<ShowcaseRoleText>,
+            Without<ShowcaseStatVal>,
+            Without<ShowcaseIntelLabel>,
+            Without<ShowcaseIntelText>,
+            Without<ShowcaseDescText>,
+            Without<ShowcaseWaveIntelText>,
+            Without<ShowcaseCountdownText>,
+            Without<ShowcaseContinueText>,
+            Without<ShowcaseDragHint>,
+        ),
+    >,
+    pub stat_val_q: Query<
+        'w,
+        's,
+        (&'static ShowcaseStatVal, &'static mut Text),
+        (
+            Without<ShowcaseBadgeText>,
+            Without<ShowcaseTitleText>,
+            Without<ShowcaseRoleText>,
+            Without<ShowcaseSpecialText>,
+            Without<ShowcaseIntelLabel>,
+            Without<ShowcaseIntelText>,
+            Without<ShowcaseDescText>,
+            Without<ShowcaseWaveIntelText>,
+            Without<ShowcaseCountdownText>,
+            Without<ShowcaseContinueText>,
+            Without<ShowcaseDragHint>,
+        ),
+    >,
+    pub intel_label_q: Query<
+        'w,
+        's,
+        (&'static ShowcaseIntelLabel, &'static mut Text),
+        (
+            Without<ShowcaseBadgeText>,
+            Without<ShowcaseTitleText>,
+            Without<ShowcaseRoleText>,
+            Without<ShowcaseSpecialText>,
+            Without<ShowcaseStatVal>,
+            Without<ShowcaseIntelText>,
+            Without<ShowcaseDescText>,
+            Without<ShowcaseWaveIntelText>,
+            Without<ShowcaseCountdownText>,
+            Without<ShowcaseContinueText>,
+            Without<ShowcaseDragHint>,
+        ),
+    >,
+    pub intel_text_q: Query<
+        'w,
+        's,
+        (&'static ShowcaseIntelText, &'static mut Text),
+        (
+            Without<ShowcaseBadgeText>,
+            Without<ShowcaseTitleText>,
+            Without<ShowcaseRoleText>,
+            Without<ShowcaseSpecialText>,
+            Without<ShowcaseStatVal>,
+            Without<ShowcaseIntelLabel>,
+            Without<ShowcaseDescText>,
+            Without<ShowcaseWaveIntelText>,
+            Without<ShowcaseCountdownText>,
+            Without<ShowcaseContinueText>,
+            Without<ShowcaseDragHint>,
+        ),
+    >,
+    pub desc_q: Query<
+        'w,
+        's,
+        &'static mut Text,
         (
             With<ShowcaseDescText>,
             Without<ShowcaseBadgeText>,
             Without<ShowcaseTitleText>,
+            Without<ShowcaseRoleText>,
+            Without<ShowcaseSpecialText>,
+            Without<ShowcaseStatVal>,
+            Without<ShowcaseIntelLabel>,
+            Without<ShowcaseIntelText>,
             Without<ShowcaseWaveIntelText>,
             Without<ShowcaseCountdownText>,
+            Without<ShowcaseContinueText>,
+            Without<ShowcaseDragHint>,
         ),
     >,
-    mut intel_q: Query<
-        &mut Text,
+    pub wave_q: Query<
+        'w,
+        's,
+        &'static mut Text,
         (
             With<ShowcaseWaveIntelText>,
             Without<ShowcaseBadgeText>,
             Without<ShowcaseTitleText>,
+            Without<ShowcaseRoleText>,
+            Without<ShowcaseSpecialText>,
+            Without<ShowcaseStatVal>,
+            Without<ShowcaseIntelLabel>,
+            Without<ShowcaseIntelText>,
             Without<ShowcaseDescText>,
             Without<ShowcaseCountdownText>,
+            Without<ShowcaseContinueText>,
+            Without<ShowcaseDragHint>,
         ),
     >,
-    mut count_q: Query<
-        &mut Text,
+    pub count_q: Query<
+        'w,
+        's,
+        &'static mut Text,
         (
             With<ShowcaseCountdownText>,
             Without<ShowcaseBadgeText>,
             Without<ShowcaseTitleText>,
+            Without<ShowcaseRoleText>,
+            Without<ShowcaseSpecialText>,
+            Without<ShowcaseStatVal>,
+            Without<ShowcaseIntelLabel>,
+            Without<ShowcaseIntelText>,
             Without<ShowcaseDescText>,
             Without<ShowcaseWaveIntelText>,
+            Without<ShowcaseContinueText>,
+            Without<ShowcaseDragHint>,
         ),
     >,
+    pub continue_q: Query<
+        'w,
+        's,
+        &'static mut Text,
+        (
+            With<ShowcaseContinueText>,
+            Without<ShowcaseBadgeText>,
+            Without<ShowcaseTitleText>,
+            Without<ShowcaseRoleText>,
+            Without<ShowcaseSpecialText>,
+            Without<ShowcaseStatVal>,
+            Without<ShowcaseIntelLabel>,
+            Without<ShowcaseIntelText>,
+            Without<ShowcaseDescText>,
+            Without<ShowcaseWaveIntelText>,
+            Without<ShowcaseCountdownText>,
+            Without<ShowcaseDragHint>,
+        ),
+    >,
+    pub drag_hint_q: Query<
+        'w,
+        's,
+        &'static mut Text,
+        (
+            With<ShowcaseDragHint>,
+            Without<ShowcaseBadgeText>,
+            Without<ShowcaseTitleText>,
+            Without<ShowcaseRoleText>,
+            Without<ShowcaseSpecialText>,
+            Without<ShowcaseStatVal>,
+            Without<ShowcaseIntelLabel>,
+            Without<ShowcaseIntelText>,
+            Without<ShowcaseDescText>,
+            Without<ShowcaseWaveIntelText>,
+            Without<ShowcaseCountdownText>,
+            Without<ShowcaseContinueText>,
+        ),
+    >,
+}
+
+/// Triggers and animates the unified 3D Showroom-style Weapon & Boss Unlock Overlay for 5 seconds
+/// with live circular countdown ring, interactive 3D pedestal rotation, stat bars & 2x2 intel!
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn update_showcase_popup(
+    mut res: ShowcaseRes,
+    mut feedback: MessageReader<SimFeedback>,
+    mut cards: ShowcaseCardQueries,
+    mut texts: ShowcaseTextQueries,
 ) {
     // 1. Trigger a 5-second wave pause whenever a new Weapon is equipped or a Stage Boss arrives!
     for ev in feedback.read() {
         match ev {
             SimFeedback::WeaponEquipped { kind, .. } => {
                 res.showcase.trigger(ShowcaseKind::Weapon(*kind), 5.0);
+                res.showroom.yaw = 0.35;
+                res.showroom.pitch = 0.08;
+                res.showroom.zoom = 1.0;
+                res.showroom.yaw_velocity = 0.0;
+                res.showroom.dragging = false;
+                res.showroom.auto_spin = true;
             }
             SimFeedback::BossSpawned { kind } => {
                 res.showcase.trigger(ShowcaseKind::Boss(*kind), 5.0);
+                res.showroom.yaw = 0.35;
+                res.showroom.pitch = 0.08;
+                res.showroom.zoom = 1.0;
+                res.showroom.yaw_velocity = 0.0;
+                res.showroom.dragging = false;
+                res.showroom.auto_spin = true;
             }
             _ => {}
         }
@@ -1133,13 +1997,13 @@ pub fn update_showcase_popup(
         if res.showcase.active {
             res.showcase.dismiss();
         }
-        if let Ok(mut node) = overlay_q.single_mut() {
+        if let Ok(mut node) = cards.overlay_q.single_mut() {
             node.display = Display::None;
         }
         return;
     }
 
-    let Ok(mut overlay_node) = overlay_q.single_mut() else {
+    let Ok(mut overlay_node) = cards.overlay_q.single_mut() else {
         return;
     };
 
@@ -1167,113 +2031,237 @@ pub fn update_showcase_popup(
     let frac = (res.showcase.remaining / res.showcase.duration.max(0.1)).clamp(0.0, 1.0);
     let secs_ceil = res.showcase.remaining.ceil().clamp(1.0, 5.0) as u32;
 
-    // 2. Coin-flip + Zoom-in entrance animation (first 0.58s spins & zooms in like a coin!).
-    let t = (res.showcase.age / 0.58).clamp(0.0, 1.0);
-    let zoom = if t < 1.0 {
-        0.18 + 0.82 * (1.0 - (1.0 - t).powi(3)) + (t * std::f32::consts::PI).sin() * 0.12
-    } else {
-        1.0
-    };
-    let coin_flip_x = if t < 1.0 {
-        (t * std::f32::consts::TAU * 1.5).cos().abs().max(0.08)
-    } else {
-        1.0
-    };
+    // 2. Crisp uniform zoom pop-in on the bottom dossier card so text stays razor sharp!
+    let t = (res.showcase.age / 0.28).clamp(0.0, 1.0);
+    let zoom = 0.88 + 0.12 * (1.0 - (1.0 - t).powi(3));
 
     let (accent_rgba, accent_color) = match res.showcase.kind {
-        Some(ShowcaseKind::Weapon(WeaponKind::RmRfPlasma)) => {
-            ([255, 86, 152, 255], Color::srgb(1.0, 0.34, 0.60))
+        Some(ShowcaseKind::Weapon(w)) => {
+            let c = weapon_showroom_info(w).accent.to_srgba();
+            (
+                [
+                    (c.red * 255.0).round() as u8,
+                    (c.green * 255.0).round() as u8,
+                    (c.blue * 255.0).round() as u8,
+                    255,
+                ],
+                weapon_showroom_info(w).accent,
+            )
         }
-        Some(ShowcaseKind::Weapon(WeaponKind::SystemdMinigun)) => {
-            ([205, 120, 255, 255], Color::srgb(0.80, 0.47, 1.0))
+        Some(ShowcaseKind::Boss(b)) => {
+            let c = enemy_showroom_info(UnitKind::Boss(b)).accent.to_srgba();
+            (
+                [
+                    (c.red * 255.0).round() as u8,
+                    (c.green * 255.0).round() as u8,
+                    (c.blue * 255.0).round() as u8,
+                    255,
+                ],
+                enemy_showroom_info(UnitKind::Boss(b)).accent,
+            )
         }
-        Some(ShowcaseKind::Weapon(WeaponKind::GccRailgun)) => {
-            ([255, 218, 72, 255], Color::srgb(1.0, 0.85, 0.28))
-        }
-        Some(ShowcaseKind::Weapon(WeaponKind::GrepTriSpread)) => {
-            ([72, 255, 148, 255], Color::srgb(0.28, 1.0, 0.58))
-        }
-        Some(ShowcaseKind::Boss(_)) => ([255, 72, 92, 255], Color::srgb(1.0, 0.28, 0.36)),
-        _ => ([72, 234, 255, 255], Color::srgb(0.28, 0.92, 1.0)),
+        None => ([72, 234, 255, 255], Color::srgb(0.28, 0.92, 1.0)),
     };
 
-    if let Ok((mut tf, mut border)) = card_q.single_mut() {
-        tf.scale = Vec2::new(zoom * coin_flip_x, zoom);
+    if let Ok((mut tf, mut border)) = cards.card_q.single_mut() {
+        tf.scale = Vec2::splat(zoom);
         *border = BorderColor::all(accent_color);
+    }
+    if let Ok(mut role_border) = cards.role_pill_q.single_mut() {
+        *role_border = BorderColor::all(accent_color.with_alpha(0.72));
     }
 
     // 3. Update live 64x64 circular countdown ring image in-place!
     if let Some(mut img) = res.images.get_mut(&res.ui_assets.countdown_ring) {
         update_countdown_ring_image(&mut img, frac, accent_rgba);
     }
-    if let Ok(mut text) = count_q.single_mut() {
+    if let Ok(mut text) = texts.count_q.single_mut() {
         **text = format!("{secs_ceil}");
     }
+    if let Ok(mut cont) = texts.continue_q.single_mut() {
+        **cont = if is_de { "WEITER" } else { "CONTINUE" }.to_string();
+    }
+    if let Ok(mut hint) = texts.drag_hint_q.single_mut() {
+        **hint = if is_de {
+            "Ziehen zum Drehen · WEITER tippen zum Starten"
+        } else {
+            "Drag to rotate · Tap CONTINUE when ready"
+        }
+        .to_string();
+    }
 
-    // 4. Populate Weapon/Boss showcase details + Current/Upcoming Enemies & Stage Boss intel!
+    // 4. Populate unified 3D Weapon / Boss Showroom dossier fields!
     let wave = res.director.current_wave;
     let total = res.director.total_waves;
     let boss_name = res.director.boss_kind.display_name();
-    let wave_enemies = if res.director.boss_spawned {
+    let wave_line = if res.director.boss_spawned {
         if is_de {
-            format!("AKTIV: {boss_name} + Drone & DRM-Lock Eskorte")
+            format!("AKTIV: {boss_name} + Drohnen-Eskorte")
         } else {
-            format!("ACTIVE: {boss_name} + Drone & DRM-Lock Escorts")
-        }
-    } else if wave >= 4 {
-        if is_de {
-            format!(
-                "Welle {wave}/{total}: Kernel Ogre, Root2Shell, Mainframe-Tank\nStage Boss: {boss_name}"
-            )
-        } else {
-            format!(
-                "Wave {wave}/{total}: Kernel Ogre, Root2Shell, Mainframe Tank\nStage Boss: {boss_name}"
-            )
+            format!("ACTIVE: {boss_name} + Drone Escorts")
         }
     } else if is_de {
-        format!(
-            "Welle {wave}/{total}: Cyber-Wasp, DRM-Lock, Kernel Ogre\nKommender Boss: {boss_name}"
-        )
+        format!("Welle {wave}/{total} · Kommender Boss: {boss_name}")
     } else {
-        format!(
-            "Wave {wave}/{total}: Cyber-Wasp, DRM-Lock, Kernel Ogre\nUpcoming Boss: {boss_name}"
-        )
+        format!("Wave {wave}/{total} · Upcoming Boss: {boss_name}")
     };
 
     match res.showcase.kind {
         Some(ShowcaseKind::Weapon(weapon)) => {
-            if let Ok(mut b) = badge_q.single_mut() {
+            let winfo = weapon_showroom_info(weapon);
+            if let Ok(mut b) = texts.badge_q.single_mut() {
                 **b = if is_de {
                     format!("NEUE WAFFE  ·  TIER {}/5", weapon.tier())
                 } else {
                     format!("NEW WEAPON  ·  TIER {}/5", weapon.tier())
                 };
             }
-            if let Ok((mut t, mut col)) = title_q.single_mut() {
-                **t = weapon.hud_label().to_string();
-                col.0 = accent_color;
+            if let Ok((mut t, mut col)) = texts.title_q.single_mut() {
+                **t = winfo.name(is_de).to_string();
+                col.0 = winfo.accent;
             }
-            if let Ok(mut d) = desc_q.single_mut() {
-                **d = weapon.short_desc(is_de).to_string();
+            if let Ok((mut r, mut col)) = texts.role_q.single_mut() {
+                **r = winfo.role(is_de).to_string();
+                col.0 = winfo.accent;
             }
-            if let Ok(mut i) = intel_q.single_mut() {
-                **i = wave_enemies;
+            if let Ok((mut sb_node, mut sb_border)) = cards.special_badge_q.single_mut() {
+                sb_node.display = Display::Flex;
+                *sb_border = BorderColor::all(winfo.accent);
+            }
+            if let Ok(mut st) = texts.special_q.single_mut() {
+                **st = winfo.special_badge(is_de).to_string();
+            }
+            let stats = [
+                ("DMG", winfo.dmg_pct),
+                ("ROF", winfo.rof_pct),
+                ("SPEC", winfo.spec_pct),
+            ];
+            for (fill, mut node) in &mut cards.stat_fill_q {
+                if let Some(&(_, pct)) = stats.get(fill.0 as usize) {
+                    node.width = Val::Percent(pct.clamp(6.0, 100.0));
+                }
+            }
+            for (val, mut txt) in &mut texts.stat_val_q {
+                if let Some(&(lbl, pct)) = stats.get(val.0 as usize) {
+                    **txt = format!("{lbl} {:.0}", pct);
+                }
+            }
+            let headings = if is_de {
+                ["FEUERMUSTER", "STARK GEGEN", "EIGENSCHAFTEN", "TAKTIK-TIPP"]
+            } else {
+                ["PATTERN", "BEST AGAINST", "TRAITS", "TACTICAL TIP"]
+            };
+            let values = [
+                winfo.pattern(is_de),
+                winfo.best_against(is_de),
+                winfo.traits(is_de),
+                winfo.tip(is_de),
+            ];
+            for (lbl, mut txt) in &mut texts.intel_label_q {
+                if let Some(&h) = headings.get(lbl.0 as usize) {
+                    **txt = h.to_string();
+                }
+            }
+            for (val, mut txt) in &mut texts.intel_text_q {
+                if let Some(&v) = values.get(val.0 as usize) {
+                    **txt = v.to_string();
+                }
+            }
+            if let Ok(mut d) = texts.desc_q.single_mut() {
+                **d = winfo.lore(is_de).to_string();
+            }
+            if let Ok(mut w) = texts.wave_q.single_mut() {
+                **w = wave_line;
             }
         }
         Some(ShowcaseKind::Boss(boss_kind)) => {
-            if let Ok(mut b) = badge_q.single_mut() {
+            let unit_kind = UnitKind::Boss(boss_kind);
+            let info = enemy_showroom_info(unit_kind);
+            let boss_stats = tuxfighter_sim::components::SwarmUnit::spawn_stats(
+                tuxfighter_sim::components::Team::Enemy,
+                unit_kind,
+                false,
+                0.0,
+            );
+            if let Ok(mut b) = texts.badge_q.single_mut() {
                 **b = if is_de {
                     "WARNUNG: FINALER STAGE BOSS!".to_string()
                 } else {
                     "WARNING: FINAL STAGE BOSS!".to_string()
                 };
             }
-            if let Ok((mut t, mut col)) = title_q.single_mut() {
-                **t = boss_kind.display_name().to_string();
-                col.0 = accent_color;
+            if let Ok((mut t, mut col)) = texts.title_q.single_mut() {
+                **t = info.name(is_de).to_string();
+                col.0 = info.accent;
             }
-            if let Ok(mut d) = desc_q.single_mut() {
-                **d = if is_de {
+            if let Ok((mut r, mut col)) = texts.role_q.single_mut() {
+                **r = info.role(is_de).to_string();
+                col.0 = info.accent;
+            }
+            if let Ok((mut sb_node, mut sb_border)) = cards.special_badge_q.single_mut() {
+                sb_node.display = if info.shield_breaker {
+                    Display::Flex
+                } else {
+                    Display::None
+                };
+                *sb_border = BorderColor::all(Color::srgb(0.98, 0.72, 0.24));
+            }
+            if let Ok(mut st) = texts.special_q.single_mut() {
+                **st = if is_de {
+                    "SCHILDBRECHER"
+                } else {
+                    "SHIELD BREAKER"
+                }
+                .to_string();
+            }
+            let hp_pct = ((boss_stats.max_hp.ln() / 2200.0_f32.ln()) * 100.0).clamp(14.0, 100.0);
+            let atk_pct = ((boss_stats.dps / 72.0) * 100.0).clamp(16.0, 100.0);
+            let spd_pct = ((boss_stats.speed / 6.2) * 100.0).clamp(16.0, 100.0);
+            let stats = [
+                ("HP", boss_stats.max_hp, hp_pct),
+                ("ATK", boss_stats.dps, atk_pct),
+                ("SPD", boss_stats.speed, spd_pct),
+            ];
+            for (fill, mut node) in &mut cards.stat_fill_q {
+                if let Some(&(_, _, pct)) = stats.get(fill.0 as usize) {
+                    node.width = Val::Percent(pct);
+                }
+            }
+            for (val, mut txt) in &mut texts.stat_val_q {
+                if let Some(&(lbl, raw, _)) = stats.get(val.0 as usize) {
+                    **txt = if lbl == "SPD" {
+                        format!("{lbl} {raw:.1}")
+                    } else {
+                        format!("{lbl} {raw:.0}")
+                    };
+                }
+            }
+            let headings = if is_de {
+                ["SPEZIALANGRIFF", "SCHWÄCHE", "STÄRKE", "KONTER-TIPP"]
+            } else {
+                ["UNIQUE ATTACK", "WEAKNESS", "STRENGTH", "COUNTER TIP"]
+            };
+            let values = [
+                info.attack(is_de),
+                info.weakness(is_de),
+                info.strength(is_de),
+                info.tip(is_de),
+            ];
+            for (lbl, mut txt) in &mut texts.intel_label_q {
+                if let Some(&h) = headings.get(lbl.0 as usize) {
+                    **txt = h.to_string();
+                }
+            }
+            for (val, mut txt) in &mut texts.intel_text_q {
+                if let Some(&v) = values.get(val.0 as usize) {
+                    **txt = v.to_string();
+                }
+            }
+            if let Ok(mut d) = texts.desc_q.single_mut() {
+                **d = info.lore(is_de).to_string();
+            }
+            if let Ok(mut w) = texts.wave_q.single_mut() {
+                **w = if is_de {
                     format!(
                         "Aktive Waffe: {} · Besiege den Boss zum Stage-Sieg!",
                         res.garrison.weapon.hud_label()
@@ -1284,9 +2272,6 @@ pub fn update_showcase_popup(
                         res.garrison.weapon.hud_label()
                     )
                 };
-            }
-            if let Ok(mut i) = intel_q.single_mut() {
-                **i = wave_enemies;
             }
         }
         None => {}
@@ -1389,6 +2374,8 @@ pub fn update_intro_and_distro_wheel(
              • Ziehen (Touch/Maus) oder A / D / Pfeiltasten zum Steuern — dein Team feuert automatisch.\n\
              • Blaue Tore (+N, x2) vergrößern dein Team; rote Tore & Fallen meiden!\n\
              • Schieße auf blaue Waffenkisten für stärkere Blaster und auf Wände für Bonus-Treffer.\n\
+             • Kurzes Tippen/Klicken auf Gegner (oder BOMB-Button / R) wirft eine splitternde Fork-Bomb!\n\
+             • Schüsse durch leuchtende cyanfarbene -O3 Straßenpfeile werden übertaktet (+38% DMG & +1 Pierce).\n\
              • Drücke Q (oder den Schild-Button) für 4 Sekunden Vollschutz!\n\
              • Mit zwei Fingern (Pinch) oder Mausrad kannst du leicht hinein- und herauszoomen."
         } else {
@@ -1398,6 +2385,8 @@ pub fn update_intro_and_distro_wheel(
              • Drag (Touch/Mouse) or press A / D / Arrows to steer — your squad auto-fires.\n\
              • Pass through blue Gates (+N, x2) to grow your squad; avoid red Gates and traps!\n\
              • Shoot glowing blue Weapon Crates for stronger blasters and break walls for bonus blasts.\n\
+             • Quick-tap/click enemies (or hit BOMB / R) to lob a splitting Fork-Bomb!\n\
+             • Fire through glowing cyan -O3 street arrows to overclock shots (+38% DMG & +1 Pierce).\n\
              • Tap Shield (or press Q) for 4 seconds of full protection!\n\
              • Pinch with two fingers (or use the scroll wheel) to zoom slightly in or out."
         }
@@ -1470,21 +2459,27 @@ pub fn update_intro_and_distro_wheel(
     }
 }
 
-/// Syncs the between-wave 3-card Perk Draft modal (clickable + keys 1/2/3), updates the Title
-/// screen's live Next-Unlock Reward Goal pill, and auto-unlocks/equips 3D Tux Hats on milestones!
+#[derive(bevy::ecs::system::SystemParam)]
+pub struct PerkDraftRes<'w> {
+    keys: Res<'w, ButtonInput<KeyCode>>,
+    active_lang: Res<'w, ActiveLanguage>,
+    stats: Res<'w, MatchStats>,
+    ui_assets: Res<'w, UiAssets>,
+    profile: ResMut<'w, SaveProfile>,
+    draft: ResMut<'w, tuxfighter_sim::components::WavePerkDraft>,
+    perks: ResMut<'w, tuxfighter_sim::components::RunPerks>,
+    garrison: ResMut<'w, DefenseGarrison>,
+    toasts: ResMut<'w, AchievementToastQueue>,
+    feedback: MessageWriter<'w, SimFeedback>,
+}
+
+/// Syncs the between-wave 3..5-card visual Perk Draft modal (clickable + keys 1..=5), updates the
+/// Title screen's live Next-Unlock Reward Goal pill, and auto-unlocks/equips 3D Tux Hats!
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_perk_draft_and_fun_ui(
-    keys: Res<ButtonInput<KeyCode>>,
-    active_lang: Res<ActiveLanguage>,
-    stats: Res<MatchStats>,
-    mut profile: ResMut<SaveProfile>,
-    mut draft: ResMut<tuxfighter_sim::components::WavePerkDraft>,
-    mut perks: ResMut<tuxfighter_sim::components::RunPerks>,
-    mut garrison: ResMut<DefenseGarrison>,
-    mut toasts: ResMut<AchievementToastQueue>,
-    mut feedback: MessageWriter<SimFeedback>,
+    mut res: PerkDraftRes,
     mut last_match_kills: Local<u32>,
-    mut overlay_q: Query<&mut Node, With<PerkDraftOverlay>>,
+    mut overlay_q: Query<&mut Node, (With<PerkDraftOverlay>, Without<PerkCardSlot>)>,
     mut header_q: Query<
         &mut Text,
         (
@@ -1503,7 +2498,11 @@ pub fn update_perk_draft_and_fun_ui(
             Without<PerkCardDescText>,
         ),
     >,
-    mut card_bg_q: Query<(&PerkCardSlot, &mut BackgroundColor)>,
+    mut card_slot_q: Query<
+        (&PerkCardSlot, &mut Node, &mut BackgroundColor),
+        Without<PerkDraftOverlay>,
+    >,
+    mut card_icon_q: Query<(&PerkCardIcon, &mut ImageNode)>,
     mut card_title_q: Query<
         (&PerkCardTitleText, &mut Text),
         (
@@ -1521,96 +2520,120 @@ pub fn update_perk_draft_and_fun_ui(
         ),
     >,
 ) {
-    let is_de = active_lang.is_de();
+    let is_de = res.active_lang.is_de();
 
     // 1. Track live enemy defeats into persistent lifetime_enemies_defeated & auto-unlock Tux Hats!
-    if stats.enemies_defeated < *last_match_kills {
-        *last_match_kills = stats.enemies_defeated;
-    } else if stats.enemies_defeated > *last_match_kills {
-        let delta = stats.enemies_defeated - *last_match_kills;
-        *last_match_kills = stats.enemies_defeated;
-        profile.lifetime_enemies_defeated = profile.lifetime_enemies_defeated.saturating_add(delta);
-        let newly = profile.sync_hat_unlocks();
+    if res.stats.enemies_defeated < *last_match_kills {
+        *last_match_kills = res.stats.enemies_defeated;
+    } else if res.stats.enemies_defeated > *last_match_kills {
+        let delta = res.stats.enemies_defeated - *last_match_kills;
+        *last_match_kills = res.stats.enemies_defeated;
+        res.profile.lifetime_enemies_defeated =
+            res.profile.lifetime_enemies_defeated.saturating_add(delta);
+        let newly = res.profile.sync_hat_unlocks();
         if !newly.is_empty() {
-            save_profile(&profile);
+            save_profile(&res.profile);
             for hat in newly {
                 let title = if is_de {
                     format!("NEUER TUX-HUT: {}!", hat.display_name(true))
                 } else {
                     format!("NEW TUX HAT: {}!", hat.display_name(false))
                 };
-                toasts.pending.push_back((title, 0));
-                toasts.chime_requested = true;
+                res.toasts.pending.push_back((title, 0));
+                res.toasts.chime_requested = true;
             }
         }
     }
 
     // 2. Sync the motivating Next-Unlock Goal pill on the Title screen!
     if let Ok(mut goal_text) = goal_q.single_mut() {
-        **goal_text = profile.next_unlock_goal(is_de);
+        **goal_text = res.profile.next_unlock_goal(is_de);
     }
 
-    // 3. Sync & handle the between-wave 3-card Perk Draft modal!
+    // 3. Sync & handle the between-wave 3..5-card visual Perk Draft modal!
     if let Ok(mut node) = overlay_q.single_mut() {
-        node.display = if draft.active {
+        node.display = if res.draft.active {
             Display::Flex
         } else {
             Display::None
         };
     }
-    if !draft.active {
+    if !res.draft.active {
         return;
     }
 
-    // Keyboard shortcuts 1 / 2 / 3 for instant desktop/Steam Deck selection!
-    let key_pick = if keys.just_pressed(KeyCode::Digit1) {
+    // Keyboard shortcuts 1..=5 for instant desktop/Steam Deck selection!
+    let key_pick = if res.keys.just_pressed(KeyCode::Digit1) {
         Some(0)
-    } else if keys.just_pressed(KeyCode::Digit2) {
+    } else if res.keys.just_pressed(KeyCode::Digit2) {
         Some(1)
-    } else if keys.just_pressed(KeyCode::Digit3) {
+    } else if res.keys.just_pressed(KeyCode::Digit3) {
         Some(2)
+    } else if res.keys.just_pressed(KeyCode::Digit4) {
+        Some(3)
+    } else if res.keys.just_pressed(KeyCode::Digit5) {
+        Some(4)
     } else {
         None
     };
-    if let Some(slot) = key_pick {
-        let kind = draft.choices[slot];
-        perks.picked.push(kind);
+    if let Some(slot) = key_pick
+        && let Some(&kind) = res.draft.choices.get(slot)
+    {
+        res.perks.picked.push(kind);
         if kind == tuxfighter_sim::components::RunPerkKind::GiantTuxSquad {
-            garrison.active_count = (garrison.active_count + 2).min(garrison.max_slots);
+            res.garrison.active_count = (res.garrison.active_count + 2).min(res.garrison.max_slots);
         }
-        feedback.write(SimFeedback::PerkPicked { kind });
-        draft.close();
+        res.feedback.write(SimFeedback::PerkPicked { kind });
+        res.draft.close();
         return;
     }
 
+    let count = res.draft.choices.len().max(1);
     if let Ok(mut hdr) = header_q.single_mut() {
+        let key_hint: String = (1..=count)
+            .map(|i| i.to_string())
+            .collect::<Vec<_>>()
+            .join(" / ");
         **hdr = if is_de {
             format!(
-                "WELLE {} GESCHAFFT! WÄHLE EIN SUPER-PERK! (1 / 2 / 3)",
-                draft.wave_completed
+                "WELLE {} GESCHAFFT! WÄHLE EIN SUPER-PERK! ({key_hint})",
+                res.draft.wave_completed
             )
         } else {
             format!(
-                "WAVE {} CLEARED! PICK A SUPER PERK! (1 / 2 / 3)",
-                draft.wave_completed
+                "WAVE {} CLEARED! PICK A SUPER PERK! ({key_hint})",
+                res.draft.wave_completed
             )
         };
     }
 
-    for (slot, mut bg) in &mut card_bg_q {
-        let (r, g, b) = draft.choices[slot.0].card_rgb();
-        bg.0 = Color::srgb(r, g, b);
+    for (slot, mut node, mut bg) in &mut card_slot_q {
+        if let Some(&kind) = res.draft.choices.get(slot.0) {
+            node.display = Display::Flex;
+            let (r, g, b) = kind.card_rgb();
+            bg.0 = Color::srgb(r, g, b);
+        } else {
+            node.display = Display::None;
+        }
+    }
+    for (slot, mut img) in &mut card_icon_q {
+        if let Some(&kind) = res.draft.choices.get(slot.0) {
+            img.image = res.ui_assets.perk_icon(kind);
+        }
     }
     for (slot, mut title) in &mut card_title_q {
-        let kind = draft.choices[slot.0];
-        let stacks = perks.count(kind);
-        **title = if stacks > 0 {
-            format!("{}. {} (Lv.{})", slot.0 + 1, kind.title(is_de), stacks + 1)
-        } else {
-            format!("{}. {}", slot.0 + 1, kind.title(is_de))
-        };
+        if let Some(&kind) = res.draft.choices.get(slot.0) {
+            let stacks = res.perks.count(kind);
+            **title = if stacks > 0 {
+                format!("{}. {} (Lv.{})", slot.0 + 1, kind.title(is_de), stacks + 1)
+            } else {
+                format!("{}. {}", slot.0 + 1, kind.title(is_de))
+            };
+        }
     }
     for (slot, mut desc) in &mut card_desc_q {
-        **desc = draft.choices[slot.0].desc(is_de).to_string();
+        if let Some(&kind) = res.draft.choices.get(slot.0) {
+            **desc = kind.desc(is_de).to_string();
+        }
     }
 }

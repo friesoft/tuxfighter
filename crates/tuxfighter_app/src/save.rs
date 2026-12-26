@@ -889,3 +889,225 @@ pub fn save_profile(profile: &SaveProfile) {
         let _ = std::fs::write(dir.join("profile_v2.json"), json);
     }
 }
+
+pub struct WeaponShowroomInfo {
+    pub kind: tuxfighter_sim::components::WeaponKind,
+    pub name_en: &'static str,
+    pub name_de: &'static str,
+    pub role_en: &'static str,
+    pub role_de: &'static str,
+    pub pattern_en: &'static str,
+    pub pattern_de: &'static str,
+    pub best_against_en: &'static str,
+    pub best_against_de: &'static str,
+    pub traits_en: &'static str,
+    pub traits_de: &'static str,
+    pub counter_tip_en: &'static str,
+    pub counter_tip_de: &'static str,
+    pub lore_en: &'static str,
+    pub lore_de: &'static str,
+    pub special_badge_en: &'static str,
+    pub special_badge_de: &'static str,
+    pub dmg_pct: f32,
+    pub rof_pct: f32,
+    pub spec_pct: f32,
+    pub accent: Color,
+    pub showroom_scale: f32,
+}
+
+impl WeaponShowroomInfo {
+    pub fn name(&self, is_de: bool) -> &'static str {
+        if is_de { self.name_de } else { self.name_en }
+    }
+    pub fn role(&self, is_de: bool) -> &'static str {
+        if is_de { self.role_de } else { self.role_en }
+    }
+    pub fn pattern(&self, is_de: bool) -> &'static str {
+        if is_de {
+            self.pattern_de
+        } else {
+            self.pattern_en
+        }
+    }
+    pub fn best_against(&self, is_de: bool) -> &'static str {
+        if is_de {
+            self.best_against_de
+        } else {
+            self.best_against_en
+        }
+    }
+    pub fn traits(&self, is_de: bool) -> &'static str {
+        if is_de {
+            self.traits_de
+        } else {
+            self.traits_en
+        }
+    }
+    pub fn tip(&self, is_de: bool) -> &'static str {
+        if is_de {
+            self.counter_tip_de
+        } else {
+            self.counter_tip_en
+        }
+    }
+    pub fn lore(&self, is_de: bool) -> &'static str {
+        if is_de { self.lore_de } else { self.lore_en }
+    }
+    pub fn special_badge(&self, is_de: bool) -> &'static str {
+        if is_de {
+            self.special_badge_de
+        } else {
+            self.special_badge_en
+        }
+    }
+}
+
+pub fn weapon_showroom_info(kind: tuxfighter_sim::components::WeaponKind) -> WeaponShowroomInfo {
+    use tuxfighter_sim::components::WeaponKind;
+    match kind {
+        WeaponKind::PingPistol => WeaponShowroomInfo {
+            kind,
+            name_en: "ping Pistol",
+            name_de: "ping Pistol",
+            role_en: "TIER 0 · SIDEARM",
+            role_de: "TIER 0 · SEITENWAFFE",
+            pattern_en: "Single rapid cyan ICMP pulse straight forward.",
+            pattern_de: "Schneller einzelner Cyan-ICMP-Impuls nach vorn.",
+            best_against_en: "Packet Siphon Leeches & agile Scouts.",
+            best_against_de: "Packet Siphon Leeches & schnelle Scouts.",
+            traits_en: "Lightweight cadence, low per-shot punch.",
+            traits_de: "Hohe Kadenz, aber geringe Schlagkraft pro Schuss.",
+            counter_tip_en: "Shoot glowing blue Weapon Crates quickly to upgrade!",
+            counter_tip_de: "Schieße blaue Waffenkisten ab, um schnell aufzurüsten!",
+            lore_en: "Classic ICMP echo diagnostic tool pressed into frontline duty. Fast, reliable, and humble — ideal until heavier packages arrive.",
+            lore_de: "Das klassische ICMP-Diagnosewerkzeug im Fronteinsatz. Schnell und zuverlässig, bis stärkere Pakete landen.",
+            special_badge_en: "RAPID PING",
+            special_badge_de: "SCHNELL-PING",
+            dmg_pct: 24.0,
+            rof_pct: 70.0,
+            spec_pct: 25.0,
+            accent: Color::srgb(0.28, 0.90, 1.0),
+            showroom_scale: 1.55,
+        },
+        WeaponKind::ShPeaShooter => WeaponShowroomInfo {
+            kind,
+            name_en: "sh Pulse Blaster",
+            name_de: "sh Pulse Blaster",
+            role_en: "TIER 1 · CARBINE",
+            role_de: "TIER 1 · KARABINER",
+            pattern_en: "Balanced steady energy bolts down the center lane.",
+            pattern_de: "Ausgewogene stabile Energiebolzen in der Spur.",
+            best_against_en: "Early Telemetry Drones & unarmored flankers.",
+            best_against_de: "Frühe Telemetry Drones & leichte Flanker.",
+            traits_en: "Reliable recoil and solid gate-charging rhythm.",
+            traits_de: "Zuverlässiges Tempo und solides Aufladen von Gates.",
+            counter_tip_en: "Aim bolts through cyan street arrows for +38% Overclock power!",
+            counter_tip_de: "Schieße durch Cyan-Straßenpfeile für +38% Overclock-Kraft!",
+            lore_en: "Standard-issue POSIX shell carbine issued to every new Tux recruit. Nothing beats clean scripts and crisp trigger control.",
+            lore_de: "Der Standard-POSIX-Karabiner jedes Tux-Rekruten. Nichts schlägt saubere Skripte und präzise Kontrolle.",
+            special_badge_en: "BALANCED",
+            special_badge_de: "AUSGEWOGEN",
+            dmg_pct: 38.0,
+            rof_pct: 62.0,
+            spec_pct: 40.0,
+            accent: Color::srgb(0.24, 0.88, 1.0),
+            showroom_scale: 1.38,
+        },
+        WeaponKind::GrepTriSpread => WeaponShowroomInfo {
+            kind,
+            name_en: "grep 3-Way Spread",
+            name_de: "grep 3-Way Spread",
+            role_en: "TIER 2 · FAN SHOTGUN",
+            role_de: "TIER 2 · FÄCHER-SCHROT",
+            pattern_en: "Triple wide fan burst sweeping left, center, and right.",
+            pattern_de: "Dreifach-Fächer deckt links, Mitte und rechts ab.",
+            best_against_en: "Zero-Day Specters, DNS Spores & wide drone packs.",
+            best_against_de: "Zero-Day Specter, DNS Spores & breite Schwärme.",
+            traits_en: "Wide horizontal coverage shreds dodging flankers.",
+            traits_de: "Breite Abdeckung trifft ausweichende Flanker mühelos.",
+            counter_tip_en: "Push close to armored brutes so all 3 bolts connect!",
+            counter_tip_de: "Geh nah an schwere Gegner heran, damit alle 3 Bolzen treffen!",
+            lore_en: "Engineered from regex pattern-matching cores, grep's tri-barrel volley scans the entire highway and strips away sneaky flankers.",
+            lore_de: "Aus Regex-Kernen gebaut: Die Dreifach-Salve durchkämmt die gesamte Spur und erwischt selbst flinke Flanker.",
+            special_badge_en: "3-WAY FAN",
+            special_badge_de: "3-FACH-FÄCHER",
+            dmg_pct: 52.0,
+            rof_pct: 52.0,
+            spec_pct: 68.0,
+            accent: Color::srgb(0.26, 0.98, 0.56),
+            showroom_scale: 1.32,
+        },
+        WeaponKind::GccRailgun => WeaponShowroomInfo {
+            kind,
+            name_en: "gcc -O3 Railgun",
+            name_de: "gcc -O3 Railgun",
+            role_en: "TIER 3 · RAILGUN",
+            role_de: "TIER 3 · RAILGUN",
+            pattern_en: "High-velocity golden slug piercing 3 targets in a line.",
+            pattern_de: "Ultraschnelles Gold-Projektil durchschlägt 3 Ziele.",
+            best_against_en: "DRM Locks, Kernel Ogres, Crypto Miners & Wardens.",
+            best_against_de: "DRM Locks, Kernel Ogres, Crypto Miner & Wardens.",
+            traits_en: "Armor-shredding bonus damage + natural line pierce.",
+            traits_de: "Rüstungsbrechender Schaden + natürliches Durchschlagen.",
+            counter_tip_en: "Line up heavy rows or shoot through cyan arrows for pierce x4!",
+            counter_tip_de: "Reihe schwere Gegner auf oder schieße durch Cyan-Pfeile für Pierce x4!",
+            lore_en: "Compiled with aggressive -O3 optimizations, twin golden magnetic rails accelerate solid binary slugs straight through armored phalanxes.",
+            lore_de: "Mit aggressiver -O3-Optimierung beschleunigen goldene Rails Binär-Geschosse direkt durch gepanzerte Reihen.",
+            special_badge_en: "PIERCE x3",
+            special_badge_de: "PIERCE x3",
+            dmg_pct: 78.0,
+            rof_pct: 42.0,
+            spec_pct: 85.0,
+            accent: Color::srgb(1.0, 0.85, 0.28),
+            showroom_scale: 1.25,
+        },
+        WeaponKind::SystemdMinigun => WeaponShowroomInfo {
+            kind,
+            name_en: "systemd Minigun",
+            name_de: "systemd Minigun",
+            role_en: "TIER 4 · TWIN ROTARY",
+            role_de: "TIER 4 · TWIN-ROTOR",
+            pattern_en: "Blistering dual spinning violet barrel stream.",
+            pattern_de: "Extrem schneller doppelter Violett-Kugelhagel.",
+            best_against_en: "Packet Siphons, Boss shields & dense late waves.",
+            best_against_de: "Packet Siphons, Boss-Schilde & späte Wellen.",
+            traits_en: "Highest sustained fire rate and rapid Ultimate charge.",
+            traits_de: "Höchste Dauerfeuerrate und blitzschnelles Ultimate-Charge.",
+            counter_tip_en: "Keep dodging power-downs so you never lose your fire rate!",
+            counter_tip_de: "Meide Power-Downs, um deine enorme Feuerrate zu behalten!",
+            lore_en: "Spawning parallel worker threads at dizzying RPM, the twin systemd rotary cannon overwhelms regenerating threats and shatters Boss barriers.",
+            lore_de: "Startet parallele Worker-Threads bei irrer Drehzahl: überwältigt Regeneratoren und bricht Boss-Schilde.",
+            special_badge_en: "TWIN ROTARY",
+            special_badge_de: "TWIN-ROTOR",
+            dmg_pct: 72.0,
+            rof_pct: 98.0,
+            spec_pct: 76.0,
+            accent: Color::srgb(0.82, 0.48, 1.0),
+            showroom_scale: 1.32,
+        },
+        WeaponKind::RmRfPlasma => WeaponShowroomInfo {
+            kind,
+            name_en: "rm -rf Plasma",
+            name_de: "rm -rf Plasma",
+            role_en: "TIER 5 · EPIC CANNON",
+            role_de: "TIER 5 · EPISCHE KANONE",
+            pattern_en: "Colossal magenta plasma orb exploding on impact.",
+            pattern_de: "Riesige Magenta-Plasmakugel mit Explosions-AoE.",
+            best_against_en: "Fork Bomb Imps, Bloatware Cubes, Botnet Hives & Bosses.",
+            best_against_de: "Fork Bomb Imps, Bloatware Cubes, Botnet Hives & Bosse.",
+            traits_en: "Massive AoE splash stops Fork Bombs from splitting!",
+            traits_de: "Riesiger Flächenschaden stoppt Fork-Bomb-Splits!",
+            counter_tip_en: "Guard this weapon tightly — dodge red Weapon -1 traps!",
+            counter_tip_de: "Beschütze diese Waffe — weiche roten Waffe-1-Fallen aus!",
+            lore_en: "Handle with extreme respect. Its orbiting containment rings compress volatile root-level plasma capable of recursively erasing whole enemy squads.",
+            lore_de: "Mit äußerstem Respekt behandeln: Die rotierenden Ringe komprimieren Plasma, das ganze Wellen rekursiv auslöscht.",
+            special_badge_en: "AOE SPLASH",
+            special_badge_de: "AOE-EXPLOSION",
+            dmg_pct: 100.0,
+            rof_pct: 36.0,
+            spec_pct: 100.0,
+            accent: Color::srgb(1.0, 0.34, 0.62),
+            showroom_scale: 1.28,
+        },
+    }
+}

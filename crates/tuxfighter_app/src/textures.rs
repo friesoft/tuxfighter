@@ -864,7 +864,7 @@ pub fn make_speed_pad_texture() -> Image {
             data[idx + 3] = a;
         }
     }
-    Image::new(
+    let mut image = Image::new(
         Extent3d {
             width: s,
             height: s,
@@ -874,7 +874,13 @@ pub fn make_speed_pad_texture() -> Image {
         data,
         TextureFormat::Rgba8UnormSrgb,
         RenderAssetUsages::RENDER_WORLD,
-    )
+    );
+    image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+        address_mode_u: ImageAddressMode::Repeat,
+        address_mode_v: ImageAddressMode::Repeat,
+        ..default()
+    });
+    image
 }
 
 /// Creates a high-contrast cyber crate texture with metallic corner bumpers, latch ribs & framing.

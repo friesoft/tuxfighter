@@ -108,6 +108,7 @@ pub struct BattleRenderAssets {
     pub terrain_tex_natural: Handle<Image>,
     pub deck_scroll_v: f32,
     pub terrain_scroll_v: f32,
+    pub speed_scroll_v: f32,
     pub gate_sign_cache: HashMap<String, Handle<StandardMaterial>>,
 }
 
@@ -253,6 +254,15 @@ pub struct BaseVisualAttached;
 
 #[derive(Component)]
 pub struct BossHazardVisualAttached;
+
+#[derive(Component)]
+pub struct ForkBombVisualAttached;
+
+#[derive(Component)]
+pub struct ForkBombTargetRing {
+    pub owner: Entity,
+    pub radius: f32,
+}
 
 pub fn setup_render_assets_and_arena(
     mut commands: Commands,
@@ -735,6 +745,7 @@ pub fn setup_render_assets_and_arena(
         terrain_tex_natural,
         deck_scroll_v: 0.0,
         terrain_scroll_v: 0.0,
+        speed_scroll_v: 0.0,
         gate_sign_cache: HashMap::new(),
     };
 

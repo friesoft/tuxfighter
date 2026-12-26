@@ -366,6 +366,30 @@ pub fn play_sim_feedback_audio(
                 spawn_sfx_pitched(&mut commands, sfx.wall_shatter.clone(), vol * 0.95, jitter);
                 trigger_haptic(HapticKind::HeavyImpact, haptics);
             }
+            SimFeedback::ForkBombDetonated { secondary, .. } => {
+                if *secondary {
+                    spawn_sfx_pitched(
+                        &mut commands,
+                        sfx.wall_shatter.clone(),
+                        vol * 0.62,
+                        1.22 * jitter,
+                    );
+                } else {
+                    spawn_sfx_pitched(&mut commands, sfx.wall_shatter.clone(), vol * 0.95, jitter);
+                    trigger_haptic(HapticKind::HeavyImpact, haptics);
+                }
+            }
+            SimFeedback::BoltOverclocked { .. } => {
+                if sfx.gate_throttle <= 0.0 {
+                    sfx.gate_throttle = 0.06;
+                    spawn_sfx_pitched(
+                        &mut commands,
+                        sfx.fire_ping.clone(),
+                        vol * 0.24,
+                        1.38 * jitter,
+                    );
+                }
+            }
             SimFeedback::LootBugCaught { .. }
             | SimFeedback::OverdriveTriggered
             | SimFeedback::BossShieldBroken { .. }

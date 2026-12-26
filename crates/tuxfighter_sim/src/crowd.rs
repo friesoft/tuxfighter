@@ -147,8 +147,9 @@ pub fn update_launcher(
             * mods.charge_mult
             * upgrades.charge_rate_mult()
             * endless.charge_mult()
-            * season_mods.charge_mult)
-        .min(launcher.ultimate_max);
+            * season_mods.charge_mult
+            * perks.ultimate_charge_mult())
+    .min(launcher.ultimate_max);
 
     // Compute parallel bolt stream offsets from launcher + squad size + active power-ups.
     let base_offsets = upgrades.selected_launcher.volley_offsets();
@@ -202,7 +203,8 @@ pub fn update_launcher(
         crate::components::WeaponKind::RmRfPlasma => 26.0,
         _ => 32.0,
     } * mods.speed_mult.clamp(0.9, 1.35)
-        * upgrades.bolt_speed_mult();
+        * upgrades.bolt_speed_mult()
+        * perks.bolt_speed_mult();
     let bolt_radius = match weapon {
         crate::components::WeaponKind::RmRfPlasma => 0.48,
         crate::components::WeaponKind::GccRailgun => 0.34,
@@ -215,7 +217,7 @@ pub fn update_launcher(
         || (hot_livepatch && (stats.friendly_spawned + 1).is_multiple_of(3));
     let ferris_bolt = matches!(loadout.primary, crate::components::HeroId::Ferris);
     let spread_vxs = weapon.spread_vx();
-    let pierce_left = weapon.pierce_count() + upgrades.extra_pierce();
+    let pierce_left = weapon.pierce_count() + upgrades.extra_pierce() + perks.extra_pierce();
     let mut splash_radius = weapon.splash_radius();
     if is_explosive_crit {
         splash_radius = splash_radius.max(2.45);
@@ -273,6 +275,7 @@ pub fn update_launcher(
                         cryo,
                         chain_lightning,
                         overdrive_rainbow,
+                        overclocked: false,
                     },
                     SimPosition::new(spawn_pos),
                     SimVelocity(Vec2::new(vx, -bolt_speed)),
@@ -316,6 +319,7 @@ pub fn update_launcher(
                         cryo,
                         chain_lightning,
                         overdrive_rainbow,
+                        overclocked: false,
                     },
                     SimPosition::new(spawn_pos),
                     SimVelocity(Vec2::new(vx, -bolt_speed)),
@@ -497,18 +501,41 @@ pub fn step_crowd_physics(
         ),
     >,
     mut projectiles_q: Query<
-        (Entity, &mut Projectile, &mut SimPosition, &SimVelocity),
+        (Entity, &mut Projectile, &mut SimPosition, &mut SimVelocity),
         Without<SwarmUnit>,
     >,
     mut units_q: Query<(Entity, &mut SwarmUnit, &mut SimPosition, &mut SimVelocity)>,
+    mut feedback: MessageWriter<SimFeedback>,
 ) {
     let dt = time.delta_secs();
     let player_x = launcher_q.single().map(|l| l.x).unwrap_or(0.0);
 
-    // 1. Advance plasma munition bolts cleanly up the lane (-Z).
-    for (ent, mut bolt, mut pos, vel) in &mut projectiles_q {
+    let pads: Vec<(Vec2, Vec2, f32)> = pads_q
+        .iter()
+        .map(|(p, pos)| (pos.current, p.half_extents, p.boost_mult))
+        .collect();
+
+    // 1. Advance plasma munition bolts cleanly up the lane (-Z) & overclock shots crossing `-O3` arrow pads!
+    for (ent, mut bolt, mut pos, mut vel) in &mut projectiles_q {
         pos.snapshot();
         pos.current += vel.0 * dt;
+        if !bolt.overclocked {
+            for &(pad_center, pad_half, boost) in &pads {
+                if (pos.current.x - pad_center.x).abs() <= pad_half.x + 0.25
+                    && (pos.current.y - pad_center.y).abs() <= pad_half.y + 0.35
+                {
+                    bolt.overclocked = true;
+                    vel.0 *= boost.clamp(1.35, 1.75);
+                    bolt.speed = vel.0.length();
+                    bolt.damage *= 1.38;
+                    bolt.pierce_left = bolt.pierce_left.saturating_add(1);
+                    bolt.overdrive_rainbow = true;
+                    bolt.radius *= 1.18;
+                    feedback.write(SimFeedback::BoltOverclocked { pos: pos.current });
+                    break;
+                }
+            }
+        }
         bolt.lifetime -= dt;
         if bolt.lifetime <= 0.0 || pos.current.y < config.enemy_base_z - 3.5 {
             commands.entity(ent).despawn();
@@ -578,10 +605,6 @@ pub fn step_crowd_physics(
     let gears: Vec<(Vec2, f32, f32)> = gears_q
         .iter()
         .map(|(g, pos)| (pos.current, g.radius, g.spin_speed))
-        .collect();
-    let pads: Vec<(Vec2, Vec2, f32)> = pads_q
-        .iter()
-        .map(|(p, pos)| (pos.current, p.half_extents, p.boost_mult))
         .collect();
 
     for (entity, sep) in sep_forces {

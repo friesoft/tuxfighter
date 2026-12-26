@@ -177,6 +177,7 @@ pub fn update_adaptive_camera(
     config: Res<SimConfig>,
     shake: Res<CameraShake>,
     showroom: Res<crate::ui::ShowroomModal>,
+    showcase: Res<tuxfighter_sim::components::ShowcasePause>,
     launcher_q: Query<&PlayerLauncher>,
     mut base_pose: ResMut<BaseCameraPose>,
     mut layout: ResMut<DisplayLayoutInfo>,
@@ -247,9 +248,9 @@ pub fn update_adaptive_camera(
         base_pose.target = target;
     }
 
-    // When the 3D Enemy Showroom is open, frame the glowing turntable pedestal off to the side
-    // so the inspected enemy/Boss fills the upper-center viewport cleanly above the info card!
-    if showroom.open {
+    // When the 3D Showroom or live Weapon/Boss Showcase popup is open, frame the glowing turntable
+    // pedestal off to the side so the inspected model fills the upper-center viewport cleanly!
+    if showroom.open || showcase.active {
         let aspect = layout.aspect.clamp(0.45, 2.4);
         let base_dist = if aspect < 0.85 { 7.4 } else { 5.9 };
         let dist = base_dist * showroom.zoom.clamp(0.55, 1.65);

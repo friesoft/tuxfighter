@@ -3,7 +3,10 @@ use bevy::sprite::{BorderRect, TextureSlicer};
 use bevy::text::{FontSize, FontSource};
 use bevy::ui::VisualBox;
 use bevy::ui::widget::NodeImageMode;
-use tuxfighter_sim::components::{BossKind, DistroKind, EditorPath, HeroId, UnitKind};
+use tuxfighter_sim::components::{
+    BossKind, DistroKind, EditorPath, HeroId, RunPerkKind, UnitKind, WeaponKind,
+};
+use tuxfighter_sim::endless::KernelModule;
 
 use crate::i18n::{ActiveLanguage, ResolvedLang, UiKey, tr};
 use crate::save::{TuxHatStyle, TuxScarfStyle};
@@ -20,8 +23,9 @@ pub mod tab_upgrades;
 pub mod title;
 
 pub use hud::{
-    spawn_hud, update_defender_badge, update_hud_status, update_shield_button,
-    update_tutorial_banner, update_ultimate_button, update_weapon_and_title_ui,
+    spawn_hud, update_defender_badge, update_fork_bomb_button, update_hud_status,
+    update_shield_button, update_tutorial_banner, update_ultimate_button,
+    update_weapon_and_title_ui,
 };
 pub use modals::{
     BuildWheelRes, ShowcaseRes, update_intro_and_distro_wheel, update_overlay_and_toasts,
@@ -71,6 +75,20 @@ pub struct UiAssets {
     pub icon_hp: Handle<Image>,
     pub icon_atk: Handle<Image>,
     pub icon_spd: Handle<Image>,
+    pub icon_bomb: Handle<Image>,
+    // Painted Perk & Draft Badges (12)
+    pub perk_ricochet: Handle<Image>,
+    pub perk_cryo: Handle<Image>,
+    pub perk_orbit_drones: Handle<Image>,
+    pub perk_explosive_crits: Handle<Image>,
+    pub perk_giant_tux: Handle<Image>,
+    pub perk_chain_lightning: Handle<Image>,
+    pub perk_rapid_overclock: Handle<Image>,
+    pub perk_vampire_shield: Handle<Image>,
+    pub perk_fork_bomb: Handle<Image>,
+    pub perk_piercing_optics: Handle<Image>,
+    pub perk_aegis_shield: Handle<Image>,
+    pub perk_overdrive_magnet: Handle<Image>,
     // Metallic trophy medallions
     pub medal_locked: Handle<Image>,
     pub medal_bronze: Handle<Image>,
@@ -161,6 +179,36 @@ impl UiAssets {
             self.medal_bronze.clone()
         }
     }
+
+    pub fn perk_icon(&self, kind: RunPerkKind) -> Handle<Image> {
+        match kind {
+            RunPerkKind::RicochetShots => self.perk_ricochet.clone(),
+            RunPerkKind::CryoRounds => self.perk_cryo.clone(),
+            RunPerkKind::OrbitDrones => self.perk_orbit_drones.clone(),
+            RunPerkKind::ExplosiveCrits => self.perk_explosive_crits.clone(),
+            RunPerkKind::GiantTuxSquad => self.perk_giant_tux.clone(),
+            RunPerkKind::ChainLightning => self.perk_chain_lightning.clone(),
+            RunPerkKind::RapidOverclock => self.perk_rapid_overclock.clone(),
+            RunPerkKind::VampireShield => self.perk_vampire_shield.clone(),
+            RunPerkKind::ForkBombCluster => self.perk_fork_bomb.clone(),
+            RunPerkKind::PiercingOptics => self.perk_piercing_optics.clone(),
+            RunPerkKind::AegisCapacitor => self.perk_aegis_shield.clone(),
+            RunPerkKind::OverdriveMagnet => self.perk_overdrive_magnet.clone(),
+        }
+    }
+
+    pub fn kernel_module_icon(&self, module: KernelModule) -> Handle<Image> {
+        match module {
+            KernelModule::ForkPipe => self.perk_fork_bomb.clone(),
+            KernelModule::EbpfShield => self.perk_aegis_shield.clone(),
+            KernelModule::BorrowChecker => self.perk_piercing_optics.clone(),
+            KernelModule::DoubleSudo => self.perk_explosive_crits.clone(),
+            KernelModule::ZeroCopyCache => self.perk_ricochet.clone(),
+            KernelModule::LivepatchKernel => self.perk_vampire_shield.clone(),
+            KernelModule::OvercommitAlloc => self.perk_giant_tux.clone(),
+            KernelModule::CronTurbo => self.perk_rapid_overclock.clone(),
+        }
+    }
 }
 
 /// Builds a crisp 9-slice painted `ImageNode` spanning the full `BorderBox` so padding around
@@ -221,9 +269,18 @@ pub struct RepositoryMenuOpen(pub bool);
 #[derive(Resource, Default)]
 pub struct IntroModalOpen(pub bool);
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ShowroomMode {
+    #[default]
+    Bestiary,
+    SingleEnemy(UnitKind),
+    WeaponShowcase(WeaponKind),
+}
+
 #[derive(Resource)]
 pub struct ShowroomModal {
     pub open: bool,
+    pub mode: ShowroomMode,
     pub selected_index: usize,
     pub yaw: f32,
     pub pitch: f32,
@@ -238,6 +295,7 @@ impl Default for ShowroomModal {
     fn default() -> Self {
         Self {
             open: false,
+            mode: ShowroomMode::Bestiary,
             selected_index: 0,
             yaw: 0.35,
             pitch: 0.08,
@@ -249,6 +307,87 @@ impl Default for ShowroomModal {
         }
     }
 }
+
+#[derive(Component)]
+pub struct ShowroomNavChevron;
+
+#[derive(Component)]
+pub struct ShowroomEnemyStrip;
+
+#[derive(Component)]
+pub struct ShowroomCountPill;
+
+#[derive(Component)]
+pub struct ShowroomHeaderTitle;
+
+#[derive(Component)]
+pub struct ShowroomCloseBtnText;
+
+#[derive(Component)]
+pub struct ShowroomInfoCard;
+
+#[derive(Component)]
+pub struct StageMiniShowroomBox;
+
+#[derive(Component)]
+pub struct StageMiniShowroomStrip;
+
+#[derive(Component)]
+pub struct StageMiniShowroomTitle;
+
+#[derive(Component)]
+pub struct StageMiniEnemyCard(pub usize);
+
+#[derive(Component)]
+pub struct StageMiniEnemyPortrait(pub usize);
+
+#[derive(Component)]
+pub struct StageMiniEnemyName(pub usize);
+
+#[derive(Component)]
+pub struct PerkCardIcon(pub usize);
+
+#[derive(Component)]
+pub struct DraftModuleIcon(pub usize);
+
+#[derive(Component)]
+pub struct ForkBombButton;
+
+#[derive(Component)]
+pub struct ForkBombButtonText;
+
+#[derive(Component)]
+pub struct ShowcaseRolePill;
+
+#[derive(Component)]
+pub struct ShowcaseRoleText;
+
+#[derive(Component)]
+pub struct ShowcaseSpecialBadge;
+
+#[derive(Component)]
+pub struct ShowcaseSpecialText;
+
+#[derive(Component)]
+pub struct ShowcaseStatFill(pub u8);
+
+#[derive(Component)]
+pub struct ShowcaseStatVal(pub u8);
+
+#[derive(Component)]
+pub struct ShowcaseIntelBox(pub u8);
+
+#[derive(Component)]
+pub struct ShowcaseIntelLabel(pub u8);
+
+#[derive(Component)]
+pub struct ShowcaseIntelText(pub u8);
+
+#[derive(Component)]
+pub struct ShowcaseContinueText;
+
+#[derive(Component)]
+pub struct ShowcaseDragHint;
 
 #[derive(Resource)]
 pub struct DistroWheelModal {
@@ -718,7 +857,7 @@ pub fn sync_localized_labels(
 mod tests {
     use std::path::Path;
 
-    const ALL_UI_PNGS: [&str; 50] = [
+    const ALL_UI_PNGS: [&str; 63] = [
         "chrome/panel_dark.png",
         "chrome/panel_accent.png",
         "chrome/btn_primary.png",
@@ -737,6 +876,19 @@ mod tests {
         "icons/icon_hp.png",
         "icons/icon_atk.png",
         "icons/icon_spd.png",
+        "icons/icon_bomb.png",
+        "perks/perk_ricochet.png",
+        "perks/perk_cryo.png",
+        "perks/perk_orbit_drones.png",
+        "perks/perk_explosive_crits.png",
+        "perks/perk_giant_tux.png",
+        "perks/perk_chain_lightning.png",
+        "perks/perk_rapid_overclock.png",
+        "perks/perk_vampire_shield.png",
+        "perks/perk_fork_bomb.png",
+        "perks/perk_piercing_optics.png",
+        "perks/perk_aegis_shield.png",
+        "perks/perk_overdrive_magnet.png",
         "medallions/medal_locked.png",
         "medallions/medal_bronze.png",
         "medallions/medal_silver.png",

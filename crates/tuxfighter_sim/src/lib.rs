@@ -70,6 +70,7 @@ impl Plugin for TuxFighterSimPlugin {
                     (
                         powerups::tick_powerups,
                         powerups::step_active_shield,
+                        powerups::step_tactical_fork_bombs,
                         crowd::update_launcher,
                         heroes::handle_ultimate_trigger,
                         tutorial::run_tutorial_director,

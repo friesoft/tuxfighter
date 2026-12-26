@@ -56,6 +56,10 @@ pub struct PlayerInputState {
     pub trigger_ultimate: bool,
     /// One-shot trigger to raise the Active Energy Shield when off cooldown.
     pub trigger_shield: bool,
+    /// Optional click/tap lane coordinate to launch a tactical Fork-Bomb.
+    pub throw_bomb_target: Option<Vec2>,
+    /// One-shot trigger to auto-throw a Fork-Bomb at the densest enemy cluster.
+    pub throw_bomb_auto: bool,
 }
 
 /// Unlockable Package Manager Launchers with distinct firing profiles.
@@ -541,6 +545,8 @@ pub struct MatchStats {
     pub elapsed_secs: f32,
     pub last_advisory: Option<String>,
     pub advisory_timer: f32,
+    /// Distinct enemy & boss kinds encountered during the current stage for the post-stage mini showroom.
+    pub stage_enemies: Vec<UnitKind>,
 }
 
 impl MatchStats {
@@ -654,6 +660,14 @@ pub enum SimFeedback {
     },
     PerkPicked {
         kind: RunPerkKind,
+    },
+    ForkBombDetonated {
+        pos: Vec2,
+        radius: f32,
+        secondary: bool,
+    },
+    BoltOverclocked {
+        pos: Vec2,
     },
 }
 

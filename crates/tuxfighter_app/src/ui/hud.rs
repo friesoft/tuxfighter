@@ -61,6 +61,19 @@ pub fn spawn_hud(
         icon_hp: asset_server.load("ui/icons/icon_hp.png"),
         icon_atk: asset_server.load("ui/icons/icon_atk.png"),
         icon_spd: asset_server.load("ui/icons/icon_spd.png"),
+        icon_bomb: asset_server.load("ui/icons/icon_bomb.png"),
+        perk_ricochet: asset_server.load("ui/perks/perk_ricochet.png"),
+        perk_cryo: asset_server.load("ui/perks/perk_cryo.png"),
+        perk_orbit_drones: asset_server.load("ui/perks/perk_orbit_drones.png"),
+        perk_explosive_crits: asset_server.load("ui/perks/perk_explosive_crits.png"),
+        perk_giant_tux: asset_server.load("ui/perks/perk_giant_tux.png"),
+        perk_chain_lightning: asset_server.load("ui/perks/perk_chain_lightning.png"),
+        perk_rapid_overclock: asset_server.load("ui/perks/perk_rapid_overclock.png"),
+        perk_vampire_shield: asset_server.load("ui/perks/perk_vampire_shield.png"),
+        perk_fork_bomb: asset_server.load("ui/perks/perk_fork_bomb.png"),
+        perk_piercing_optics: asset_server.load("ui/perks/perk_piercing_optics.png"),
+        perk_aegis_shield: asset_server.load("ui/perks/perk_aegis_shield.png"),
+        perk_overdrive_magnet: asset_server.load("ui/perks/perk_overdrive_magnet.png"),
         medal_locked: asset_server.load("ui/medallions/medal_locked.png"),
         medal_bronze: asset_server.load("ui/medallions/medal_bronze.png"),
         medal_silver: asset_server.load("ui/medallions/medal_silver.png"),
@@ -471,6 +484,43 @@ pub fn spawn_hud(
         .with_children(|actions| {
             actions
                 .spawn((
+                    super::ForkBombButton,
+                    Node {
+                        padding: UiRect::axes(Val::Px(14.0), Val::Px(11.0)),
+                        border_radius: BorderRadius::all(Val::Px(11.0)),
+                        align_items: AlignItems::Center,
+                        column_gap: Val::Px(6.0),
+                        ..default()
+                    },
+                    BackgroundColor(Color::srgba(0.76, 0.34, 0.10, 0.94)),
+                ))
+                .observe(
+                    |_click: On<PointerClick>, mut input: ResMut<PlayerInputState>| {
+                        input.throw_bomb_auto = true;
+                    },
+                )
+                .with_children(|btn| {
+                    btn.spawn((
+                        ImageNode::new(ui_assets.icon_bomb.clone()),
+                        Node {
+                            width: Val::Px(18.0),
+                            height: Val::Px(18.0),
+                            ..default()
+                        },
+                    ));
+                    btn.spawn((
+                        super::ForkBombButtonText,
+                        Text::new("BOMB"),
+                        TextFont {
+                            font_size: FontSize::Px(14.0),
+                            ..default()
+                        },
+                        TextColor(Color::WHITE),
+                    ));
+                });
+
+            actions
+                .spawn((
                     super::ShieldButton,
                     Node {
                         padding: UiRect::axes(Val::Px(14.0), Val::Px(11.0)),
@@ -545,7 +595,7 @@ pub fn spawn_hud(
         });
 
     title::spawn_title_overlay(&mut commands, &ui_assets);
-    modals::spawn_perk_draft_overlay(&mut commands);
+    modals::spawn_perk_draft_overlay(&mut commands, &ui_assets);
     modals::spawn_showcase_overlay(&mut commands, &ui_assets);
     modals::spawn_match_overlay(&mut commands, &ui_assets);
     repository::spawn_repository_drawer(&mut commands, &ui_assets);
@@ -740,20 +790,26 @@ pub fn update_defender_badge(
     }
 }
 
+#[derive(bevy::ecs::system::SystemParam)]
+pub struct HudTitleRes<'w> {
+    state: Res<'w, State<MatchState>>,
+    repo_open: Res<'w, RepositoryMenuOpen>,
+    intro_open: Res<'w, IntroModalOpen>,
+    wheel: Res<'w, DistroWheelModal>,
+    showroom: Res<'w, ShowroomModal>,
+    showcase: Res<'w, tuxfighter_sim::components::ShowcasePause>,
+    settings: Res<'w, AppSettings>,
+    active_lang: Res<'w, ActiveLanguage>,
+    stats: Res<'w, MatchStats>,
+    garrison: Res<'w, DefenseGarrison>,
+    powerups: Res<'w, ActivePowerUps>,
+}
+
 /// Manages Title Screen overlay visibility, hides battle HUD while on Title, and syncs the
 /// bottom-left active Weapon Badge pill (flashing red when a Power-Down debuff is active!).
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_weapon_and_title_ui(
-    state: Res<State<MatchState>>,
-    repo_open: Res<RepositoryMenuOpen>,
-    intro_open: Res<IntroModalOpen>,
-    wheel: Res<DistroWheelModal>,
-    showroom: Res<ShowroomModal>,
-    settings: Res<AppSettings>,
-    active_lang: Res<ActiveLanguage>,
-    stats: Res<MatchStats>,
-    garrison: Res<DefenseGarrison>,
-    powerups: Res<ActivePowerUps>,
+    res: HudTitleRes,
     mut title_overlay_q: Query<
         &mut Node,
         (
@@ -793,27 +849,31 @@ pub fn update_weapon_and_title_ui(
     >,
     mut weapon_text_q: Query<&mut Text, (With<WeaponBadgeText>, Without<TitleStageText>)>,
 ) {
-    let is_title = *state.get() == MatchState::Title;
-    let battle_display = if is_title || showroom.open {
+    let is_title = *res.state.get() == MatchState::Title;
+    let battle_display = if is_title || res.showroom.open || res.showcase.active {
         Display::None
     } else {
         Display::Flex
     };
 
     if let Ok(mut title_node) = title_overlay_q.single_mut() {
-        title_node.display =
-            if is_title && !repo_open.0 && !intro_open.0 && !wheel.open && !showroom.open {
-                Display::Flex
-            } else {
-                Display::None
-            };
+        title_node.display = if is_title
+            && !res.repo_open.0
+            && !res.intro_open.0
+            && !res.wheel.open
+            && !res.showroom.open
+        {
+            Display::Flex
+        } else {
+            Display::None
+        };
     }
     if is_title && let Ok(mut t) = title_stage_q.single_mut() {
-        let trimmed = stats.stage_name.trim();
+        let trimmed = res.stats.stage_name.trim();
         if trimmed.starts_with("Stage ") || trimmed.starts_with("Endless") {
             **t = trimmed.to_string();
         } else {
-            **t = format!("Stage {:02}: {}", stats.level_index.max(1), trimmed);
+            **t = format!("Stage {:02}: {}", res.stats.level_index.max(1), trimmed);
         }
     }
 
@@ -826,10 +886,10 @@ pub fn update_weapon_and_title_ui(
 
     if let Ok((mut pill_node, mut pill_bg)) = weapon_pill_q.single_mut() {
         pill_node.display = battle_display;
-        pill_bg.0 = if powerups.has_debuff() {
+        pill_bg.0 = if res.powerups.has_debuff() {
             Color::srgba(0.68, 0.12, 0.22, 0.92)
         } else {
-            match garrison.weapon {
+            match res.garrison.weapon {
                 WeaponKind::PingPistol => Color::srgba(0.16, 0.20, 0.30, 0.86),
                 WeaponKind::ShPeaShooter => Color::srgba(0.06, 0.16, 0.28, 0.86),
                 WeaponKind::GrepTriSpread => Color::srgba(0.08, 0.32, 0.20, 0.88),
@@ -841,13 +901,16 @@ pub fn update_weapon_and_title_ui(
     }
 
     if let Ok(mut text) = weapon_text_q.single_mut() {
-        let base_label = match settings.terminology {
-            TerminologyMode::Friendly => garrison.weapon.friendly_hud_label(active_lang.is_de()),
-            TerminologyMode::Hacker => garrison.weapon.hud_label(),
+        let base_label = match res.settings.terminology {
+            TerminologyMode::Friendly => res
+                .garrison
+                .weapon
+                .friendly_hud_label(res.active_lang.is_de()),
+            TerminologyMode::Hacker => res.garrison.weapon.hud_label(),
         };
-        if powerups.memory_leak_secs > 0.0 {
+        if res.powerups.memory_leak_secs > 0.0 {
             **text = format!("{base_label} · SLOW FIRE");
-        } else if powerups.kernel_lag_secs > 0.0 {
+        } else if res.powerups.kernel_lag_secs > 0.0 {
             **text = format!("{base_label} · SLOW");
         } else {
             **text = base_label.to_string();
@@ -914,6 +977,30 @@ pub fn update_shield_button(
             Color::srgb(0.12, 0.44, 0.66)
         } else {
             Color::srgba(0.10, 0.14, 0.20, 0.88)
+        };
+    }
+}
+
+/// Updates the player-throwable Fork-Bomb button readout and warm orange ready tint.
+pub fn update_fork_bomb_button(
+    active_lang: Res<ActiveLanguage>,
+    garrison: Res<DefenseGarrison>,
+    mut btn_q: Query<&mut BackgroundColor, With<super::ForkBombButton>>,
+    mut text_q: Query<&mut Text, With<super::ForkBombButtonText>>,
+) {
+    let label = if active_lang.is_de() { "BOMBE" } else { "BOMB" };
+    if let Ok(mut text) = text_q.single_mut() {
+        **text = if garrison.fork_bomb_cooldown > 0.0 {
+            format!("{}s", garrison.fork_bomb_cooldown.ceil() as u32)
+        } else {
+            label.to_string()
+        };
+    }
+    if let Ok(mut bg) = btn_q.single_mut() {
+        bg.0 = if garrison.can_throw_fork_bomb() {
+            Color::srgba(0.84, 0.36, 0.08, 0.96)
+        } else {
+            Color::srgba(0.12, 0.14, 0.20, 0.88)
         };
     }
 }

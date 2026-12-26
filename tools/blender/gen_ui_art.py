@@ -626,13 +626,178 @@ def generate_icons():
     c = blend_over(c, (0.28, 0.88, 1.0), alpha_from_sd(np.minimum(s1, s2), 1.0))
     save_png_rgba(os.path.join(icons_dir, "icon_spd.png"), c)
 
+    # 10. icon_bomb.png (tactical glowing fork-bomb icon)
+    c = np.zeros((h, w, 4), dtype=np.float32)
+    body = sd_circle(px, py, 30, 36, 17.5)
+    cap = sd_rounded_box(px, py, 30, 17, 6.5, 4.5, 2.0)
+    fuse = sd_segment(px, py, 32, 14, 46, 8, 2.6)
+    spark = sd_star(px, py, 48, 9, 8.5, 3.6, points=6)
+    c = blend_over(c, (0.14, 0.16, 0.24), alpha_from_sd(np.minimum(body, cap), 1.0))
+    c = blend_over(c, (1.0, 0.56, 0.14), alpha_from_sd(fuse, 1.0))
+    c = blend_over(c, (1.0, 0.88, 0.30), alpha_from_sd(spark, 1.0))
+    hi = np.clip(1.0 - sd_circle(px, py, 24, 30, 7.0) / 10.0, 0.0, 1.0) * alpha_from_sd(body, 1.0)
+    c = blend_over(c, (1.0, 0.68, 0.32), hi * 0.55)
+    # Branching fork glyph inside bomb core
+    stem = sd_segment(px, py, 30, 44, 30, 34, 2.3)
+    arm_l = sd_segment(px, py, 30, 35, 21, 28, 2.2)
+    arm_r = sd_segment(px, py, 30, 35, 39, 28, 2.2)
+    c = blend_over(c, (1.0, 0.90, 0.42), alpha_from_sd(np.minimum(stem, np.minimum(arm_l, arm_r)), 0.9))
+    save_png_rgba(os.path.join(icons_dir, "icon_bomb.png"), c)
+
+
+def _perk_canvas(px, py, top_rgb, bot_rgb, glow_rgb, border_rgb):
+    h, w = px.shape
+    c = np.zeros((h, w, 4), dtype=np.float32)
+    badge = sd_rounded_box(px, py, 64, 64, 58, 58, 24)
+    inner = sd_rounded_box(px, py, 64, 64, 51, 51, 19)
+    t = np.clip(py / float(h), 0.0, 1.0)[..., None]
+    bg = np.asarray(top_rgb, dtype=np.float32) * (1.0 - t) + np.asarray(bot_rgb, dtype=np.float32) * t
+    rad = np.hypot(px - 64.0, py - 58.0) / 56.0
+    halo = np.clip(1.0 - rad, 0.0, 1.0)[..., None] ** 1.6
+    bg = np.clip(bg + np.asarray(glow_rgb, dtype=np.float32) * halo * 0.45, 0.0, 1.0)
+    c = blend_over(c, border_rgb, alpha_from_sd(badge, 1.4))
+    c = blend_over(c, bg, alpha_from_sd(inner, 1.3))
+    gloss = np.clip((52.0 - py) / 48.0, 0.0, 1.0) * alpha_from_sd(inner, 1.3) * 0.16
+    c = blend_over(c, (1.0, 1.0, 1.0), gloss)
+    return c
+
+
+def generate_perk_badges():
+    perks_dir = os.path.join(REPO_ROOT, "assets/ui/perks")
+    os.makedirs(perks_dir, exist_ok=True)
+    w = h = 128
+    px, py = make_grid(w, h)
+
+    # 1. Ricochet Shots (bouncing energy trajectory)
+    c = _perk_canvas(px, py, (0.08, 0.28, 0.56), (0.03, 0.10, 0.24), (0.28, 0.86, 1.0), (0.48, 0.90, 1.0))
+    path = np.minimum(sd_segment(px, py, 24, 92, 64, 34, 5.5), sd_segment(px, py, 64, 34, 102, 74, 5.5))
+    c = blend_over(c, (0.36, 0.94, 1.0), alpha_from_sd(path, 1.2))
+    c = blend_over(c, (1.0, 0.95, 0.50), alpha_from_sd(sd_circle(px, py, 64, 34, 11.0), 1.2))
+    c = blend_over(c, (1.0, 1.0, 1.0), alpha_from_sd(sd_circle(px, py, 102, 74, 8.5), 1.1))
+    save_png_rgba(os.path.join(perks_dir, "perk_ricochet.png"), c)
+
+    # 2. Cryo Rounds (6-point ice crystal snowflake)
+    c = _perk_canvas(px, py, (0.08, 0.34, 0.48), (0.03, 0.12, 0.24), (0.44, 0.96, 1.0), (0.64, 0.96, 1.0))
+    d = sd_circle(px, py, 64, 64, 10.0)
+    for k in range(6):
+        a = k * (math.tau / 6.0)
+        ex, ey = 64 + math.cos(a) * 40, 64 + math.sin(a) * 40
+        d = np.minimum(d, sd_segment(px, py, 64, 64, ex, ey, 4.2))
+        mx, my = 64 + math.cos(a) * 26, 64 + math.sin(a) * 26
+        for da in (-0.65, 0.65):
+            bx, by = mx + math.cos(a + da) * 14, my + math.sin(a + da) * 14
+            d = np.minimum(d, sd_segment(px, py, mx, my, bx, by, 3.2))
+    c = blend_over(c, (0.88, 0.98, 1.0), alpha_from_sd(d, 1.2))
+    save_png_rgba(os.path.join(perks_dir, "perk_cryo.png"), c)
+
+    # 3. Orbit Drones (central ring + 2 glowing drones)
+    c = _perk_canvas(px, py, (0.24, 0.12, 0.48), (0.10, 0.05, 0.22), (0.78, 0.46, 1.0), (0.84, 0.62, 1.0))
+    ring = np.abs(sd_ellipse(px, py, 64, 64, 38, 22)) - 3.2
+    c = blend_over(c, (0.72, 0.56, 1.0), alpha_from_sd(ring, 1.2))
+    c = blend_over(c, (0.34, 0.94, 1.0), alpha_from_sd(sd_circle(px, py, 64, 64, 12.0), 1.2))
+    c = blend_over(c, (1.0, 0.88, 0.34), alpha_from_sd(sd_circle(px, py, 29, 54, 10.0), 1.2))
+    c = blend_over(c, (1.0, 0.88, 0.34), alpha_from_sd(sd_circle(px, py, 99, 74, 10.0), 1.2))
+    save_png_rgba(os.path.join(perks_dir, "perk_orbit_drones.png"), c)
+
+    # 4. Explosive Crits (multi-spike supernova blast)
+    c = _perk_canvas(px, py, (0.48, 0.12, 0.08), (0.20, 0.05, 0.04), (1.0, 0.52, 0.18), (1.0, 0.70, 0.32))
+    outer = sd_star(px, py, 64, 64, 46, 20, points=8)
+    inner = sd_star(px, py, 64, 64, 28, 12, points=8, rot=0.2)
+    c = blend_over(c, (1.0, 0.42, 0.14), alpha_from_sd(outer, 1.3))
+    c = blend_over(c, (1.0, 0.92, 0.36), alpha_from_sd(inner, 1.2))
+    save_png_rgba(os.path.join(perks_dir, "perk_explosive_crits.png"), c)
+
+    # 5. Giant Tux Squad (heroic crown + giant silhouette)
+    c = _perk_canvas(px, py, (0.08, 0.36, 0.20), (0.04, 0.15, 0.09), (0.36, 0.96, 0.54), (0.52, 0.96, 0.66))
+    body = sd_ellipse(px, py, 64, 78, 28, 26)
+    head = sd_circle(px, py, 64, 48, 20)
+    belly = sd_ellipse(px, py, 64, 80, 17, 19)
+    beak = sd_triangle(px, py, 54, 52, 74, 52, 64, 62)
+    c = blend_over(c, (0.09, 0.12, 0.18), alpha_from_sd(np.minimum(body, head), 1.3))
+    c = blend_over(c, (0.96, 0.98, 1.0), alpha_from_sd(belly, 1.2))
+    c = blend_over(c, (1.0, 0.74, 0.18), alpha_from_sd(beak, 1.2))
+    c = blend_over(c, (1.0, 0.90, 0.32), alpha_from_sd(sd_segment(px, py, 86, 30, 104, 30, 4.0), 1.1))
+    c = blend_over(c, (1.0, 0.90, 0.32), alpha_from_sd(sd_segment(px, py, 95, 21, 95, 39, 4.0), 1.1))
+    save_png_rgba(os.path.join(perks_dir, "perk_giant_tux.png"), c)
+
+    # 6. Chain Lightning (jagged twin lightning bolt)
+    c = _perk_canvas(px, py, (0.44, 0.30, 0.06), (0.18, 0.11, 0.03), (1.0, 0.88, 0.24), (1.0, 0.86, 0.36))
+    bolt = np.minimum(
+        sd_segment(px, py, 76, 22, 46, 62, 7.5),
+        np.minimum(sd_segment(px, py, 46, 62, 78, 62, 6.8), sd_segment(px, py, 78, 62, 48, 106, 7.2)),
+    )
+    c = blend_over(c, (1.0, 0.96, 0.56), alpha_from_sd(bolt, 1.2))
+    save_png_rgba(os.path.join(perks_dir, "perk_chain_lightning.png"), c)
+
+    # 7. Rapid Overclock (triple ascending speed chevrons)
+    c = _perk_canvas(px, py, (0.44, 0.09, 0.30), (0.18, 0.04, 0.14), (1.0, 0.42, 0.82), (1.0, 0.56, 0.86))
+    d = np.full_like(px, 1e6, dtype=np.float32)
+    for cy in (42, 64, 86):
+        ch = np.minimum(sd_segment(px, py, 34, cy + 12, 64, cy - 10, 5.8), sd_segment(px, py, 64, cy - 10, 94, cy + 12, 5.8))
+        d = np.minimum(d, ch)
+    c = blend_over(c, (1.0, 0.86, 0.96), alpha_from_sd(d, 1.2))
+    save_png_rgba(os.path.join(perks_dir, "perk_rapid_overclock.png"), c)
+
+    # 8. Vampire Shield (shield + glowing heart)
+    c = _perk_canvas(px, py, (0.08, 0.28, 0.36), (0.04, 0.11, 0.18), (0.28, 0.94, 0.82), (0.42, 0.92, 0.86))
+    sh = np.minimum(sd_rounded_box(px, py, 64, 54, 30, 26, 8), sd_triangle(px, py, 32, 66, 96, 66, 64, 104))
+    c = blend_over(c, (0.18, 0.78, 0.86), alpha_from_sd(sh, 1.3))
+    heart = np.minimum(
+        np.minimum(sd_circle(px, py, 56, 58, 10.5), sd_circle(px, py, 72, 58, 10.5)),
+        sd_triangle(px, py, 46, 61, 82, 61, 64, 84),
+    )
+    c = blend_over(c, (1.0, 0.32, 0.48), alpha_from_sd(heart, 1.2))
+    save_png_rgba(os.path.join(perks_dir, "perk_vampire_shield.png"), c)
+
+    # 9. Fork Bomb Cluster (glowing cluster bomb splitting outward)
+    c = _perk_canvas(px, py, (0.46, 0.18, 0.06), (0.20, 0.07, 0.03), (1.0, 0.56, 0.18), (1.0, 0.74, 0.28))
+    core = sd_circle(px, py, 64, 68, 22.0)
+    c = blend_over(c, (0.14, 0.16, 0.24), alpha_from_sd(core, 1.3))
+    for cx, cy in ((32, 36), (96, 36), (32, 96), (96, 96)):
+        c = blend_over(c, (1.0, 0.58, 0.16), alpha_from_sd(sd_segment(px, py, 64, 68, cx, cy, 3.6), 1.1))
+        c = blend_over(c, (1.0, 0.90, 0.34), alpha_from_sd(sd_circle(px, py, cx, cy, 9.5), 1.2))
+    c = blend_over(c, (1.0, 0.92, 0.44), alpha_from_sd(sd_circle(px, py, 64, 68, 9.0), 1.2))
+    save_png_rgba(os.path.join(perks_dir, "perk_fork_bomb.png"), c)
+
+    # 10. Piercing Optics (crosshair beam slicing through 3 rings)
+    c = _perk_canvas(px, py, (0.12, 0.24, 0.48), (0.04, 0.10, 0.22), (0.98, 0.88, 0.32), (0.98, 0.84, 0.36))
+    for rx in (38, 64, 90):
+        ring = np.abs(sd_ellipse(px, py, rx, 64, 11, 28)) - 3.6
+        c = blend_over(c, (0.48, 0.92, 1.0), alpha_from_sd(ring, 1.2))
+    beam = sd_segment(px, py, 16, 64, 112, 64, 5.2)
+    c = blend_over(c, (1.0, 0.94, 0.42), alpha_from_sd(beam, 1.2))
+    save_png_rgba(os.path.join(perks_dir, "perk_piercing_optics.png"), c)
+
+    # 11. Aegis Capacitor (thick glowing sapphire hex dome shield)
+    c = _perk_canvas(px, py, (0.06, 0.20, 0.46), (0.03, 0.08, 0.22), (0.30, 0.82, 1.0), (0.48, 0.92, 1.0))
+    sh = np.minimum(sd_rounded_box(px, py, 64, 54, 34, 28, 10), sd_triangle(px, py, 28, 66, 100, 66, 64, 106))
+    c = blend_over(c, (0.36, 0.88, 1.0), alpha_from_sd(sh, 1.3))
+    inner_sh = np.minimum(sd_rounded_box(px, py, 64, 55, 22, 18, 6), sd_triangle(px, py, 40, 63, 88, 63, 64, 92))
+    c = blend_over(c, (0.08, 0.30, 0.60), alpha_from_sd(inner_sh, 1.2))
+    c = blend_over(c, (1.0, 0.96, 0.56), alpha_from_sd(sd_star(px, py, 64, 60, 14, 6, points=4), 1.1))
+    save_png_rgba(os.path.join(perks_dir, "perk_aegis_shield.png"), c)
+
+    # 12. Overdrive Magnet (golden starburst magnet core)
+    c = _perk_canvas(px, py, (0.36, 0.20, 0.06), (0.14, 0.08, 0.03), (1.0, 0.82, 0.24), (1.0, 0.88, 0.38))
+    u_arc = np.abs(sd_circle(px, py, 64, 56, 26.0)) - 9.0
+    u_arc = np.where(py >= 56, u_arc, 1e6)
+    leg_l = sd_segment(px, py, 38, 32, 38, 56, 9.0)
+    leg_r = sd_segment(px, py, 90, 32, 90, 56, 9.0)
+    mag = np.minimum(u_arc, np.minimum(leg_l, leg_r))
+    c = blend_over(c, (1.0, 0.36, 0.36), alpha_from_sd(mag, 1.2))
+    c = blend_over(c, (0.90, 0.94, 1.0), alpha_from_sd(sd_rounded_box(px, py, 38, 32, 9.5, 7.0, 2.0), 1.1))
+    c = blend_over(c, (0.90, 0.94, 1.0), alpha_from_sd(sd_rounded_box(px, py, 90, 32, 9.5, 7.0, 2.0), 1.1))
+    c = blend_over(c, (1.0, 0.92, 0.34), alpha_from_sd(sd_star(px, py, 64, 48, 12, 5, points=5), 1.1))
+    save_png_rgba(os.path.join(perks_dir, "perk_overdrive_magnet.png"), c)
+
 
 def main():
     generate_all_chrome()
     generate_all_medallions()
     generate_portraits()
     generate_icons()
-    print("Generated painted 9-slice UI chrome, trophy medallions, 27 portraits, and 9 crisp icons.")
+    generate_perk_badges()
+    print("Generated painted 9-slice UI chrome, trophy medallions, 27 portraits, 10 icons, and 12 perk badges.")
 
 
 if __name__ == "__main__":

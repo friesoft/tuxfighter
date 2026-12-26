@@ -359,10 +359,23 @@ pub fn resolve_combat_and_victory(
                             }
                     );
                     if upgradeable {
-                        gate.hit_accumulator += bolt.damage;
+                        let base_req = match gate.kind {
+                            GateKind::Divide(_) | GateKind::Subtract(_) => 95.0,
+                            GateKind::TrojanXz { .. } => 125.0,
+                            GateKind::Add(n) if n < 4 => 120.0,
+                            GateKind::Add(_) => 210.0,
+                            GateKind::Multiply(2) => 360.0,
+                            _ => 240.0,
+                        };
+                        let squad_scale =
+                            crate::crowd::squad_dps_multiplier(garrison.active_count).max(1.0);
+                        let weapon_scale = 1.0 + (garrison.weapon.tier() as f32) * 0.20;
+                        let req = base_req * squad_scale * weapon_scale;
+                        let gain = bolt.damage.min(req * 0.38);
+                        gate.hit_accumulator += gain;
                         gate.pulse_timer = 0.22;
-                        if gate.hit_accumulator >= 30.0 {
-                            gate.hit_accumulator -= 30.0;
+                        if gate.hit_accumulator >= req {
+                            gate.hit_accumulator = 0.0;
                             let mut upgraded_label: Option<String> = None;
                             match gate.kind {
                                 GateKind::Divide(_) => {
@@ -611,6 +624,7 @@ pub fn resolve_combat_and_victory(
                         cryo: false,
                         chain_lightning: false,
                         overdrive_rainbow: false,
+                        overclocked: false,
                     },
                     SimPosition::new(bolt_pos),
                     SimVelocity(dir * bolt_speed),
@@ -874,7 +888,9 @@ pub fn resolve_combat_and_victory(
             if unit.team == Team::Enemy {
                 stats.enemies_defeated += 1;
                 stats.flow_streak = stats.flow_streak.saturating_add(1);
-                stats.commits_earned += 2 * stats.flow_mult();
+                let base_kill_commits = (2 * stats.flow_mult()) as f32;
+                stats.commits_earned +=
+                    (base_kill_commits * perks.commit_bonus_mult()).round() as u32;
                 garrison.reinforce_progress = garrison.reinforce_progress.saturating_add(1);
 
                 // Vampire Shield perk: every 6 kills adds +1 Tux & 4s golden shield!

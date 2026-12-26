@@ -4,11 +4,13 @@ use bevy::prelude::*;
 use bevy::text::FontSize;
 
 use super::{
-    LocalizedLabel, ShowroomAttackText, ShowroomChip, ShowroomChipText, ShowroomCountText,
-    ShowroomDragHintText, ShowroomDragZone, ShowroomFieldLabel, ShowroomLoreText, ShowroomModal,
-    ShowroomNameText, ShowroomOverlay, ShowroomRolePill, ShowroomRoleText,
-    ShowroomShieldBreakerBadge, ShowroomStatFill, ShowroomStatValText, ShowroomStrengthText,
-    ShowroomTipText, ShowroomWeaknessText, UiAssets,
+    LocalizedLabel, ShowroomAttackText, ShowroomChip, ShowroomChipText, ShowroomCloseBtnText,
+    ShowroomCountPill, ShowroomCountText, ShowroomDragHintText, ShowroomDragZone,
+    ShowroomEnemyStrip, ShowroomFieldLabel, ShowroomHeaderTitle, ShowroomInfoCard,
+    ShowroomLoreText, ShowroomModal, ShowroomMode, ShowroomNameText, ShowroomNavChevron,
+    ShowroomOverlay, ShowroomRolePill, ShowroomRoleText, ShowroomShieldBreakerBadge,
+    ShowroomStatFill, ShowroomStatValText, ShowroomStrengthText, ShowroomTipText,
+    ShowroomWeaknessText, UiAssets,
 };
 use crate::i18n::{ActiveLanguage, UiKey};
 use crate::save::SaveProfile;
@@ -17,6 +19,7 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
     commands
         .spawn((
             ShowroomOverlay,
+            GlobalZIndex(50),
             Node {
                 position_type: PositionType::Absolute,
                 width: Val::Percent(100.0),
@@ -62,6 +65,7 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
                         },
                     ));
                     left.spawn((
+                        ShowroomHeaderTitle,
                         Text::new("ENEMY BESTIARY"),
                         TextFont {
                             font_size: FontSize::Px(16.5),
@@ -70,6 +74,7 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
                         TextColor(Color::srgb(1.0, 0.90, 0.94)),
                     ));
                     left.spawn((
+                        ShowroomCountPill,
                         super::sliced_chrome(ui_assets.chrome_pill_badge.clone(), 12.0),
                         Node {
                             padding: UiRect::axes(Val::Px(10.0), Val::Px(3.0)),
@@ -130,11 +135,13 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
                         .observe(
                             |_click: On<PointerClick>, mut showroom: ResMut<ShowroomModal>| {
                                 showroom.open = false;
+                                showroom.mode = ShowroomMode::Bestiary;
                                 showroom.dragging = false;
                             },
                         )
                         .with_children(|b| {
                             b.spawn((
+                                ShowroomCloseBtnText,
                                 LocalizedLabel(UiKey::CloseBtn),
                                 Text::new("CLOSE"),
                                 TextFont {
@@ -160,6 +167,7 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
             .with_children(|mid| {
                 // Floating left edge icon chevron
                 mid.spawn((
+                    ShowroomNavChevron,
                     Node {
                         width: Val::Px(44.0),
                         height: Val::Px(44.0),
@@ -175,6 +183,9 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
                 ))
                 .observe(
                     |_click: On<PointerClick>, mut showroom: ResMut<ShowroomModal>| {
+                        if showroom.mode != ShowroomMode::Bestiary {
+                            return;
+                        }
                         let len = crate::save::SHOWROOM_ENEMIES.len() as isize;
                         showroom.selected_index =
                             (showroom.selected_index as isize - 1).rem_euclid(len) as usize;
@@ -247,6 +258,7 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
 
                 // Floating right edge icon chevron
                 mid.spawn((
+                    ShowroomNavChevron,
                     Node {
                         width: Val::Px(44.0),
                         height: Val::Px(44.0),
@@ -262,6 +274,9 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
                 ))
                 .observe(
                     |_click: On<PointerClick>, mut showroom: ResMut<ShowroomModal>| {
+                        if showroom.mode != ShowroomMode::Bestiary {
+                            return;
+                        }
                         let len = crate::save::SHOWROOM_ENEMIES.len() as isize;
                         showroom.selected_index =
                             (showroom.selected_index as isize + 1).rem_euclid(len) as usize;
@@ -279,8 +294,11 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
                 });
             });
 
-            // Bottom Tactical Bestiary Card (Swipe left/right to browse all 21 enemies!)
+            // Bottom Tactical Bestiary Card (Swipe left/right in Bestiary mode, scroll vertically if needed)
             root.spawn((
+                ShowroomInfoCard,
+                ScrollPosition::default(),
+                bevy::picking::hover::Hovered::default(),
                 super::sliced_chrome(ui_assets.chrome_panel_dark.clone(), 22.0),
                 Node {
                     width: Val::Percent(100.0),
@@ -299,21 +317,37 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
                 },
             )
             .observe(
-                |drag: On<PointerDrag>, mut showroom: ResMut<ShowroomModal>| {
-                    showroom.swipe_accum_x += drag.delta.x;
+                |drag: On<PointerDrag>,
+                 mut showroom: ResMut<ShowroomModal>,
+                 mut card_q: Query<
+                    (&mut ScrollPosition, &ComputedNode),
+                    With<ShowroomInfoCard>,
+                >| {
+                    if drag.delta.y.abs() > drag.delta.x.abs() {
+                        if let Ok((mut sp, computed)) = card_q.single_mut() {
+                            let max_y = ((computed.content_size.y - computed.size.y)
+                                * computed.inverse_scale_factor)
+                                .max(0.0);
+                            sp.y = (sp.y - drag.delta.y).clamp(0.0, max_y);
+                        }
+                    } else if showroom.mode == ShowroomMode::Bestiary {
+                        showroom.swipe_accum_x += drag.delta.x;
+                    }
                 },
             )
             .observe(
                 |_end: On<PointerDragEnd>, mut showroom: ResMut<ShowroomModal>| {
-                    let threshold = 48.0;
-                    if showroom.swipe_accum_x <= -threshold {
-                        let len = crate::save::SHOWROOM_ENEMIES.len() as isize;
-                        showroom.selected_index =
-                            (showroom.selected_index as isize + 1).rem_euclid(len) as usize;
-                    } else if showroom.swipe_accum_x >= threshold {
-                        let len = crate::save::SHOWROOM_ENEMIES.len() as isize;
-                        showroom.selected_index =
-                            (showroom.selected_index as isize - 1).rem_euclid(len) as usize;
+                    if showroom.mode == ShowroomMode::Bestiary {
+                        let threshold = 48.0;
+                        if showroom.swipe_accum_x <= -threshold {
+                            let len = crate::save::SHOWROOM_ENEMIES.len() as isize;
+                            showroom.selected_index =
+                                (showroom.selected_index as isize + 1).rem_euclid(len) as usize;
+                        } else if showroom.swipe_accum_x >= threshold {
+                            let len = crate::save::SHOWROOM_ENEMIES.len() as isize;
+                            showroom.selected_index =
+                                (showroom.selected_index as isize - 1).rem_euclid(len) as usize;
+                        }
                     }
                     showroom.swipe_accum_x = 0.0;
                 },
@@ -567,14 +601,40 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
                     ));
                 });
 
-                // Compact scrollable 21-enemy selector strip with portraits
-                card.spawn(Node {
-                    width: Val::Percent(100.0),
-                    flex_direction: FlexDirection::Row,
-                    overflow: Overflow::scroll_x(),
-                    column_gap: Val::Px(5.0),
-                    padding: UiRect::bottom(Val::Px(3.0)),
-                    ..default()
+                // Compact scrollable 21-enemy selector strip with portraits (drag left/right or mouse wheel!)
+                card.spawn((
+                    ShowroomEnemyStrip,
+                    ScrollPosition::default(),
+                    bevy::picking::hover::Hovered::default(),
+                    Node {
+                        width: Val::Percent(100.0),
+                        flex_direction: FlexDirection::Row,
+                        overflow: Overflow::scroll_x(),
+                        column_gap: Val::Px(5.0),
+                        padding: UiRect::bottom(Val::Px(3.0)),
+                        ..default()
+                    },
+                ))
+                .observe(|mut start: On<PointerDragStart>| {
+                    start.propagate(false);
+                })
+                .observe(
+                    |mut drag: On<PointerDrag>,
+                     mut strip_q: Query<
+                        (&mut ScrollPosition, &ComputedNode),
+                        With<ShowroomEnemyStrip>,
+                    >| {
+                        drag.propagate(false);
+                        if let Ok((mut sp, computed)) = strip_q.single_mut() {
+                            let max_x = ((computed.content_size.x - computed.size.x)
+                                * computed.inverse_scale_factor)
+                                .max(0.0);
+                            sp.x = (sp.x - drag.delta.x).clamp(0.0, max_x);
+                        }
+                    },
+                )
+                .observe(|mut end: On<PointerDragEnd>| {
+                    end.propagate(false);
                 })
                 .with_children(|chips| {
                     for (idx, kind) in crate::save::SHOWROOM_ENEMIES.iter().copied().enumerate() {
@@ -829,8 +889,94 @@ pub struct ShowroomAuxQueries<'w, 's> {
     >,
 }
 
-/// Synchronizes the 3D Enemy Bestiary Showroom overlay, tactical 2x2 skill card, Lore block,
-/// Shield Breaker badge, exact stat readouts, and all 21 selector chips.
+#[derive(SystemParam)]
+#[allow(clippy::type_complexity)]
+pub struct ShowroomModeQueries<'w, 's> {
+    pub nav_chevrons: Query<
+        'w,
+        's,
+        &'static mut Node,
+        (
+            With<ShowroomNavChevron>,
+            Without<ShowroomOverlay>,
+            Without<ShowroomStatFill>,
+            Without<ShowroomShieldBreakerBadge>,
+            Without<ShowroomEnemyStrip>,
+            Without<ShowroomCountPill>,
+        ),
+    >,
+    pub strip: Query<
+        'w,
+        's,
+        &'static mut Node,
+        (
+            With<ShowroomEnemyStrip>,
+            Without<ShowroomOverlay>,
+            Without<ShowroomStatFill>,
+            Without<ShowroomShieldBreakerBadge>,
+            Without<ShowroomNavChevron>,
+            Without<ShowroomCountPill>,
+        ),
+    >,
+    pub count_pill: Query<
+        'w,
+        's,
+        &'static mut Node,
+        (
+            With<ShowroomCountPill>,
+            Without<ShowroomOverlay>,
+            Without<ShowroomStatFill>,
+            Without<ShowroomShieldBreakerBadge>,
+            Without<ShowroomNavChevron>,
+            Without<ShowroomEnemyStrip>,
+        ),
+    >,
+    pub header_title: Query<
+        'w,
+        's,
+        &'static mut Text,
+        (
+            With<ShowroomHeaderTitle>,
+            Without<ShowroomCountText>,
+            Without<ShowroomNameText>,
+            Without<ShowroomRoleText>,
+            Without<ShowroomAttackText>,
+            Without<ShowroomWeaknessText>,
+            Without<ShowroomStrengthText>,
+            Without<ShowroomTipText>,
+            Without<ShowroomLoreText>,
+            Without<ShowroomChipText>,
+            Without<ShowroomStatValText>,
+            Without<ShowroomFieldLabel>,
+            Without<ShowroomDragHintText>,
+            Without<ShowroomCloseBtnText>,
+        ),
+    >,
+    pub close_label: Query<
+        'w,
+        's,
+        &'static mut Text,
+        (
+            With<ShowroomCloseBtnText>,
+            Without<ShowroomCountText>,
+            Without<ShowroomNameText>,
+            Without<ShowroomRoleText>,
+            Without<ShowroomAttackText>,
+            Without<ShowroomWeaknessText>,
+            Without<ShowroomStrengthText>,
+            Without<ShowroomTipText>,
+            Without<ShowroomLoreText>,
+            Without<ShowroomChipText>,
+            Without<ShowroomStatValText>,
+            Without<ShowroomFieldLabel>,
+            Without<ShowroomDragHintText>,
+            Without<ShowroomHeaderTitle>,
+        ),
+    >,
+}
+
+/// Synchronizes the 3D Enemy Bestiary / Single-Enemy Showroom overlay, tactical 2x2 skill card,
+/// Lore block, Shield Breaker badge, exact stat readouts, and all 21 selector chips.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_showroom_ui(
     profile: Res<SaveProfile>,
@@ -842,6 +988,9 @@ pub fn update_showroom_ui(
             With<ShowroomOverlay>,
             Without<ShowroomStatFill>,
             Without<ShowroomShieldBreakerBadge>,
+            Without<ShowroomNavChevron>,
+            Without<ShowroomEnemyStrip>,
+            Without<ShowroomCountPill>,
         ),
     >,
     mut sb_badge_q: Query<
@@ -850,6 +999,9 @@ pub fn update_showroom_ui(
             With<ShowroomShieldBreakerBadge>,
             Without<ShowroomOverlay>,
             Without<ShowroomStatFill>,
+            Without<ShowroomNavChevron>,
+            Without<ShowroomEnemyStrip>,
+            Without<ShowroomCountPill>,
         ),
     >,
     mut role_pill_q: Query<&mut BorderColor, (With<ShowroomRolePill>, Without<ShowroomChip>)>,
@@ -858,11 +1010,15 @@ pub fn update_showroom_ui(
         (
             Without<ShowroomOverlay>,
             Without<ShowroomShieldBreakerBadge>,
+            Without<ShowroomNavChevron>,
+            Without<ShowroomEnemyStrip>,
+            Without<ShowroomCountPill>,
         ),
     >,
     mut chip_q: Query<(&ShowroomChip, &mut BackgroundColor, &mut BorderColor)>,
     mut texts: ShowroomTextQueries,
     mut aux: ShowroomAuxQueries,
+    mut mode_q: ShowroomModeQueries,
 ) {
     if let Ok(mut node) = overlay_q.single_mut() {
         node.display = if showroom.open {
@@ -876,12 +1032,53 @@ pub fn update_showroom_ui(
     }
 
     let is_de = active_lang.is_de();
+    let single_enemy = match showroom.mode {
+        ShowroomMode::SingleEnemy(k) => Some(k),
+        _ => None,
+    };
+    let is_single = single_enemy.is_some();
+
+    let chrome_disp = if is_single {
+        Display::None
+    } else {
+        Display::Flex
+    };
+    for mut n in &mut mode_q.nav_chevrons {
+        n.display = chrome_disp;
+    }
+    if let Ok(mut s) = mode_q.strip.single_mut() {
+        s.display = chrome_disp;
+    }
+    if let Ok(mut cp) = mode_q.count_pill.single_mut() {
+        cp.display = chrome_disp;
+    }
+    if let Ok(mut ht) = mode_q.header_title.single_mut() {
+        **ht = match (is_single, is_de) {
+            (true, true) => "GEGNER-AKTE",
+            (true, false) => "ENEMY INTEL",
+            (false, true) => "GEGNER-BESTIARIUM",
+            (false, false) => "ENEMY BESTIARY",
+        }
+        .to_string();
+    }
+    if let Ok(mut cb) = mode_q.close_label.single_mut() {
+        **cb = match (is_single, is_de) {
+            (true, true) => "ZURÜCK",
+            (true, false) => "BACK",
+            (false, true) => "SCHLIESSEN",
+            (false, false) => "CLOSE",
+        }
+        .to_string();
+    }
+
     if let Ok(mut hint) = aux.hint.single_mut() {
-        **hint = if is_de {
-            "Ziehen: Drehen · Pinch: Zoom · Karte wischen".to_string()
-        } else {
-            "Drag to rotate · Pinch to zoom · Swipe card".to_string()
-        };
+        **hint = match (is_single, is_de) {
+            (true, true) => "Ziehen: Drehen · Pinch: Zoom",
+            (true, false) => "Drag to rotate · Pinch to zoom",
+            (false, true) => "Ziehen: Drehen · Pinch: Zoom · Leiste wischen",
+            (false, false) => "Drag to rotate · Pinch to zoom · Drag bar",
+        }
+        .to_string();
     }
     for (lbl, mut text) in &mut aux.field_labels {
         **text = match (lbl.0, is_de) {
@@ -904,8 +1101,12 @@ pub fn update_showroom_ui(
     let total = crate::save::SHOWROOM_ENEMIES.len();
     let discovered = profile.discovered_enemy_count();
     let idx = showroom.selected_index.min(total.saturating_sub(1));
-    let kind = crate::save::SHOWROOM_ENEMIES[idx];
-    let unlocked = profile.has_encountered_enemy(kind);
+    let (kind, unlocked) = if let Some(k) = single_enemy {
+        (k, true)
+    } else {
+        let k = crate::save::SHOWROOM_ENEMIES[idx];
+        (k, profile.has_encountered_enemy(k))
+    };
     let info = crate::save::enemy_showroom_info(kind);
 
     if let Ok(mut t) = texts.count.single_mut() {

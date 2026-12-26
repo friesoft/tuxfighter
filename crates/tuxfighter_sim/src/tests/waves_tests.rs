@@ -238,6 +238,7 @@ fn stage1_onboarding_editor_distro_and_firewall_breach_work() {
             cryo: false,
             chain_lightning: false,
             overdrive_rainbow: false,
+            overclocked: false,
         },
         SimPosition::new(Vec2::new(0.0, 2.5)),
         SimVelocity(Vec2::new(0.0, -32.0)),

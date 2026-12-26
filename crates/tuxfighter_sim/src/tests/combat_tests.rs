@@ -41,6 +41,7 @@ fn piercing_railgun_and_explosive_plasma_splash_damage() {
             cryo: false,
             chain_lightning: false,
             overdrive_rainbow: false,
+            overclocked: false,
         },
         SimPosition::new(Vec2::new(-3.0, 2.5)),
         SimVelocity(Vec2::new(0.0, -42.0)),
@@ -87,6 +88,7 @@ fn piercing_railgun_and_explosive_plasma_splash_damage() {
             cryo: false,
             chain_lightning: false,
             overdrive_rainbow: false,
+            overclocked: false,
         },
         SimPosition::new(Vec2::new(3.0, 2.4)),
         SimVelocity(Vec2::new(0.0, -26.0)),
@@ -151,6 +153,7 @@ fn solid_wall_blocks_shots_and_can_be_destroyed_and_showcase_pauses_sim() {
             cryo: false,
             chain_lightning: false,
             overdrive_rainbow: false,
+            overclocked: false,
         },
         SimPosition::new(Vec2::new(0.0, 2.6)),
         SimVelocity(Vec2::new(0.0, -32.0)),
@@ -183,6 +186,7 @@ fn solid_wall_blocks_shots_and_can_be_destroyed_and_showcase_pauses_sim() {
             cryo: false,
             chain_lightning: false,
             overdrive_rainbow: false,
+            overclocked: false,
         },
         SimPosition::new(Vec2::new(0.0, 2.6)),
         SimVelocity(Vec2::new(0.0, -32.0)),
@@ -330,6 +334,7 @@ fn scrolling_gate_multiplies_squad_and_vanishes_and_bolts_hit_enemies() {
             cryo: false,
             chain_lightning: false,
             overdrive_rainbow: false,
+            overclocked: false,
         },
         SimPosition::new(Vec2::new(-4.0, 2.3)),
         SimVelocity(Vec2::new(0.0, -32.0)),
@@ -462,6 +467,7 @@ fn barrels_loot_bug_and_upgrading_gates_work() {
             cryo: false,
             chain_lightning: false,
             overdrive_rainbow: false,
+            overclocked: false,
         },
         SimPosition::new(Vec2::new(0.0, 0.2)),
         SimVelocity(Vec2::new(0.0, -26.0)),
@@ -500,6 +506,7 @@ fn barrels_loot_bug_and_upgrading_gates_work() {
             cryo: false,
             chain_lightning: false,
             overdrive_rainbow: false,
+            overclocked: false,
         },
         SimPosition::new(Vec2::new(2.0, 2.2)),
         SimVelocity(Vec2::new(0.0, -32.0)),
@@ -511,7 +518,7 @@ fn barrels_loot_bug_and_upgrading_gates_work() {
     );
     assert!(app.world().resource::<MatchStats>().commits_earned >= 85);
 
-    // 3. Shootable +4 Gate upgrades straight into a x2 Multiplier Gate!
+    // 3. Shootable +4 Gate requires sustained hits to promote to x2 (never instant on 1 bolt!).
     let gate_ent = app
         .world_mut()
         .spawn((
@@ -534,30 +541,43 @@ fn barrels_loot_bug_and_upgrading_gates_work() {
             SimPosition::new(Vec2::new(-2.0, 4.0)),
         ))
         .id();
-    app.world_mut().spawn((
-        Projectile {
-            weapon: WeaponKind::ShPeaShooter,
-            damage: 35.0,
-            radius: 0.3,
-            speed: 32.0,
-            hardened: false,
-            memory_safe: false,
-            giant: false,
-            ferris_bolt: false,
-            pierce_left: 0,
-            splash_radius: 0.0,
-            hit_entities: Vec::new(),
-            lifetime: 1.0,
-            from_teamup: false,
-            bounces_left: 0,
-            cryo: false,
-            chain_lightning: false,
-            overdrive_rainbow: false,
-        },
-        SimPosition::new(Vec2::new(-2.0, 4.2)),
-        SimVelocity(Vec2::new(0.0, -32.0)),
-    ));
+    let spawn_gate_bolt = |world: &mut World| {
+        world.spawn((
+            Projectile {
+                weapon: WeaponKind::ShPeaShooter,
+                damage: 250.0,
+                radius: 0.3,
+                speed: 32.0,
+                hardened: false,
+                memory_safe: false,
+                giant: false,
+                ferris_bolt: false,
+                pierce_left: 0,
+                splash_radius: 0.0,
+                hit_entities: Vec::new(),
+                lifetime: 1.0,
+                from_teamup: false,
+                bounces_left: 0,
+                cryo: false,
+                chain_lightning: false,
+                overdrive_rainbow: false,
+                overclocked: false,
+            },
+            SimPosition::new(Vec2::new(-2.0, 4.2)),
+            SimVelocity(Vec2::new(0.0, -32.0)),
+        ));
+    };
+    spawn_gate_bolt(app.world_mut());
     step_fixed(&mut app);
+    assert_eq!(
+        app.world().get::<Gate>(gate_ent).unwrap().kind,
+        GateKind::Add(4),
+        "A single bolt must NOT instantly promote a +4 Gate into x2!"
+    );
+    for _ in 0..3 {
+        spawn_gate_bolt(app.world_mut());
+        step_fixed(&mut app);
+    }
     assert_eq!(
         app.world().get::<Gate>(gate_ent).unwrap().kind,
         GateKind::Multiply(2)
@@ -904,6 +924,7 @@ fn squad_fires_from_distributed_member_positions_and_records_kill_weapon() {
             cryo: false,
             chain_lightning: false,
             overdrive_rainbow: false,
+            overclocked: false,
         },
         SimPosition::new(enemy_pos),
         SimVelocity(Vec2::new(0.0, -30.0)),
@@ -1009,6 +1030,7 @@ fn new_enemy_traits_shield_breaker_fork_split_and_cryo_rack() {
             cryo: false,
             chain_lightning: false,
             overdrive_rainbow: false,
+            overclocked: false,
         },
         SimPosition::new(Vec2::new(-3.0, 1.4)),
         SimVelocity(Vec2::new(0.0, -35.0)),
@@ -1032,6 +1054,7 @@ fn new_enemy_traits_shield_breaker_fork_split_and_cryo_rack() {
             cryo: false,
             chain_lightning: false,
             overdrive_rainbow: false,
+            overclocked: false,
         },
         SimPosition::new(Vec2::new(3.0, 1.4)),
         SimVelocity(Vec2::new(0.0, -35.0)),
@@ -1069,6 +1092,7 @@ fn new_enemy_traits_shield_breaker_fork_split_and_cryo_rack() {
             cryo: false,
             chain_lightning: false,
             overdrive_rainbow: false,
+            overclocked: false,
         },
         SimPosition::new(Vec2::new(-5.0, -1.7)),
         SimVelocity(Vec2::new(0.0, -30.0)),
@@ -1110,6 +1134,7 @@ fn new_enemy_traits_shield_breaker_fork_split_and_cryo_rack() {
             cryo: false,
             chain_lightning: false,
             overdrive_rainbow: false,
+            overclocked: false,
         },
         SimPosition::new(Vec2::new(5.0, -1.7)),
         SimVelocity(Vec2::new(0.0, -30.0)),
@@ -1168,6 +1193,7 @@ fn new_enemy_traits_shield_breaker_fork_split_and_cryo_rack() {
             cryo: false,
             chain_lightning: false,
             overdrive_rainbow: false,
+            overclocked: false,
         },
         SimPosition::new(Vec2::new(0.0, -3.4)),
         SimVelocity(Vec2::new(0.0, -32.0)),
@@ -1177,4 +1203,119 @@ fn new_enemy_traits_shield_breaker_fork_split_and_cryo_rack() {
         app.world().get::<SwarmUnit>(chill_foe).unwrap().chill_timer > 3.0,
         "Breaching CryoCoolerRack must chill nearby enemies"
     );
+}
+
+#[test]
+fn speed_pad_overclocks_player_projectiles() {
+    let mut app = test_app();
+    app.world_mut().spawn((
+        SpeedPad {
+            half_extents: Vec2::new(1.5, 1.5),
+            boost_mult: 1.55,
+        },
+        SimPosition::new(Vec2::new(0.0, 2.0)),
+    ));
+    let bolt = app
+        .world_mut()
+        .spawn((
+            Projectile {
+                weapon: WeaponKind::ShPeaShooter,
+                damage: 20.0,
+                radius: 0.28,
+                speed: 32.0,
+                hardened: false,
+                memory_safe: false,
+                giant: false,
+                ferris_bolt: false,
+                pierce_left: 0,
+                splash_radius: 0.0,
+                hit_entities: Vec::new(),
+                lifetime: 1.5,
+                from_teamup: false,
+                bounces_left: 0,
+                cryo: false,
+                chain_lightning: false,
+                overdrive_rainbow: false,
+                overclocked: false,
+            },
+            SimPosition::new(Vec2::new(0.0, 2.2)),
+            SimVelocity(Vec2::new(0.0, -32.0)),
+        ))
+        .id();
+
+    step_fixed(&mut app);
+
+    let p = app.world().get::<Projectile>(bolt).unwrap();
+    let v = app.world().get::<SimVelocity>(bolt).unwrap();
+    assert!(p.overclocked, "Bolt crossing SpeedPad must be overclocked");
+    assert!(p.damage > 27.0, "Overclocked bolt must gain bonus damage");
+    assert_eq!(p.pierce_left, 1, "Overclocked bolt must gain +1 pierce");
+    assert!(v.0.y < -45.0, "Overclocked bolt must accelerate");
+    assert!(p.overdrive_rainbow, "Overclocked bolt must glow rainbow");
+}
+
+#[test]
+fn tactical_fork_bomb_detonates_and_splits() {
+    use crate::components::{RunPerkKind, RunPerks, ThrownForkBomb};
+
+    let mut app = test_app();
+    app.world_mut().spawn(PlayerLauncher {
+        x: 0.0,
+        fire_cooldown: 99.0,
+        ..Default::default()
+    });
+    app.world_mut()
+        .resource_mut::<RunPerks>()
+        .picked
+        .push(RunPerkKind::ForkBombCluster);
+    app.world_mut()
+        .resource_mut::<DefenseGarrison>()
+        .active_count = 4;
+    let enemy = app
+        .world_mut()
+        .spawn((
+            SwarmUnit::spawn_stats(Team::Enemy, UnitKind::KernelOgre, false, 0.0),
+            SimPosition::new(Vec2::new(0.0, -2.0)),
+            SimVelocity(Vec2::ZERO),
+        ))
+        .id();
+    let initial_hp = app.world().get::<SwarmUnit>(enemy).unwrap().hp;
+    app.world_mut()
+        .resource_mut::<PlayerInputState>()
+        .throw_bomb_target = Some(Vec2::new(0.0, -2.0));
+
+    // Step through launch -> primary detonation (~0.46s = ~28 fixed ticks at 60Hz).
+    for _ in 0..32 {
+        step_fixed(&mut app);
+    }
+    assert!(
+        app.world().resource::<DefenseGarrison>().fork_bomb_cooldown > 0.0,
+        "Throwing a Fork-Bomb must put it on cooldown"
+    );
+    let secondary_count = app
+        .world_mut()
+        .query::<&ThrownForkBomb>()
+        .iter(app.world())
+        .filter(|b| b.is_secondary)
+        .count();
+    assert_eq!(
+        secondary_count, 4,
+        "ForkBombCluster perk must split primary bomb into 4 sub-bombs"
+    );
+    let hp_after = app.world().get::<SwarmUnit>(enemy).unwrap().hp;
+    assert!(
+        hp_after < initial_hp,
+        "Primary Fork-Bomb blast must damage enemies in radius"
+    );
+}
+
+#[test]
+fn perk_draft_option_count_scales_with_stage() {
+    use crate::components::WavePerkDraft;
+    assert_eq!(WavePerkDraft::option_count_for_stage(1, false), 3);
+    assert_eq!(WavePerkDraft::option_count_for_stage(2, false), 3);
+    assert_eq!(WavePerkDraft::option_count_for_stage(3, false), 4);
+    assert_eq!(WavePerkDraft::option_count_for_stage(6, false), 4);
+    assert_eq!(WavePerkDraft::option_count_for_stage(7, false), 5);
+    assert_eq!(WavePerkDraft::option_count_for_stage(1, true), 5);
 }

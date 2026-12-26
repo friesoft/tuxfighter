@@ -1048,6 +1048,78 @@ pub fn spawn_feedback_vfx(
                     ));
                 }
             }
+            SimFeedback::ForkBombDetonated {
+                pos,
+                radius,
+                secondary,
+            } => {
+                let scale_mult = if *secondary { 0.85 } else { 1.35 };
+                spawn_ring(
+                    &mut commands,
+                    &assets.ring_mesh,
+                    if *secondary {
+                        assets.mat_cyan.clone()
+                    } else {
+                        assets.mat_orange_fire.clone()
+                    },
+                    *pos,
+                    0.50,
+                    radius * scale_mult,
+                    0.45,
+                );
+                spawn_flash_orb(
+                    &mut commands,
+                    &assets.flash_orb_mesh,
+                    if *secondary {
+                        assets.mat_cyan.clone()
+                    } else {
+                        assets.mat_orange_fire.clone()
+                    },
+                    Vec3::new(pos.x, 0.85, pos.y),
+                    0.18,
+                    0.52,
+                    if *secondary { 1.15 } else { 1.85 },
+                );
+                spawn_burst(
+                    &mut commands,
+                    &assets.spark_mesh,
+                    assets.mat_orange_fire.clone(),
+                    *pos,
+                    if *secondary { 6 } else { 14 },
+                    if *secondary { 6.4 } else { 9.2 },
+                    &mut budget,
+                );
+                spawn_burst(
+                    &mut commands,
+                    &assets.spark_mesh,
+                    assets.mat_cyan.clone(),
+                    *pos,
+                    if *secondary { 6 } else { 10 },
+                    if *secondary { 5.8 } else { 8.4 },
+                    &mut budget,
+                );
+                if !secondary {
+                    shake.add_trauma(0.42 * shake_mult);
+                    spawn_floating_popup(
+                        &mut commands,
+                        *pos,
+                        "FORK BOMB!",
+                        Color::srgb(1.0, 0.62, 0.18),
+                        &mut popup_budget,
+                    );
+                }
+            }
+            SimFeedback::BoltOverclocked { pos } => {
+                spawn_burst(
+                    &mut commands,
+                    &assets.spark_mesh,
+                    assets.mat_cyan.clone(),
+                    *pos,
+                    3,
+                    4.8,
+                    &mut budget,
+                );
+            }
         }
     }
 

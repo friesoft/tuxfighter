@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use bevy::gltf::Gltf;
 use bevy::prelude::*;
-use tuxfighter_sim::components::{BossKind, HeroId, ObstacleKind, UnitKind};
+use tuxfighter_sim::components::{BossKind, HeroId, ObstacleKind, UnitKind, WeaponKind};
 use tuxfighter_sim::endless::ArenaBiome;
 
 use crate::save::TuxHatStyle;
@@ -89,6 +89,13 @@ pub struct GltfModelLibrary {
     pub env_halloween_decor: Handle<Gltf>,
     pub env_easter_windmill: Handle<Gltf>,
     pub env_sky_flier: Handle<Gltf>,
+    // 6 Animated 3D Weapon Showroom Models
+    pub weapon_ping_pistol: Handle<Gltf>,
+    pub weapon_sh_blaster: Handle<Gltf>,
+    pub weapon_grep_spread: Handle<Gltf>,
+    pub weapon_gcc_railgun: Handle<Gltf>,
+    pub weapon_systemd_minigun: Handle<Gltf>,
+    pub weapon_rmrf_plasma: Handle<Gltf>,
 }
 
 impl GltfModelLibrary {
@@ -161,6 +168,17 @@ impl GltfModelLibrary {
             ArenaBiome::ContainerDock => self.vista_abyss.clone(),
             ArenaBiome::MainframeCitadel => self.vista_citadel.clone(),
             ArenaBiome::QuantumBus => self.vista_quantum.clone(),
+        }
+    }
+
+    pub fn weapon_handle(&self, weapon: WeaponKind) -> Handle<Gltf> {
+        match weapon {
+            WeaponKind::PingPistol => self.weapon_ping_pistol.clone(),
+            WeaponKind::ShPeaShooter => self.weapon_sh_blaster.clone(),
+            WeaponKind::GrepTriSpread => self.weapon_grep_spread.clone(),
+            WeaponKind::GccRailgun => self.weapon_gcc_railgun.clone(),
+            WeaponKind::SystemdMinigun => self.weapon_systemd_minigun.clone(),
+            WeaponKind::RmRfPlasma => self.weapon_rmrf_plasma.clone(),
         }
     }
 }
@@ -276,6 +294,12 @@ pub fn setup_gltf_model_library(mut commands: Commands, asset_server: Res<AssetS
         env_halloween_decor: asset_server.load("models/world/env_halloween_decor.glb"),
         env_easter_windmill: asset_server.load("models/world/env_easter_windmill.glb"),
         env_sky_flier: asset_server.load("models/world/env_sky_flier.glb"),
+        weapon_ping_pistol: asset_server.load("models/weapons/weapon_ping_pistol.glb"),
+        weapon_sh_blaster: asset_server.load("models/weapons/weapon_sh_blaster.glb"),
+        weapon_grep_spread: asset_server.load("models/weapons/weapon_grep_spread.glb"),
+        weapon_gcc_railgun: asset_server.load("models/weapons/weapon_gcc_railgun.glb"),
+        weapon_systemd_minigun: asset_server.load("models/weapons/weapon_systemd_minigun.glb"),
+        weapon_rmrf_plasma: asset_server.load("models/weapons/weapon_rmrf_plasma.glb"),
     };
     commands.insert_resource(lib);
 }
@@ -284,7 +308,7 @@ pub fn setup_gltf_model_library(mut commands: Commands, asset_server: Res<AssetS
 mod tests {
     use std::path::Path;
 
-    const ALL_GLBS: [&str; 72] = [
+    const ALL_GLBS: [&str; 78] = [
         "heroes/cute_tux.glb",
         "heroes/ferris.glb",
         "heroes/konqi.glb",
@@ -357,6 +381,12 @@ mod tests {
         "world/env_halloween_decor.glb",
         "world/env_easter_windmill.glb",
         "world/env_sky_flier.glb",
+        "weapons/weapon_ping_pistol.glb",
+        "weapons/weapon_sh_blaster.glb",
+        "weapons/weapon_grep_spread.glb",
+        "weapons/weapon_gcc_railgun.glb",
+        "weapons/weapon_systemd_minigun.glb",
+        "weapons/weapon_rmrf_plasma.glb",
     ];
 
     #[test]

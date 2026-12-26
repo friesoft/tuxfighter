@@ -2,9 +2,10 @@ use bevy::prelude::*;
 use rand::Rng;
 
 use crate::components::{
-    CursedCrate, DefenseGarrison, MatchStats, PlayerLauncher, PowerDownKind, PowerUpCrate,
-    PowerUpKind, Projectile, RepositoryUpgrades, SimConfig, SimFeedback, SimPosition, SwarmUnit,
-    Team, WeaponCrate, WeaponKind,
+    CursedCrate, DefenseGarrison, EnemyProjectile, ExplosiveBarrel, MatchStats, PlayerLauncher,
+    PowerDownKind, PowerUpCrate, PowerUpKind, Projectile, RepositoryUpgrades, RunPerks, SimConfig,
+    SimFeedback, SimPosition, SwarmUnit, Team, ThrownForkBomb, WaveDirector, WeaponCrate,
+    WeaponKind,
 };
 use crate::endless::EndlessRunState;
 use crate::gates::SimRng;
@@ -85,6 +86,7 @@ pub fn tick_powerups(time: Res<Time<Fixed>>, mut active: ResMut<ActivePowerUps>)
 pub fn step_active_shield(
     time: Res<Time<Fixed>>,
     config: Res<SimConfig>,
+    perks: Res<RunPerks>,
     mut input: ResMut<crate::components::PlayerInputState>,
     mut garrison: ResMut<DefenseGarrison>,
     launcher_q: Query<&PlayerLauncher>,
@@ -97,13 +99,220 @@ pub fn step_active_shield(
     if input.trigger_shield {
         input.trigger_shield = false;
         if garrison.can_activate_shield() {
-            garrison.shield_active_timer = DefenseGarrison::SHIELD_DURATION_SECS;
-            garrison.shield_cooldown = DefenseGarrison::SHIELD_COOLDOWN_SECS;
+            garrison.shield_active_timer =
+                DefenseGarrison::SHIELD_DURATION_SECS + perks.shield_duration_bonus();
+            garrison.shield_cooldown =
+                DefenseGarrison::SHIELD_COOLDOWN_SECS * perks.shield_cooldown_mult();
             let x = launcher_q.single().map(|l| l.x).unwrap_or(0.0);
             feedback.write(SimFeedback::ShieldActivated {
                 pos: Vec2::new(x, config.player_z - 0.85),
             });
         }
+    }
+}
+
+#[derive(bevy::ecs::system::SystemParam)]
+#[allow(clippy::type_complexity)]
+pub struct ForkBombQueries<'w, 's> {
+    pub launcher_q: Query<'w, 's, &'static PlayerLauncher>,
+    pub bombs_q: Query<
+        'w,
+        's,
+        (
+            Entity,
+            &'static mut ThrownForkBomb,
+            &'static mut SimPosition,
+        ),
+        (
+            Without<SwarmUnit>,
+            Without<ExplosiveBarrel>,
+            Without<EnemyProjectile>,
+        ),
+    >,
+    pub units_q: Query<
+        'w,
+        's,
+        (&'static mut SwarmUnit, &'static SimPosition),
+        (
+            Without<ThrownForkBomb>,
+            Without<ExplosiveBarrel>,
+            Without<EnemyProjectile>,
+        ),
+    >,
+    pub barrels_q: Query<
+        'w,
+        's,
+        (&'static mut ExplosiveBarrel, &'static SimPosition),
+        (
+            Without<ThrownForkBomb>,
+            Without<SwarmUnit>,
+            Without<EnemyProjectile>,
+        ),
+    >,
+    pub enemy_bolts_q: Query<
+        'w,
+        's,
+        (Entity, &'static SimPosition),
+        (
+            With<EnemyProjectile>,
+            Without<ThrownForkBomb>,
+            Without<SwarmUnit>,
+            Without<ExplosiveBarrel>,
+        ),
+    >,
+}
+
+/// Launches tactical player-thrown Fork-Bombs on click/tap or button press, arcs them toward the
+/// target cluster, clears nearby enemy shots, triggers barrels, and splits into cluster sub-bombs!
+#[allow(clippy::too_many_arguments)]
+pub fn step_tactical_fork_bombs(
+    mut commands: Commands,
+    time: Res<Time<Fixed>>,
+    config: Res<SimConfig>,
+    director: Res<WaveDirector>,
+    perks: Res<RunPerks>,
+    mut input: ResMut<crate::components::PlayerInputState>,
+    mut garrison: ResMut<DefenseGarrison>,
+    mut q: ForkBombQueries,
+    mut feedback: MessageWriter<SimFeedback>,
+) {
+    let dt = time.delta_secs();
+    garrison.fork_bomb_cooldown = (garrison.fork_bomb_cooldown - dt).max(0.0);
+
+    let launcher_x = q.launcher_q.single().map(|l| l.x).unwrap_or(0.0);
+    let requested_target = if let Some(pos) = input.throw_bomb_target.take() {
+        input.throw_bomb_auto = false;
+        Some(pos)
+    } else if input.throw_bomb_auto {
+        input.throw_bomb_auto = false;
+        let enemies: Vec<Vec2> = q
+            .units_q
+            .iter()
+            .filter(|(u, _)| u.team == Team::Enemy && u.hp > 0.0)
+            .map(|(_, p)| p.current)
+            .collect();
+        let best = enemies
+            .iter()
+            .copied()
+            .max_by_key(|cand| {
+                enemies
+                    .iter()
+                    .filter(|o| o.distance_squared(*cand) <= 3.6 * 3.6)
+                    .count()
+            })
+            .unwrap_or(Vec2::new(launcher_x, -3.0));
+        Some(best)
+    } else {
+        None
+    };
+
+    if let Some(raw_target) = requested_target
+        && garrison.can_throw_fork_bomb()
+        && garrison.active_count > 0
+    {
+        let start = Vec2::new(launcher_x, config.player_z - 1.15);
+        let max_x = (config.lane_half_width - 0.8).max(1.5);
+        let target = Vec2::new(
+            raw_target.x.clamp(-max_x, max_x),
+            raw_target
+                .y
+                .clamp(config.enemy_base_z + 1.5, config.player_z - 2.2),
+        );
+        garrison.fork_bomb_cooldown =
+            DefenseGarrison::FORK_BOMB_COOLDOWN_SECS * perks.fork_bomb_cooldown_mult();
+        let base_dmg = 115.0
+            * crate::crowd::squad_dps_multiplier(garrison.active_count).max(1.15)
+            * (1.0 + director.stage_index as f32 * 0.14);
+        commands.spawn((
+            ThrownForkBomb {
+                start,
+                target,
+                elapsed: 0.0,
+                flight_time: 0.46,
+                radius: 3.1,
+                damage: base_dmg,
+                is_secondary: false,
+                split_count: perks.fork_bomb_split_count(),
+            },
+            SimPosition::new(start),
+        ));
+    }
+
+    let mut detonated: Vec<(Entity, Vec2, f32, f32, bool, u8)> = Vec::new();
+    for (ent, mut bomb, mut pos) in &mut q.bombs_q {
+        pos.snapshot();
+        bomb.elapsed += dt;
+        let t = (bomb.elapsed / bomb.flight_time.max(0.05)).clamp(0.0, 1.0);
+        pos.current = bomb.start.lerp(bomb.target, t);
+        if bomb.elapsed >= bomb.flight_time {
+            detonated.push((
+                ent,
+                bomb.target,
+                bomb.radius,
+                bomb.damage,
+                bomb.is_secondary,
+                bomb.split_count,
+            ));
+        }
+    }
+
+    let max_x = (config.lane_half_width - 0.7).max(1.5);
+    for (ent, center, radius, damage, is_secondary, split_count) in detonated {
+        let r_sq = radius * radius;
+        for (mut unit, upos) in &mut q.units_q {
+            if unit.team == Team::Enemy
+                && unit.hp > 0.0
+                && upos.current.distance_squared(center) <= r_sq
+            {
+                unit.hp -= damage;
+                unit.hit_flash_timer = 0.16;
+                if is_secondary {
+                    unit.chill_timer = unit.chill_timer.max(1.4);
+                }
+            }
+        }
+        for (mut barrel, bpos) in &mut q.barrels_q {
+            if barrel.hp > 0.0 && bpos.current.distance_squared(center) <= r_sq {
+                barrel.hp = 0.0;
+            }
+        }
+        for (bolt_ent, bpos) in &q.enemy_bolts_q {
+            if bpos.current.distance_squared(center) <= r_sq {
+                commands.entity(bolt_ent).despawn();
+            }
+        }
+        feedback.write(SimFeedback::ForkBombDetonated {
+            pos: center,
+            radius,
+            secondary: is_secondary,
+        });
+
+        if !is_secondary && split_count > 0 {
+            let spread = 2.65_f32;
+            for i in 0..split_count {
+                let ang = (i as f32 / split_count as f32) * std::f32::consts::TAU
+                    + std::f32::consts::FRAC_PI_4;
+                let sub_target = Vec2::new(
+                    (center.x + ang.cos() * spread).clamp(-max_x, max_x),
+                    (center.y + ang.sin() * spread)
+                        .clamp(config.enemy_base_z + 1.4, config.player_z - 2.0),
+                );
+                commands.spawn((
+                    ThrownForkBomb {
+                        start: center,
+                        target: sub_target,
+                        elapsed: 0.0,
+                        flight_time: 0.24,
+                        radius: 2.1,
+                        damage: damage * 0.62,
+                        is_secondary: true,
+                        split_count: 0,
+                    },
+                    SimPosition::new(center),
+                ));
+            }
+        }
+        commands.entity(ent).despawn();
     }
 }
 
