@@ -199,6 +199,55 @@ def _synthesize_height_and_rough(preset, size=128):
         rough_var = 0.78 + (1.0 - h) * 0.14
         return h.astype(np.float32), np.clip(rough_var, 0.78, 0.92).astype(np.float32), 0.95
 
+    if preset == "woven_cloth":
+        # Diagonal twill/knit weave with gentle soft fabric folds
+        twill = (np.sin((u * 26.0 + v * 26.0) * math.tau) * 0.5 + 0.5) * 0.22
+        cross = (np.sin((u * 26.0 - v * 26.0) * math.tau) * 0.5 + 0.5) * 0.12
+        folds = (np.sin((u * 3.0 + n1 * 1.1) * math.tau) * 0.5 + 0.5) * 0.52
+        h = folds + twill + cross + n2 * 0.14
+        rough_var = 0.72 + (1.0 - h) * 0.22
+        return np.clip(h, 0.0, 1.0).astype(np.float32), np.clip(rough_var, 0.0, 1.0).astype(np.float32), 1.8
+
+    if preset == "volcanic_stone":
+        # Cracked charred basalt stone plates with deep magma fissure channels
+        warp_u = u + (n1 - 0.5) * 0.18
+        warp_v = v + (n2 - 0.5) * 0.18
+        crack1 = np.abs(np.sin((warp_u * 3.0 + warp_v * 2.0) * math.pi))
+        crack2 = np.abs(np.sin((warp_u * 2.0 - warp_v * 4.0) * math.pi + n1 * 1.2))
+        fissure = np.minimum(crack1, crack2)
+        plates = np.clip((fissure - 0.09) / 0.16, 0.0, 1.0)
+        grit = _fbm_tileable(size, 24, 2, seed=107)
+        h = plates * 0.76 + grit * 0.24
+        rough_var = 0.62 + (1.0 - plates) * 0.28 + (grit - 0.5) * 0.18
+        return np.clip(h, 0.0, 1.0).astype(np.float32), np.clip(rough_var, 0.0, 1.0).astype(np.float32), 3.8
+
+    if preset == "runic_metal":
+        # Dark forged metal with crisp beveled border trim & carved rune grooves
+        gx = np.abs(((u * 2.0) % 1.0) - 0.5) * 2.0
+        gy = np.abs(((v * 2.0) % 1.0) - 0.5) * 2.0
+        border = np.maximum(gx, gy)
+        trim = np.clip((border - 0.80) / 0.08, 0.0, 1.0)
+        # Geometric rune band in the middle strip
+        in_band = (gy > 0.22) & (gy < 0.58)
+        rune_x = np.abs(((u * 8.0) % 1.0) - 0.5)
+        rune_y = np.abs(((v * 8.0) % 1.0) - 0.5)
+        diag_a = np.abs(rune_x - rune_y) < 0.085
+        diag_b = np.abs(rune_x + rune_y - 0.42) < 0.075
+        vert = (rune_x < 0.075) & (rune_y < 0.34)
+        glyph = np.where(in_band & (diag_a | diag_b | vert), 1.0, 0.0)
+        h = 0.56 + trim * 0.34 - glyph * 0.42 + n2 * 0.10
+        rough_var = 0.42 - trim * 0.18 + glyph * 0.34 + (n1 - 0.5) * 0.16
+        return np.clip(h, 0.0, 1.0).astype(np.float32), np.clip(rough_var, 0.0, 1.0).astype(np.float32), 3.4
+
+    if preset == "bio_spore":
+        # Organic mottled bio-membrane with raised spore nodules
+        cell1 = np.sin(u * math.tau * 4.0 + n1 * 2.6) * np.cos(v * math.tau * 4.0 + n2 * 2.2)
+        cell2 = np.cos((u * 3.0 - v * 5.0) * math.tau + n1 * 1.8)
+        nodules = np.clip((cell1 * 0.65 + cell2 * 0.35 - 0.20) / 0.60, 0.0, 1.0)
+        h = 0.38 + n1 * 0.28 + nodules * 0.38
+        rough_var = 0.46 + (1.0 - nodules) * 0.32 + (n2 - 0.5) * 0.14
+        return np.clip(h, 0.0, 1.0).astype(np.float32), np.clip(rough_var, 0.0, 1.0).astype(np.float32), 2.6
+
     # "crystal_facet" default
     plane1 = np.abs(np.sin((u * 3.0 + v * 2.0) * math.pi + n1 * 0.45))
     plane2 = np.abs(np.cos((u * 2.0 - v * 4.0) * math.pi + n2 * 0.35))
@@ -207,8 +256,13 @@ def _synthesize_height_and_rough(preset, size=128):
     return h.astype(np.float32), np.clip(rough_var, 0.0, 1.0).astype(np.float32), 4.2
 
 
+def _linear_to_srgb(arr):
+    arr = np.clip(arr, 0.0, 1.0)
+    return np.where(arr <= 0.0031308, arr * 12.92, 1.055 * (arr ** (1.0 / 2.4)) - 0.055)
+
+
 def get_surface_textures(preset, size=192):
-    """Return cached packed Blender Images `(normal_img, rough_var_array)` for a surface preset."""
+    """Return cached packed Blender `(normal_img, rough_var_array, height_array)` for a preset."""
     if preset in _TEX_CACHE:
         return _TEX_CACHE[preset]
 
@@ -219,9 +273,144 @@ def get_surface_textures(preset, size=192):
     n_img.pixels.foreach_set(n_rgba.ravel())
     n_img.pack()
 
-    result = (n_img, rough_var)
+    result = (n_img, rough_var, height)
     _TEX_CACHE[preset] = result
     return result
+
+
+def _get_albedo_img(preset, base_rgba, height, rough_var):
+    """Synthesize a crisp hand-painted stylized sRGB albedo texture matching the Nano Banana look."""
+    br, bg, bb = float(base_rgba[0]), float(base_rgba[1]), float(base_rgba[2])
+    key = ("A", preset, int(round(br * 255)), int(round(bg * 255)), int(round(bb * 255)))
+    if key in _MAT_TEX_CACHE:
+        return _MAT_TEX_CACHE[key]
+
+    size = height.shape[0]
+    y, x = np.mgrid[0:size, 0:size].astype(np.float32)
+    u = x / float(size)
+    v = y / float(size)
+    n1 = _fbm_tileable(size, 8, 3, seed=53)
+    n2 = _fbm_tileable(size, 16, 2, seed=89)
+
+    rgb = np.empty((size, size, 3), dtype=np.float32)
+    rgb[..., 0] = br
+    rgb[..., 1] = bg
+    rgb[..., 2] = bb
+
+    if preset == "armor_panel":
+        gx = np.abs((u % 1.0) - 0.5) * 2.0
+        gy = np.abs((v % 1.0) - 0.5) * 2.0
+        seam = np.maximum(gx, gy)
+        groove = np.clip((seam - 0.94) / 0.045, 0.0, 1.0)
+        edge_wear = np.clip(1.0 - np.abs(seam - 0.91) / 0.055, 0.0, 1.0)
+        rx = np.abs((u % 1.0) - 0.5)
+        ry = np.abs((v % 1.0) - 0.5)
+        rdist = np.sqrt((rx - 0.40) ** 2 + (ry - 0.40) ** 2)
+        rivet_ring = np.clip(1.0 - np.abs(rdist - 0.032) / 0.015, 0.0, 1.0)
+        rivet_top = np.clip((0.026 - rdist) / 0.014, 0.0, 1.0)
+        shade = 0.90 + 0.14 * n1 + 0.06 * (n2 - 0.5)
+        rgb *= shade[..., None]
+        # Subtle recessed panel seams & shaded rivet rings (never heavy graph paper)
+        dark_mask = np.maximum(groove * 0.24, rivet_ring * 0.22)
+        rgb *= (1.0 - dark_mask)[..., None]
+        # Soft painted edge-wear & rivet specular gleam
+        wear = np.maximum(edge_wear * 0.20, rivet_top * 0.22)
+        hi = np.clip(rgb * 1.32 + 0.08, 0.0, 1.0)
+        rgb = rgb * (1.0 - wear[..., None]) + hi * wear[..., None]
+
+    elif preset == "organic_feather":
+        wave = np.sin((u * 14.0 + np.sin(v * math.tau * 3.0) * 0.35) * math.tau) * 0.5 + 0.5
+        tuft = np.sin((v * 10.0 + n1 * 0.6) * math.tau) * 0.5 + 0.5
+        stroke = 0.84 + 0.14 * wave + 0.10 * tuft + 0.08 * (n2 - 0.5)
+        # Slightly cool crevices and warm-bright brush tips
+        rgb[..., 0] *= np.clip(stroke + 0.03 * (wave - 0.5), 0.72, 1.18)
+        rgb[..., 1] *= np.clip(stroke, 0.72, 1.15)
+        rgb[..., 2] *= np.clip(stroke - 0.025 * (wave - 0.5), 0.72, 1.16)
+
+    elif preset == "chitin_scale":
+        rows, cols = 8.0, 8.0
+        row_idx = np.floor(v * rows)
+        su = (u * cols + (row_idx % 2.0) * 0.5) % 1.0 - 0.5
+        sv = (v * rows) % 1.0 - 0.5
+        d = np.sqrt(su * su * 1.15 + sv * sv * 1.35)
+        scale = np.clip(1.0 - d * 1.65, 0.0, 1.0)
+        rim = np.clip((0.46 - d) / 0.10, 0.0, 1.0)
+        tone = 0.82 + rim * 0.12 + scale * 0.14 + (n2 - 0.5) * 0.06
+        rgb *= tone[..., None]
+        # Subtle warm-bright crest tint on raised scale centers
+        crest = np.clip((scale - 0.50) / 0.42, 0.0, 1.0) * 0.10
+        rgb[..., 0] += crest * (0.20 + 0.45 * br)
+        rgb[..., 1] += crest * (0.18 + 0.40 * bg)
+        rgb[..., 2] += crest * (0.06 + 0.25 * bb)
+
+    elif preset == "brushed_metal":
+        streak = _hash_noise_2d(size, size, 32, 4, seed=29)
+        fine = _hash_noise_2d(size, size, 64, 8, seed=31)
+        band = 0.86 + streak * 0.16 + fine * 0.08 + (n1 - 0.5) * 0.08
+        rgb *= band[..., None]
+        gleam = np.clip(1.0 - np.abs(((v * 4.0) % 1.0) - 0.12) / 0.06, 0.0, 1.0) * 0.12
+        rgb += gleam[..., None]
+
+    elif preset == "woven_cloth":
+        twill = (np.sin((u * 26.0 + v * 26.0) * math.tau) * 0.5 + 0.5)
+        folds = (np.sin((u * 3.0 + n1 * 1.1) * math.tau) * 0.5 + 0.5)
+        tone = 0.82 + folds * 0.20 + (twill - 0.5) * 0.09 + (n2 - 0.5) * 0.05
+        rgb *= tone[..., None]
+
+    elif preset == "volcanic_stone":
+        tone = 0.62 + height * 0.52 + (n2 - 0.5) * 0.12
+        rgb *= tone[..., None]
+        # Glowing orange-red ember magma fissures painted deep in cracks
+        magma = np.clip((0.30 - height) / 0.22, 0.0, 1.0)
+        hot = np.clip((0.14 - height) / 0.12, 0.0, 1.0)
+        rgb[..., 0] = rgb[..., 0] * (1.0 - magma) + (0.96 + 0.04 * hot) * magma
+        rgb[..., 1] = rgb[..., 1] * (1.0 - magma) + (0.28 + 0.52 * hot) * magma
+        rgb[..., 2] = rgb[..., 2] * (1.0 - magma) + (0.04 + 0.20 * hot) * magma
+
+    elif preset == "runic_metal":
+        tone = 0.82 + height * 0.26 + (n2 - 0.5) * 0.06
+        rgb *= tone[..., None]
+        # Subtle antique-gold rune inlays inside carved grooves (never noisy checkerboard)
+        inlay = np.clip((0.34 - height) / 0.18, 0.0, 1.0) * 0.58
+        trim = np.clip((height - 0.78) / 0.16, 0.0, 1.0) * 0.18
+        rgb = rgb * (1.0 - trim[..., None]) + np.clip(rgb * 1.40 + 0.08, 0.0, 1.0) * trim[..., None]
+        rgb[..., 0] = rgb[..., 0] * (1.0 - inlay) + 0.98 * inlay
+        rgb[..., 1] = rgb[..., 1] * (1.0 - inlay) + 0.72 * inlay
+        rgb[..., 2] = rgb[..., 2] * (1.0 - inlay) + 0.20 * inlay
+
+    elif preset == "bio_spore":
+        nod = np.clip((height - 0.62) / 0.28, 0.0, 1.0)
+        tone = 0.76 + height * 0.28 + (n1 - 0.5) * 0.14
+        rgb *= tone[..., None]
+        # Bio-luminous acid-lime spot highlights on raised spore nodules
+        rgb[..., 0] = rgb[..., 0] * (1.0 - nod * 0.65) + 0.38 * nod * 0.65
+        rgb[..., 1] = rgb[..., 1] * (1.0 - nod * 0.65) + 0.96 * nod * 0.65
+        rgb[..., 2] = rgb[..., 2] * (1.0 - nod * 0.65) + 0.26 * nod * 0.65
+
+    elif preset == "snow_drift":
+        tone = 0.94 + height * 0.08
+        rgb *= tone[..., None]
+
+    else:
+        # Painterly cavity darkening + crisp ridge highlights for wood, brick, bark, concrete, etc.
+        tone = 0.78 + np.clip(height, 0.0, 1.0) * 0.30 + (n1 - 0.5) * 0.08
+        rgb *= tone[..., None]
+
+    srgb = _linear_to_srgb(rgb)
+    rgba = np.empty((size, size, 4), dtype=np.float32)
+    rgba[..., :3] = srgb
+    rgba[..., 3] = 1.0
+    a_img = bpy.data.images.new(
+        f"ProcA_{preset}_{key[2]}_{key[3]}_{key[4]}",
+        width=size,
+        height=size,
+        alpha=True,
+    )
+    a_img.colorspace_settings.name = "sRGB"
+    a_img.pixels.foreach_set(rgba.ravel())
+    a_img.pack()
+    _MAT_TEX_CACHE[key] = a_img
+    return a_img
 
 
 def _get_roughness_img(preset, base_rough, rough_var):
@@ -258,7 +447,7 @@ def make_pbr_mat(
     normal_strength=0.65,
     uv_scale=1.0,
 ):
-    """Create a rich Blender 4.0 Principled BSDF material with satin-matte tuning and optional procedural maps."""
+    """Create a rich Blender 4.0 Principled BSDF material with painted PBR albedo, normal & roughness maps."""
     mat = bpy.data.materials.get(name)
     if mat is not None:
         return mat
@@ -269,6 +458,7 @@ def make_pbr_mat(
     eff_roughness = max(0.58, min(0.94, roughness * 0.55 + 0.44))
     eff_metallic = min(metallic * 0.55, 0.52)
     eff_coat = 0.0
+    eff_em = min(emission_strength, 2.4) if emission_strength > 0.0 else 0.0
     if bsdf is not None:
         bsdf.inputs["Base Color"].default_value = base_rgba
         bsdf.inputs["Metallic"].default_value = eff_metallic
@@ -279,20 +469,26 @@ def make_pbr_mat(
             bsdf.inputs["Coat Weight"].default_value = eff_coat
         if "Alpha" in bsdf.inputs:
             bsdf.inputs["Alpha"].default_value = alpha
-        if emission_rgba is not None and emission_strength > 0.0:
+        if emission_rgba is not None and eff_em > 0.0:
             if "Emission Color" in bsdf.inputs:
                 bsdf.inputs["Emission Color"].default_value = emission_rgba
             if "Emission Strength" in bsdf.inputs:
-                bsdf.inputs["Emission Strength"].default_value = emission_strength
+                bsdf.inputs["Emission Strength"].default_value = eff_em
 
         if surface is not None and emission_strength <= 0.5:
-            n_img, rough_var = get_surface_textures(surface, size=192)
+            n_img, rough_var, height = get_surface_textures(surface, size=192)
+            a_img = _get_albedo_img(surface, base_rgba, height, rough_var)
             r_img = _get_roughness_img(surface, eff_roughness, rough_var)
 
             tc = nt.nodes.new("ShaderNodeTexCoord")
             mp = nt.nodes.new("ShaderNodeMapping")
             mp.inputs["Scale"].default_value = (uv_scale, uv_scale, uv_scale)
             nt.links.new(tc.outputs["UV"], mp.inputs["Vector"])
+
+            atex = nt.nodes.new("ShaderNodeTexImage")
+            atex.image = a_img
+            nt.links.new(mp.outputs["Vector"], atex.inputs["Vector"])
+            nt.links.new(atex.outputs["Color"], bsdf.inputs["Base Color"])
 
             ntex = nt.nodes.new("ShaderNodeTexImage")
             ntex.image = n_img
@@ -307,7 +503,7 @@ def make_pbr_mat(
             nt.links.new(mp.outputs["Vector"], rtex.inputs["Vector"])
             nt.links.new(rtex.outputs["Color"], bsdf.inputs["Roughness"])
 
-    mat["is_emissive"] = bool(emission_strength > 0.8)
+    mat["is_emissive"] = bool(eff_em > 0.8)
     if alpha < 0.99:
         mat.blend_method = "BLEND" if hasattr(mat, "blend_method") else "OPAQUE"
     return mat
@@ -776,7 +972,7 @@ def _bake_parts_ao(objs):
                 dist = (wp - oc).length
                 if dist < orad * 0.92:
                     prox -= 0.065 * (1.0 - dist / (orad * 0.92))
-            shade = max(0.60, min(1.0, hemi * ground_ao * max(0.76, prox) + c_off))
+            shade = max(0.50, min(1.04, hemi * ground_ao * max(0.70, prox) + c_off))
             ca.data[vi].color = (shade, shade, shade, 1.0)
 
 
