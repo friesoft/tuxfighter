@@ -70,6 +70,25 @@ pub struct GltfModelLibrary {
     pub vista_abyss: Handle<Gltf>,
     pub vista_citadel: Handle<Gltf>,
     pub vista_quantum: Handle<Gltf>,
+    // 18 Stage & Seasonal World Environment Models (borders, animated arches, houses, cars, trees, racks, sky fliers)
+    pub border_snow_street: Handle<Gltf>,
+    pub border_forest_trail: Handle<Gltf>,
+    pub border_warehouse_aisle: Handle<Gltf>,
+    pub env_street_arch: Handle<Gltf>,
+    pub env_forest_arch: Handle<Gltf>,
+    pub env_warehouse_crane: Handle<Gltf>,
+    pub env_snow_house: Handle<Gltf>,
+    pub env_town_house: Handle<Gltf>,
+    pub env_city_car: Handle<Gltf>,
+    pub env_forest_tree: Handle<Gltf>,
+    pub env_snow_pine: Handle<Gltf>,
+    pub env_warehouse_rack: Handle<Gltf>,
+    pub env_forklift: Handle<Gltf>,
+    pub env_desert_turbine: Handle<Gltf>,
+    pub env_port_crane: Handle<Gltf>,
+    pub env_halloween_decor: Handle<Gltf>,
+    pub env_easter_windmill: Handle<Gltf>,
+    pub env_sky_flier: Handle<Gltf>,
 }
 
 impl GltfModelLibrary {
@@ -239,6 +258,24 @@ pub fn setup_gltf_model_library(mut commands: Commands, asset_server: Res<AssetS
         vista_abyss: asset_server.load("models/world/vista_abyss_pylon.glb"),
         vista_citadel: asset_server.load("models/world/vista_citadel_spire.glb"),
         vista_quantum: asset_server.load("models/world/vista_quantum_core.glb"),
+        border_snow_street: asset_server.load("models/world/border_snow_street.glb"),
+        border_forest_trail: asset_server.load("models/world/border_forest_trail.glb"),
+        border_warehouse_aisle: asset_server.load("models/world/border_warehouse_aisle.glb"),
+        env_street_arch: asset_server.load("models/world/env_street_arch.glb"),
+        env_forest_arch: asset_server.load("models/world/env_forest_arch.glb"),
+        env_warehouse_crane: asset_server.load("models/world/env_warehouse_crane.glb"),
+        env_snow_house: asset_server.load("models/world/env_snow_house.glb"),
+        env_town_house: asset_server.load("models/world/env_town_house.glb"),
+        env_city_car: asset_server.load("models/world/env_city_car.glb"),
+        env_forest_tree: asset_server.load("models/world/env_forest_tree.glb"),
+        env_snow_pine: asset_server.load("models/world/env_snow_pine.glb"),
+        env_warehouse_rack: asset_server.load("models/world/env_warehouse_rack.glb"),
+        env_forklift: asset_server.load("models/world/env_forklift.glb"),
+        env_desert_turbine: asset_server.load("models/world/env_desert_turbine.glb"),
+        env_port_crane: asset_server.load("models/world/env_port_crane.glb"),
+        env_halloween_decor: asset_server.load("models/world/env_halloween_decor.glb"),
+        env_easter_windmill: asset_server.load("models/world/env_easter_windmill.glb"),
+        env_sky_flier: asset_server.load("models/world/env_sky_flier.glb"),
     };
     commands.insert_resource(lib);
 }
@@ -247,7 +284,7 @@ pub fn setup_gltf_model_library(mut commands: Commands, asset_server: Res<AssetS
 mod tests {
     use std::path::Path;
 
-    const ALL_GLBS: [&str; 54] = [
+    const ALL_GLBS: [&str; 72] = [
         "heroes/cute_tux.glb",
         "heroes/ferris.glb",
         "heroes/konqi.glb",
@@ -302,6 +339,24 @@ mod tests {
         "world/vista_abyss_pylon.glb",
         "world/vista_citadel_spire.glb",
         "world/vista_quantum_core.glb",
+        "world/border_snow_street.glb",
+        "world/border_forest_trail.glb",
+        "world/border_warehouse_aisle.glb",
+        "world/env_street_arch.glb",
+        "world/env_forest_arch.glb",
+        "world/env_warehouse_crane.glb",
+        "world/env_snow_house.glb",
+        "world/env_town_house.glb",
+        "world/env_city_car.glb",
+        "world/env_forest_tree.glb",
+        "world/env_snow_pine.glb",
+        "world/env_warehouse_rack.glb",
+        "world/env_forklift.glb",
+        "world/env_desert_turbine.glb",
+        "world/env_port_crane.glb",
+        "world/env_halloween_decor.glb",
+        "world/env_easter_windmill.glb",
+        "world/env_sky_flier.glb",
     ];
 
     #[test]

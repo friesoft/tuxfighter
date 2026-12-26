@@ -154,6 +154,43 @@ def _synthesize_height_and_rough(preset, size=128):
         rough_var = 0.28 + (1.0 - h) * 0.38
         return h.astype(np.float32), np.clip(rough_var, 0.0, 1.0).astype(np.float32), 2.8
 
+    if preset == "wood_planks":
+        # Horizontal beveled timber planks with grain streaks & subtle nail dimples
+        plank_v = (v * 5.0) % 1.0
+        plank_idx = np.floor(v * 5.0)
+        h_seam = np.clip(np.minimum(plank_v, 1.0 - plank_v) / 0.07, 0.0, 1.0)
+        joint_u = (u * 2.0 + (plank_idx % 2.0) * 0.5) % 1.0
+        v_seam = np.clip(np.minimum(joint_u, 1.0 - joint_u) / 0.03, 0.0, 1.0)
+        grain = _hash_noise_2d(size, size, 48, 6, seed=83) * 0.22 + np.sin((v * 28.0 + n1 * 1.6) * math.tau) * 0.08
+        nail_d = np.sqrt((joint_u - 0.08) ** 2 + (plank_v - 0.5) ** 2)
+        nail = np.where(nail_d < 0.03, -0.22, 0.0)
+        h = (h_seam * v_seam) * 0.68 + grain + nail + n2 * 0.08
+        rough_var = 0.58 + (1.0 - h_seam * v_seam) * 0.30 + (n2 - 0.5) * 0.16
+        return h.astype(np.float32), np.clip(rough_var, 0.0, 1.0).astype(np.float32), 3.4
+
+    if preset == "brick_stucco":
+        # Staggered running-bond brick masonry mortar joints with organic plaster grit
+        rows = 8.0
+        cols = 4.0
+        r_idx = np.floor(v * rows)
+        bu = (u * cols + (r_idx % 2.0) * 0.5) % 1.0
+        bv = (v * rows) % 1.0
+        edge_u = np.minimum(bu, 1.0 - bu)
+        edge_v = np.minimum(bv, 1.0 - bv)
+        brick = np.clip(np.minimum(edge_u / 0.055, edge_v / 0.095), 0.0, 1.0)
+        brick_var = _hash_noise_2d(size, size, 8, 8, seed=97) * 0.18
+        h = brick * 0.62 + brick_var + n1 * 0.22
+        rough_var = 0.66 + (1.0 - brick) * 0.28 + (n2 - 0.5) * 0.18
+        return h.astype(np.float32), np.clip(rough_var, 0.0, 1.0).astype(np.float32), 3.8
+
+    if preset == "foliage_bark":
+        # Organic ruffled bark ridges & layered botanical bumps
+        ridge = np.sin((u * 10.0 + n1 * 2.2) * math.tau) * 0.32 + 0.35
+        tufts = np.sin((v * 7.0 - n2 * 1.9) * math.tau) * 0.20 + 0.22
+        h = ridge * 0.55 + tufts * 0.35 + n2 * 0.30
+        rough_var = 0.58 + (1.0 - h) * 0.32 + (n1 - 0.5) * 0.18
+        return h.astype(np.float32), np.clip(rough_var, 0.0, 1.0).astype(np.float32), 3.2
+
     # "crystal_facet" default
     plane1 = np.abs(np.sin((u * 3.0 + v * 2.0) * math.pi + n1 * 0.45))
     plane2 = np.abs(np.cos((u * 2.0 - v * 4.0) * math.pi + n2 * 0.35))

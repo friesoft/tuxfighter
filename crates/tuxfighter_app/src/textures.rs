@@ -418,6 +418,262 @@ fn sample_biome_terrain(u: f32, v: f32) -> (f32, f32, f32) {
     (ridge, stepped, river_glow)
 }
 
+/// Plowed winter asphalt street deck texture (512x512 sRGB) with tire tracks, dashed lane
+/// stripes, and bright sculpted snowdrifts creeping onto both edges.
+pub fn make_snow_street_deck_texture() -> Image {
+    let w = 512_u32;
+    let h = 512_u32;
+    let mut data = vec![0_u8; (w * h * 4) as usize];
+
+    for y in 0..h {
+        for x in 0..w {
+            let u = x as f32 / w as f32;
+            let v = y as f32 / h as f32;
+            let edge = (u - 0.5).abs() * 2.0;
+            let grain =
+                (((x.wrapping_mul(374_761) ^ y.wrapping_mul(668_265)) % 17) as f32 - 8.0) * 1.1;
+
+            // Dark plowed winter asphalt base with slight wet blue sheen.
+            let mut r = 68.0_f32 + grain;
+            let mut g = 74.0_f32 + grain;
+            let mut b = 86.0_f32 + grain;
+
+            // Subtle worn tire tracks along left & right driving paths.
+            let track_d = (u - 0.34).abs().min((u - 0.66).abs());
+            if track_d < 0.06 {
+                let wear = (1.0 - track_d / 0.06) * 14.0;
+                r -= wear;
+                g -= wear;
+                b -= wear * 0.85;
+            }
+
+            // Crisp dashed winter road center line.
+            if (u - 0.5).abs() < 0.012 && (y % 96) < 52 {
+                r = 226.0;
+                g = 220.0;
+                b = 198.0;
+            }
+            // Faint side shoulder lines.
+            if (u - 0.14).abs() < 0.008 || (u - 0.86).abs() < 0.008 {
+                r = 186.0;
+                g = 194.0;
+                b = 204.0;
+            }
+
+            // Wavy packed snowbanks creeping in from both street edges.
+            let wave = (v * std::f32::consts::TAU * 3.0).sin() * 0.045
+                + (v * std::f32::consts::TAU * 7.0 + u * 8.0).cos() * 0.018;
+            let snow_edge = 0.78 + wave;
+            let snow_mask = ((edge - snow_edge) / 0.14).clamp(0.0, 1.0);
+            if snow_mask > 0.0 {
+                let sparkle = (((x.wrapping_mul(919) ^ y.wrapping_mul(421)) % 23) as f32) * 0.35;
+                let sr = (224.0 + sparkle).min(255.0);
+                let sg = (234.0 + sparkle).min(255.0);
+                let sb = (248.0 + sparkle).min(255.0);
+                r = r * (1.0 - snow_mask) + sr * snow_mask;
+                g = g * (1.0 - snow_mask) + sg * snow_mask;
+                b = b * (1.0 - snow_mask) + sb * snow_mask;
+            }
+
+            let idx = ((y * w + x) * 4) as usize;
+            data[idx] = r.clamp(0.0, 255.0) as u8;
+            data[idx + 1] = g.clamp(0.0, 255.0) as u8;
+            data[idx + 2] = b.clamp(0.0, 255.0) as u8;
+            data[idx + 3] = 255;
+        }
+    }
+    make_repeating_srgb_image(w, h, data)
+}
+
+/// Warm packed woodland earth trail texture (512x512 sRGB) with stepping flagstones & mossy grass flanks.
+pub fn make_forest_trail_deck_texture() -> Image {
+    let w = 512_u32;
+    let h = 512_u32;
+    let mut data = vec![0_u8; (w * h * 4) as usize];
+
+    for y in 0..h {
+        for x in 0..w {
+            let u = x as f32 / w as f32;
+            let v = y as f32 / h as f32;
+            let edge = (u - 0.5).abs() * 2.0;
+            let pebble =
+                (((x.wrapping_mul(224_737) ^ y.wrapping_mul(613_353)) % 19) as f32 - 9.0) * 1.4;
+            let patch =
+                (u * std::f32::consts::TAU * 4.0).sin() * (v * std::f32::consts::TAU * 5.0).cos();
+
+            // Warm packed forest loam dirt base.
+            let mut r = 132.0 + patch * 12.0 + pebble;
+            let mut g = 104.0 + patch * 10.0 + pebble * 0.85;
+            let mut b = 72.0 + patch * 7.0 + pebble * 0.65;
+
+            // Occasional rounded stepping flagstones down the center trail.
+            let sy = (y % 96) as i32 - 48;
+            let row_shift = if (y / 96) % 2 == 0 { -0.06 } else { 0.06 };
+            let sx = ((u - (0.5 + row_shift)) * 512.0) as i32;
+            let sd2 = (sx * sx) as f32 / (54.0 * 54.0) + (sy * sy) as f32 / (28.0 * 28.0);
+            if sd2 < 0.72 {
+                r = 154.0 + pebble * 0.6;
+                g = 152.0 + pebble * 0.6;
+                b = 142.0 + pebble * 0.5;
+            } else if sd2 < 0.90 {
+                r *= 0.72;
+                g *= 0.82;
+                b *= 0.68;
+            }
+
+            // Lush mossy woodland grass shoulders creeping along both flanks.
+            let grass_wave = (v * std::f32::consts::TAU * 4.0).sin() * 0.055;
+            let grass_mask = ((edge - (0.64 + grass_wave)) / 0.22).clamp(0.0, 1.0);
+            if grass_mask > 0.0 {
+                let blade = (((x.wrapping_mul(113) ^ y.wrapping_mul(389)) % 15) as f32 - 7.0) * 1.8;
+                let gr = 56.0 + blade * 0.7;
+                let gg = 122.0 + blade;
+                let gb = 48.0 + blade * 0.5;
+                r = r * (1.0 - grass_mask) + gr * grass_mask;
+                g = g * (1.0 - grass_mask) + gg * grass_mask;
+                b = b * (1.0 - grass_mask) + gb * grass_mask;
+            }
+
+            let idx = ((y * w + x) * 4) as usize;
+            data[idx] = r.clamp(0.0, 255.0) as u8;
+            data[idx + 1] = g.clamp(0.0, 255.0) as u8;
+            data[idx + 2] = b.clamp(0.0, 255.0) as u8;
+            data[idx + 3] = 255;
+        }
+    }
+    make_repeating_srgb_image(w, h, data)
+}
+
+/// Polished industrial warehouse concrete floor texture (512x512 sRGB) with expansion seams
+/// and yellow-black aisle safety stripes.
+pub fn make_warehouse_deck_texture() -> Image {
+    let w = 512_u32;
+    let h = 512_u32;
+    let mut data = vec![0_u8; (w * h * 4) as usize];
+
+    for y in 0..h {
+        for x in 0..w {
+            let u = x as f32 / w as f32;
+            let tx = x % 128;
+            let ty = y % 128;
+            let seam = tx < 3 || ty < 3;
+            let grit =
+                (((x.wrapping_mul(521_413) ^ y.wrapping_mul(211_397)) % 15) as f32 - 7.0) * 1.0;
+
+            let mut r = 132.0_f32 + grit;
+            let mut g = 136.0_f32 + grit;
+            let mut b = 140.0_f32 + grit;
+            if seam {
+                r *= 0.62;
+                g *= 0.62;
+                b *= 0.64;
+            }
+
+            // Crisp painted industrial yellow aisle border lines.
+            if (u - 0.13).abs() < 0.016 || (u - 0.87).abs() < 0.016 {
+                r = 236.0;
+                g = 186.0;
+                b = 34.0;
+            }
+            // Diagonal yellow/charcoal hazard buffer on outer shoulders.
+            let edge = (u - 0.5).abs() * 2.0;
+            if edge > 0.90 {
+                let diag = ((x + y) / 20) % 2 == 0;
+                if diag {
+                    r = 224.0;
+                    g = 172.0;
+                    b = 26.0;
+                } else {
+                    r = 46.0;
+                    g = 48.0;
+                    b = 54.0;
+                }
+            }
+            // Painted center forklift dashed guide line.
+            if (u - 0.5).abs() < 0.008 && (y % 64) < 34 {
+                r = 212.0;
+                g = 182.0;
+                b = 76.0;
+            }
+
+            let idx = ((y * w + x) * 4) as usize;
+            data[idx] = r.clamp(0.0, 255.0) as u8;
+            data[idx + 1] = g.clamp(0.0, 255.0) as u8;
+            data[idx + 2] = b.clamp(0.0, 255.0) as u8;
+            data[idx + 3] = 255;
+        }
+    }
+    make_repeating_srgb_image(w, h, data)
+}
+
+/// Sunlit European cobblestone boulevard / sandstone terrace deck texture (512x512 sRGB).
+pub fn make_cobble_town_deck_texture() -> Image {
+    let w = 512_u32;
+    let h = 512_u32;
+    let mut data = vec![0_u8; (w * h * 4) as usize];
+
+    for y in 0..h {
+        for x in 0..w {
+            let u = x as f32 / w as f32;
+            let row = y / 32;
+            let bx = (x + (row % 2) * 24) % 48;
+            let by = y % 32;
+            let mortar = bx < 3 || by < 3;
+            let var = (((x / 48).wrapping_mul(37) ^ row.wrapping_mul(91)) % 21) as f32 - 10.0;
+
+            let mut r = 166.0 + var * 1.4;
+            let mut g = 152.0 + var * 1.2;
+            let mut b = 136.0 + var;
+            if mortar {
+                r = 88.0;
+                g = 84.0;
+                b = 78.0;
+            }
+            // Decorative lighter curb stones along both flanks.
+            if u < 0.11 || u > 0.89 {
+                r = if by < 2 { 112.0 } else { 196.0 + var * 0.5 };
+                g = if by < 2 { 108.0 } else { 188.0 + var * 0.5 };
+                b = if by < 2 { 102.0 } else { 174.0 + var * 0.5 };
+            }
+
+            let idx = ((y * w + x) * 4) as usize;
+            data[idx] = r.clamp(0.0, 255.0) as u8;
+            data[idx + 1] = g.clamp(0.0, 255.0) as u8;
+            data[idx + 2] = b.clamp(0.0, 255.0) as u8;
+            data[idx + 3] = 255;
+        }
+    }
+    make_repeating_srgb_image(w, h, data)
+}
+
+/// Soft natural outdoor ground plane texture (512x512 sRGB) with zero neon river lines,
+/// tinted dynamically per WorldTheme (snowfields, woodland moss, sunlit meadow, sandstone, concrete).
+pub fn make_natural_terrain_texture() -> Image {
+    let w = 512_u32;
+    let h = 512_u32;
+    let mut data = vec![0_u8; (w * h * 4) as usize];
+    let tau = std::f32::consts::TAU;
+
+    for y in 0..h {
+        for x in 0..w {
+            let u = x as f32 / w as f32;
+            let v = y as f32 / h as f32;
+            let n1 = (u * 2.0 * tau).sin() * (v * 2.0 * tau).cos();
+            let n2 = ((u * 4.0 + v * 3.0) * tau).sin() * 0.45;
+            let n3 = ((u * 7.0 - v * 5.0) * tau).cos() * 0.22;
+            let speck = (((x.wrapping_mul(313) ^ y.wrapping_mul(977)) % 13) as f32 - 6.0) * 0.008;
+            let tone = (0.80 + (n1 + n2 + n3) * 0.095 + speck).clamp(0.55, 1.0);
+
+            let idx = ((y * w + x) * 4) as usize;
+            data[idx] = (tone * 246.0) as u8;
+            data[idx + 1] = (tone * 248.0) as u8;
+            data[idx + 2] = (tone * 252.0) as u8;
+            data[idx + 3] = 255;
+        }
+    }
+    make_repeating_srgb_image(w, h, data)
+}
+
 /// Creates a sweeping multi-octave digital-topography lower world terrain texture (512x512 sRGB, repeat).
 pub fn make_biome_terrain_texture() -> Image {
     let w = 512_u32;

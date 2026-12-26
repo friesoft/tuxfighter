@@ -11,9 +11,11 @@ use super::gltf_assets::GltfModelLibrary;
 use crate::interpolation::LauncherVisual;
 use crate::textures::{
     make_arena_deck_mr_map, make_arena_deck_normal_map, make_arena_deck_texture,
-    make_biome_terrain_normal_map, make_biome_terrain_texture, make_contact_shadow_texture,
-    make_crate_texture, make_cryo_deck_texture, make_gate_curtain_texture,
-    make_hazard_stripe_texture, make_optical_deck_texture, make_speed_pad_texture,
+    make_biome_terrain_normal_map, make_biome_terrain_texture, make_cobble_town_deck_texture,
+    make_contact_shadow_texture, make_crate_texture, make_cryo_deck_texture,
+    make_forest_trail_deck_texture, make_gate_curtain_texture, make_hazard_stripe_texture,
+    make_natural_terrain_texture, make_optical_deck_texture, make_snow_street_deck_texture,
+    make_speed_pad_texture, make_warehouse_deck_texture,
 };
 
 /// Shared smooth high-segment PBR meshes, procedural textures, and materials so hundreds of units
@@ -98,6 +100,12 @@ pub struct BattleRenderAssets {
     pub deck_tex_default: Handle<Image>,
     pub deck_tex_cryo: Handle<Image>,
     pub deck_tex_optical: Handle<Image>,
+    pub deck_tex_snow_street: Handle<Image>,
+    pub deck_tex_forest: Handle<Image>,
+    pub deck_tex_warehouse: Handle<Image>,
+    pub deck_tex_cobble: Handle<Image>,
+    pub terrain_tex_cyber: Handle<Image>,
+    pub terrain_tex_natural: Handle<Image>,
     pub deck_scroll_v: f32,
     pub terrain_scroll_v: f32,
     pub gate_sign_cache: HashMap<String, Handle<StandardMaterial>>,
@@ -105,6 +113,12 @@ pub struct BattleRenderAssets {
 
 #[derive(Component)]
 pub struct BattleSceneVisual;
+
+#[derive(Component)]
+pub struct LowerTerrainPlane;
+
+#[derive(Component)]
+pub struct LaneNeonRail;
 
 /// Translucent active energy shield dome wrapping the player squad while Shield is triggered.
 #[derive(Component)]
@@ -252,9 +266,14 @@ pub fn setup_render_assets_and_arena(
     let deck_tex = images.add(make_arena_deck_texture());
     let deck_tex_cryo = images.add(make_cryo_deck_texture());
     let deck_tex_optical = images.add(make_optical_deck_texture());
+    let deck_tex_snow_street = images.add(make_snow_street_deck_texture());
+    let deck_tex_forest = images.add(make_forest_trail_deck_texture());
+    let deck_tex_warehouse = images.add(make_warehouse_deck_texture());
+    let deck_tex_cobble = images.add(make_cobble_town_deck_texture());
     let deck_normal_tex = images.add(make_arena_deck_normal_map());
     let deck_mr_tex = images.add(make_arena_deck_mr_map());
     let terrain_tex = images.add(make_biome_terrain_texture());
+    let terrain_tex_natural = images.add(make_natural_terrain_texture());
     let terrain_normal_tex = images.add(make_biome_terrain_normal_map());
     let hazard_tex = images.add(make_hazard_stripe_texture());
     let speed_tex = images.add(make_speed_pad_texture());
@@ -334,7 +353,7 @@ pub fn setup_render_assets_and_arena(
     });
     let lower_terrain_mat = materials.add(StandardMaterial {
         base_color: Color::srgb(0.10, 0.16, 0.28),
-        base_color_texture: Some(terrain_tex),
+        base_color_texture: Some(terrain_tex.clone()),
         normal_map_texture: Some(terrain_normal_tex),
         emissive: LinearRgba::rgb(0.04, 0.14, 0.24),
         uv_transform: Affine2::from_scale(Vec2::new(6.0, 6.0)),
@@ -708,6 +727,12 @@ pub fn setup_render_assets_and_arena(
         deck_tex_default: deck_tex,
         deck_tex_cryo,
         deck_tex_optical,
+        deck_tex_snow_street,
+        deck_tex_forest,
+        deck_tex_warehouse,
+        deck_tex_cobble,
+        terrain_tex_cyber: terrain_tex,
+        terrain_tex_natural,
         deck_scroll_v: 0.0,
         terrain_scroll_v: 0.0,
         gate_sign_cache: HashMap::new(),
@@ -747,6 +772,7 @@ pub fn setup_render_assets_and_arena(
         .unwrap_or_else(|_| Plane3d::default().mesh().size(220.0, 220.0).build());
     commands.spawn((
         BattleSceneVisual,
+        LowerTerrainPlane,
         Mesh3d(meshes.add(terrain_mesh)),
         MeshMaterial3d(lower_terrain_mat),
         Transform::from_xyz(0.0, -7.8, -14.0),
@@ -826,6 +852,7 @@ pub fn setup_render_assets_and_arena(
     for side in [-1.0_f32, 1.0] {
         commands.spawn((
             BattleSceneVisual,
+            LaneNeonRail,
             Mesh3d(rail_mesh.clone()),
             MeshMaterial3d(rail_mat.clone()),
             Transform::from_xyz(side * (config.lane_half_width + 0.28), 0.38, lane_center_z)

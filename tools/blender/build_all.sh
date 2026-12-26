@@ -8,6 +8,7 @@ echo "==> Running headless Blender 3D asset generators..."
 blender --background --python-exit-code 1 --python "$SCRIPT_DIR/gen_heroes.py"
 blender --background --python-exit-code 1 --python "$SCRIPT_DIR/gen_enemies.py"
 blender --background --python-exit-code 1 --python "$SCRIPT_DIR/gen_props_and_world.py"
+blender --background --python-exit-code 1 --python "$SCRIPT_DIR/gen_environments.py"
 blender --background --python-exit-code 1 --python "$SCRIPT_DIR/gen_ui_art.py"
 
 echo "==> Summary of generated assets:"
