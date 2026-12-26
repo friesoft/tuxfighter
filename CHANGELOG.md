@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.4.0](https://github.com/friesoft/tuxfighter/compare/v0.3.0...v0.4.0) (2026-12-26)
+
+
+### Features
+
+* add 10 enemies with lore, 15 system-defense stages, bestiary skill cards, and icon-driven menus ([5466724](https://github.com/friesoft/tuxfighter/commit/54667245577e808a5443dec307a4db10d2cfd5d0))
+* add 10 wildly distinct animated stage and seasonal 3D worlds ([a21cf3c](https://github.com/friesoft/tuxfighter/commit/a21cf3c4f7d571e672ac27e6e17918a2ca39f378))
+* add active shield, pinch zoom, showroom swipe, dev menu, and UI/road polish ([c36c362](https://github.com/friesoft/tuxfighter/commit/c36c3625262f2716ea8a3363ecbbf2612803533c))
+* add Blender 3D glTF models, skeletal animations, and 5-biome world vistas ([9787ad7](https://github.com/friesoft/tuxfighter/commit/9787ad7f524cda94e7b1384f20bf703d2e6eb4de))
+* add distributed squad firing, varied destroy VFX, improved hero march, and enemy attacks ([2da9b23](https://github.com/friesoft/tuxfighter/commit/2da9b23de215059cf4890296df321cc6cf6b9ced))
+* add painted 9-slice UI chrome, rendered portraits, trophy medallions, and drag-to-rotate 3D showroom ([2bfc790](https://github.com/friesoft/tuxfighter/commit/2bfc79045f4d45ba47091cf02361f6a100d2bd9a))
+* add tactical enemy AI formations, counter-fire, and difficulty/power-up rebalance ([7b375ff](https://github.com/friesoft/tuxfighter/commit/7b375ffeb6ed53356b3b8ed7cab8c3a27abd9ddc))
+* massively boost 3D model and world detail with PBR maps, AO baking, 7 new world/prop GLBs, parallax terrain, gantries, and cascade shadows ([adf74d4](https://github.com/friesoft/tuxfighter/commit/adf74d448674caee2173bba00a292166e4d8cce0))
+* unified 3D weapon showroom, post-stage mini showroom, fork bombs, visual perks, and rebalancing ([2b7e913](https://github.com/friesoft/tuxfighter/commit/2b7e9139e4b40efdf8c407208739613d9034121c))
+
+
+### Bug Fixes
+
+* allow border shooting, fix 9-slice menu padding and title layout, enable menu scrolling, boost bolt visibility, and add Back navigation ([a53e967](https://github.com/friesoft/tuxfighter/commit/a53e96797a2f5d7ea42b94df772fcf2420754b92))
+* disable default shadow maps on WebGL2 and update Playwright E2E click target ([b0ac389](https://github.com/friesoft/tuxfighter/commit/b0ac389839b28bb3f1d2de7509c49d00b940b175))
+
 ## [0.3.0](https://github.com/friesoft/tuxfighter/compare/v0.2.3...v0.3.0) (2026-12-24)
 
 
