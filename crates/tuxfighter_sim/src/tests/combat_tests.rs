@@ -108,6 +108,7 @@ fn solid_wall_blocks_shots_and_can_be_destroyed_and_showcase_pauses_sim() {
         .world_mut()
         .spawn((
             LaneObstacle {
+                kind: crate::components::ObstacleKind::FirewallBarricade,
                 half_extents: Vec2::new(1.4, 0.5),
                 origin_x: 0.0,
                 sway_amplitude: 0.0,
@@ -622,6 +623,7 @@ fn enemy_counterfire_damages_squad_and_respects_livepatch_shield() {
             lifetime: 2.0,
             is_boss_shot: false,
             attack_kind: EnemyAttackKind::DroneLaser,
+            shield_breaker: false,
         },
         SimPosition::new(Vec2::new(0.0, squad_z - 0.1)),
         SimVelocity(Vec2::new(0.0, 10.0)),
@@ -644,6 +646,7 @@ fn enemy_counterfire_damages_squad_and_respects_livepatch_shield() {
             lifetime: 2.0,
             is_boss_shot: true,
             attack_kind: EnemyAttackKind::BossPlasma,
+            shield_breaker: false,
         },
         SimPosition::new(Vec2::new(0.0, squad_z - 0.1)),
         SimVelocity(Vec2::new(0.0, 12.0)),
@@ -925,5 +928,253 @@ fn squad_fires_from_distributed_member_positions_and_records_kill_weapon() {
     assert!(
         matched_kill,
         "Killing an enemy with GccRailgun must report kind and weapon in SimFeedback::UnitDefeated"
+    );
+}
+
+#[test]
+fn new_enemy_traits_shield_breaker_fork_split_and_cryo_rack() {
+    use crate::components::{EnemyAttackKind, EnemyProjectile, LaneObstacle, ObstacleKind};
+
+    let mut app = test_app();
+    let config = app.world().resource::<SimConfig>().clone();
+    app.world_mut().spawn(PlayerLauncher::default());
+
+    // (a) Shield Breaker enemy projectile drains active shield/hardened timer.
+    {
+        let mut g = app.world_mut().resource_mut::<DefenseGarrison>();
+        g.active_count = 4;
+        g.shield_active_timer = 4.0;
+        g.hardened_timer = 4.0;
+    }
+    app.world_mut().spawn((
+        EnemyProjectile {
+            is_boss_shot: false,
+            attack_kind: EnemyAttackKind::ShieldBreaker,
+            radius: 0.45,
+            lifetime: 2.0,
+            shield_breaker: true,
+        },
+        SimPosition::new(Vec2::new(0.0, config.player_z - 0.85)),
+        SimVelocity(Vec2::new(0.0, 12.0)),
+    ));
+    step_fixed(&mut app);
+    {
+        let g = app.world().resource::<DefenseGarrison>();
+        assert!(
+            g.shield_active_timer < 3.0,
+            "ShieldBreaker projectile must drain shield_active_timer (got {})",
+            g.shield_active_timer
+        );
+        assert!(
+            g.hardened_timer < 3.0,
+            "ShieldBreaker projectile must drain hardened_timer (got {})",
+            g.hardened_timer
+        );
+    }
+
+    // (b) Weapon damage multipliers apply weaknesses/strengths on projectile hit.
+    let weak_target = app
+        .world_mut()
+        .spawn((
+            SwarmUnit::spawn_stats(Team::Enemy, UnitKind::RansomwareWarden, false, 0.0),
+            SimPosition::new(Vec2::new(-3.0, 1.0)),
+            SimVelocity(Vec2::ZERO),
+        ))
+        .id();
+    let resist_target = app
+        .world_mut()
+        .spawn((
+            SwarmUnit::spawn_stats(Team::Enemy, UnitKind::RansomwareWarden, false, 0.0),
+            SimPosition::new(Vec2::new(3.0, 1.0)),
+            SimVelocity(Vec2::ZERO),
+        ))
+        .id();
+    let start_hp = app.world().get::<SwarmUnit>(weak_target).unwrap().hp;
+    app.world_mut().spawn((
+        Projectile {
+            weapon: WeaponKind::GccRailgun,
+            damage: 100.0,
+            radius: 0.35,
+            speed: 35.0,
+            hardened: false,
+            memory_safe: false,
+            giant: false,
+            ferris_bolt: false,
+            pierce_left: 0,
+            splash_radius: 0.0,
+            hit_entities: Vec::new(),
+            lifetime: 1.0,
+            from_teamup: false,
+            bounces_left: 0,
+            cryo: false,
+            chain_lightning: false,
+            overdrive_rainbow: false,
+        },
+        SimPosition::new(Vec2::new(-3.0, 1.4)),
+        SimVelocity(Vec2::new(0.0, -35.0)),
+    ));
+    app.world_mut().spawn((
+        Projectile {
+            weapon: WeaponKind::GrepTriSpread,
+            damage: 100.0,
+            radius: 0.35,
+            speed: 35.0,
+            hardened: false,
+            memory_safe: false,
+            giant: false,
+            ferris_bolt: false,
+            pierce_left: 0,
+            splash_radius: 0.0,
+            hit_entities: Vec::new(),
+            lifetime: 1.0,
+            from_teamup: false,
+            bounces_left: 0,
+            cryo: false,
+            chain_lightning: false,
+            overdrive_rainbow: false,
+        },
+        SimPosition::new(Vec2::new(3.0, 1.4)),
+        SimVelocity(Vec2::new(0.0, -35.0)),
+    ));
+    step_fixed(&mut app);
+    let weak_dmg = start_hp - app.world().get::<SwarmUnit>(weak_target).unwrap().hp;
+    let resist_dmg = start_hp - app.world().get::<SwarmUnit>(resist_target).unwrap().hp;
+    assert!(
+        weak_dmg > resist_dmg * 1.5,
+        "RansomwareWarden must take far more damage from GccRailgun ({weak_dmg}) than GrepTriSpread ({resist_dmg})"
+    );
+
+    // (c1) ForkBombImp killed by normal weapon splits into 2 UafEchoes.
+    app.world_mut().spawn((
+        SwarmUnit::spawn_stats(Team::Enemy, UnitKind::ForkBombImp, false, 0.0),
+        SimPosition::new(Vec2::new(-5.0, -2.0)),
+        SimVelocity(Vec2::ZERO),
+    ));
+    app.world_mut().spawn((
+        Projectile {
+            weapon: WeaponKind::GccRailgun,
+            damage: 500.0,
+            radius: 0.5,
+            speed: 30.0,
+            hardened: false,
+            memory_safe: false,
+            giant: false,
+            ferris_bolt: false,
+            pierce_left: 0,
+            splash_radius: 0.0,
+            hit_entities: Vec::new(),
+            lifetime: 1.0,
+            from_teamup: false,
+            bounces_left: 0,
+            cryo: false,
+            chain_lightning: false,
+            overdrive_rainbow: false,
+        },
+        SimPosition::new(Vec2::new(-5.0, -1.7)),
+        SimVelocity(Vec2::new(0.0, -30.0)),
+    ));
+    step_fixed(&mut app);
+    let echoes_after_normal = {
+        let mut q = app.world_mut().query::<&SwarmUnit>();
+        q.iter(app.world())
+            .filter(|u| u.team == Team::Enemy && u.kind == UnitKind::UafEcho)
+            .count()
+    };
+    assert_eq!(
+        echoes_after_normal, 2,
+        "ForkBombImp killed by non-Plasma/non-Cryo must split into 2 UafEchoes"
+    );
+
+    // (c2) ForkBombImp killed by RmRfPlasma must NOT split.
+    app.world_mut().spawn((
+        SwarmUnit::spawn_stats(Team::Enemy, UnitKind::ForkBombImp, false, 0.0),
+        SimPosition::new(Vec2::new(5.0, -2.0)),
+        SimVelocity(Vec2::ZERO),
+    ));
+    app.world_mut().spawn((
+        Projectile {
+            weapon: WeaponKind::RmRfPlasma,
+            damage: 500.0,
+            radius: 0.5,
+            speed: 30.0,
+            hardened: false,
+            memory_safe: false,
+            giant: false,
+            ferris_bolt: false,
+            pierce_left: 0,
+            splash_radius: 0.0,
+            hit_entities: Vec::new(),
+            lifetime: 1.0,
+            from_teamup: false,
+            bounces_left: 0,
+            cryo: false,
+            chain_lightning: false,
+            overdrive_rainbow: false,
+        },
+        SimPosition::new(Vec2::new(5.0, -1.7)),
+        SimVelocity(Vec2::new(0.0, -30.0)),
+    ));
+    step_fixed(&mut app);
+    let echoes_after_plasma = {
+        let mut q = app.world_mut().query::<&SwarmUnit>();
+        q.iter(app.world())
+            .filter(|u| u.team == Team::Enemy && u.kind == UnitKind::UafEcho)
+            .count()
+    };
+    assert_eq!(
+        echoes_after_plasma, 2,
+        "ForkBombImp killed by RmRfPlasma must not spawn additional UafEchoes"
+    );
+
+    // (d) Breaching CryoCoolerRack chills nearby enemies.
+    let chill_foe = app
+        .world_mut()
+        .spawn((
+            SwarmUnit::spawn_stats(Team::Enemy, UnitKind::KernelOgre, false, 0.0),
+            SimPosition::new(Vec2::new(0.5, -5.0)),
+            SimVelocity(Vec2::ZERO),
+        ))
+        .id();
+    app.world_mut().spawn((
+        LaneObstacle {
+            kind: ObstacleKind::CryoCoolerRack,
+            half_extents: Vec2::new(1.3, 0.5),
+            origin_x: 0.0,
+            sway_amplitude: 0.0,
+            sway_speed: 0.0,
+            phase: 0.0,
+            hp: 20.0,
+            max_hp: 100.0,
+            hit_timer: 0.0,
+        },
+        SimPosition::new(Vec2::new(0.0, -4.0)),
+    ));
+    app.world_mut().spawn((
+        Projectile {
+            weapon: WeaponKind::ShPeaShooter,
+            damage: 50.0,
+            radius: 0.35,
+            speed: 32.0,
+            hardened: false,
+            memory_safe: false,
+            giant: false,
+            ferris_bolt: false,
+            pierce_left: 0,
+            splash_radius: 0.0,
+            hit_entities: Vec::new(),
+            lifetime: 1.0,
+            from_teamup: false,
+            bounces_left: 0,
+            cryo: false,
+            chain_lightning: false,
+            overdrive_rainbow: false,
+        },
+        SimPosition::new(Vec2::new(0.0, -3.4)),
+        SimVelocity(Vec2::new(0.0, -32.0)),
+    ));
+    step_fixed(&mut app);
+    assert!(
+        app.world().get::<SwarmUnit>(chill_foe).unwrap().chill_timer > 3.0,
+        "Breaching CryoCoolerRack must chill nearby enemies"
     );
 }

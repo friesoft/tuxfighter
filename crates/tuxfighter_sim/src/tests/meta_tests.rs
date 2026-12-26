@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn all_ten_campaign_levels_and_ron_registries_parse_cleanly() {
     let catalog = CampaignCatalog::load_embedded().expect("embedded RON assets should parse");
-    assert_eq!(catalog.levels.len(), 10);
+    assert_eq!(catalog.levels.len(), 15);
     assert_eq!(catalog.heroes.len(), 6);
     assert_eq!(catalog.teamups.len(), 5);
     assert!(catalog.cves.len() >= 7);

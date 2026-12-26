@@ -197,12 +197,24 @@ pub fn spawn_enemy_waves(
                             let (kind, role) = if is_front {
                                 (
                                     if director.current_wave >= 3 && i == 0 {
-                                        UnitKind::KernelOgre
+                                        if director.stage_index >= 9 {
+                                            UnitKind::BufferOverflowRam
+                                        } else if director.stage_index >= 6 {
+                                            UnitKind::RansomwareWarden
+                                        } else {
+                                            UnitKind::KernelOgre
+                                        }
+                                    } else if director.stage_index >= 3 && i == 1 {
+                                        UnitKind::CryptoMinerRig
                                     } else {
                                         UnitKind::DrmLock
                                     },
                                     EnemyAiRole::Vanguard,
                                 )
+                            } else if director.stage_index >= 5 && i % 3 == 0 {
+                                (UnitKind::DnsPoisonSpore, EnemyAiRole::Artillery)
+                            } else if director.stage_index >= 2 && i % 2 == 0 {
+                                (UnitKind::PacketSiphonLeech, EnemyAiRole::Artillery)
                             } else {
                                 (UnitKind::TelemetryDrone, EnemyAiRole::Artillery)
                             };
@@ -229,7 +241,15 @@ pub fn spawn_enemy_waves(
                             let x = side * (config.lane_half_width - 1.2 - rank * 0.45);
                             let z = horizon_pos.y + 0.6 + rank * 1.15;
                             let kind = if i < 2 && director.current_wave >= 2 {
-                                UnitKind::BloatwareCube
+                                if director.stage_index >= 6 {
+                                    UnitKind::BotnetHiveNode
+                                } else {
+                                    UnitKind::BloatwareCube
+                                }
+                            } else if director.stage_index >= 4 && i % 3 == 0 {
+                                UnitKind::ZeroDaySpecter
+                            } else if director.current_wave >= 2 && i % 2 == 1 {
+                                UnitKind::ForkBombImp
                             } else {
                                 UnitKind::TelemetryDrone
                             };
@@ -258,8 +278,14 @@ pub fn spawn_enemy_waves(
                             };
                             let x = frac * (config.lane_half_width * 1.55);
                             let z = horizon_pos.y + 0.6 + (i as f32) * 0.55;
-                            let kind = if i % 3 == 0 {
+                            let kind = if i % 4 == 0 && director.stage_index >= 4 {
+                                UnitKind::ZeroDaySpecter
+                            } else if i % 3 == 0 {
                                 UnitKind::DrmLock
+                            } else if i % 3 == 1 && director.current_wave >= 2 {
+                                UnitKind::ForkBombImp
+                            } else if director.stage_index >= 2 && i % 5 == 2 {
+                                UnitKind::PacketSiphonLeech
                             } else {
                                 UnitKind::TelemetryDrone
                             };
@@ -284,7 +310,18 @@ pub fn spawn_enemy_waves(
                     (12.5 - director.current_wave.saturating_sub(1) as f32 * 0.6).clamp(7.5, 13.0);
                 if enemy_count < config.max_units_per_team {
                     enemy_count += 1;
-                    let heavy_kind = if director.current_wave == 1 && rng.0.random_bool(0.35) {
+                    let roll: f32 = rng.0.random_range(0.0..1.0);
+                    let heavy_kind = if director.stage_index >= 9 && roll < 0.30 {
+                        UnitKind::BufferOverflowRam
+                    } else if director.stage_index >= 7 && roll < 0.50 {
+                        UnitKind::RansomwareWarden
+                    } else if director.stage_index >= 6 && roll < 0.66 {
+                        UnitKind::BotnetHiveNode
+                    } else if director.stage_index >= 5 && roll < 0.78 {
+                        UnitKind::DnsPoisonSpore
+                    } else if director.stage_index >= 3 && roll < 0.88 {
+                        UnitKind::CryptoMinerRig
+                    } else if director.current_wave == 1 && roll < 0.94 {
                         UnitKind::BloatwareCube
                     } else {
                         UnitKind::KernelOgre

@@ -12,8 +12,8 @@ use crate::interpolation::LauncherVisual;
 use crate::textures::{
     make_arena_deck_mr_map, make_arena_deck_normal_map, make_arena_deck_texture,
     make_biome_terrain_normal_map, make_biome_terrain_texture, make_contact_shadow_texture,
-    make_crate_texture, make_gate_curtain_texture, make_hazard_stripe_texture,
-    make_speed_pad_texture,
+    make_crate_texture, make_cryo_deck_texture, make_gate_curtain_texture,
+    make_hazard_stripe_texture, make_optical_deck_texture, make_speed_pad_texture,
 };
 
 /// Shared smooth high-segment PBR meshes, procedural textures, and materials so hundreds of units
@@ -95,6 +95,9 @@ pub struct BattleRenderAssets {
     pub mat_monolith_core: Handle<StandardMaterial>,
     pub mat_hp_bg: Handle<StandardMaterial>,
     pub mat_hp_fill: Handle<StandardMaterial>,
+    pub deck_tex_default: Handle<Image>,
+    pub deck_tex_cryo: Handle<Image>,
+    pub deck_tex_optical: Handle<Image>,
     pub deck_scroll_v: f32,
     pub terrain_scroll_v: f32,
     pub gate_sign_cache: HashMap<String, Handle<StandardMaterial>>,
@@ -247,6 +250,8 @@ pub fn setup_render_assets_and_arena(
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     let deck_tex = images.add(make_arena_deck_texture());
+    let deck_tex_cryo = images.add(make_cryo_deck_texture());
+    let deck_tex_optical = images.add(make_optical_deck_texture());
     let deck_normal_tex = images.add(make_arena_deck_normal_map());
     let deck_mr_tex = images.add(make_arena_deck_mr_map());
     let terrain_tex = images.add(make_biome_terrain_texture());
@@ -319,7 +324,7 @@ pub fn setup_render_assets_and_arena(
 
     let deck_mat = materials.add(StandardMaterial {
         base_color: Color::srgb(0.28, 0.34, 0.46),
-        base_color_texture: Some(deck_tex),
+        base_color_texture: Some(deck_tex.clone()),
         normal_map_texture: Some(deck_normal_tex),
         metallic_roughness_texture: Some(deck_mr_tex),
         uv_transform: Affine2::from_scale(Vec2::new(1.0, 5.76)),
@@ -700,6 +705,9 @@ pub fn setup_render_assets_and_arena(
             unlit: true,
             ..default()
         }),
+        deck_tex_default: deck_tex,
+        deck_tex_cryo,
+        deck_tex_optical,
         deck_scroll_v: 0.0,
         terrain_scroll_v: 0.0,
         gate_sign_cache: HashMap::new(),

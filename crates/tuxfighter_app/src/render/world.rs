@@ -473,64 +473,112 @@ pub fn sync_arena_theme(
                     Color::srgb(1.0, 0.90, 0.88),
                     16_000.0,
                 ),
+                ArenaBiome::QuantumBus => (
+                    Color::srgb(0.22, 0.34, 0.32),
+                    Color::srgb(0.28, 1.0, 0.72),
+                    LinearRgba::rgb(0.55, 2.8, 1.85),
+                    Color::srgb(0.03, 0.09, 0.10),
+                    Color::srgb(0.12, 0.22, 0.22),
+                    Color::srgb(0.95, 1.0, 0.90),
+                    18_500.0,
+                ),
             },
-            // 5 Hand-Crafted 3D Campaign Biomes across Stages 1-10 (plus Stage 0 Warm-Up)!
+            // 6 Hand-Crafted 3D System Defense Conduit Biomes across Stages 1-15 (plus Stage 0 Warm-Up)!
             SeasonId::None => match stats.level_index {
-                // Stages 0-2: Boot Sector Valley — sunlit sky with darker slate highway for crisp bolt readability!
+                // Stages 0-2: Boot Bus — cool slate motherboard conduit & cyan rails!
                 0..=2 => (
-                    Color::srgb(0.26, 0.36, 0.50),
+                    Color::srgb(0.32, 0.40, 0.54),
                     Color::srgb(0.22, 0.92, 1.0),
                     LinearRgba::rgb(0.45, 2.2, 3.2),
-                    Color::srgb(0.10, 0.24, 0.44),
+                    Color::srgb(0.08, 0.18, 0.34),
                     Color::srgb(0.20, 0.32, 0.48),
                     Color::srgb(1.0, 0.98, 0.92),
                     19_500.0,
                 ),
-                // Stages 3-4: Package Cloud Expressway — golden sunset highway & amber rails!
+                // Stages 3-4: Cryo Cache — frost-blue coolant conduits!
                 3..=4 => (
-                    Color::srgb(0.28, 0.25, 0.35),
-                    Color::srgb(1.0, 0.72, 0.20),
-                    LinearRgba::rgb(2.8, 1.55, 0.25),
-                    Color::srgb(0.20, 0.12, 0.24),
-                    Color::srgb(0.26, 0.20, 0.30),
-                    Color::srgb(1.0, 0.88, 0.74),
+                    Color::srgb(0.34, 0.44, 0.56),
+                    Color::srgb(0.46, 0.96, 1.0),
+                    LinearRgba::rgb(0.85, 2.5, 3.4),
+                    Color::srgb(0.06, 0.14, 0.24),
+                    Color::srgb(0.20, 0.32, 0.44),
+                    Color::srgb(0.92, 0.98, 1.0),
+                    19_000.0,
+                ),
+                // Stages 5-6: Optic Spine — obsidian fiber waveguides with neon magenta-cyan!
+                5..=6 => (
+                    Color::srgb(0.30, 0.24, 0.44),
+                    Color::srgb(0.96, 0.32, 0.98),
+                    LinearRgba::rgb(2.8, 0.45, 2.9),
+                    Color::srgb(0.07, 0.04, 0.16),
+                    Color::srgb(0.18, 0.13, 0.30),
+                    Color::srgb(0.96, 0.88, 1.0),
+                    17_000.0,
+                ),
+                // Stages 7-8: Container Dock — heavy industrial amber-steel bays!
+                7..=8 => (
+                    Color::srgb(0.30, 0.31, 0.35),
+                    Color::srgb(1.0, 0.62, 0.16),
+                    LinearRgba::rgb(2.8, 1.35, 0.22),
+                    Color::srgb(0.08, 0.09, 0.12),
+                    Color::srgb(0.22, 0.24, 0.28),
+                    Color::srgb(1.0, 0.90, 0.78),
+                    17_500.0,
+                ),
+                // Stages 9-10: Kernel Citadel — crimson-gold armored citadel core!
+                9..=10 => (
+                    Color::srgb(0.34, 0.24, 0.30),
+                    Color::srgb(1.0, 0.30, 0.38),
+                    LinearRgba::rgb(3.0, 0.45, 0.52),
+                    Color::srgb(0.09, 0.04, 0.08),
+                    Color::srgb(0.24, 0.16, 0.20),
+                    Color::srgb(1.0, 0.92, 0.88),
                     18_000.0,
                 ),
-                // Stages 5-6: Firewall Foundry — dramatic volcanic obsidian & molten orange forge!
-                5..=6 => (
-                    Color::srgb(0.24, 0.18, 0.20),
-                    Color::srgb(1.0, 0.36, 0.12),
-                    LinearRgba::rgb(3.2, 0.75, 0.15),
-                    Color::srgb(0.14, 0.05, 0.06),
-                    Color::srgb(0.22, 0.14, 0.14),
-                    Color::srgb(1.0, 0.82, 0.70),
-                    16_000.0,
+                // Stages 11-12: Quantum Bus — emerald-gold superconducting optical bus!
+                11..=12 => (
+                    Color::srgb(0.26, 0.38, 0.36),
+                    Color::srgb(0.28, 1.0, 0.72),
+                    LinearRgba::rgb(0.55, 2.8, 1.90),
+                    Color::srgb(0.03, 0.10, 0.12),
+                    Color::srgb(0.14, 0.24, 0.24),
+                    Color::srgb(0.95, 1.0, 0.92),
+                    19_500.0,
                 ),
-                // Stages 7-8: Root Abyss — deep bioluminescent cyber-cavern & emerald-teal glow!
-                7..=8 => (
-                    Color::srgb(0.17, 0.28, 0.32),
-                    Color::srgb(0.18, 1.0, 0.68),
-                    LinearRgba::rgb(0.35, 2.8, 1.65),
-                    Color::srgb(0.03, 0.10, 0.14),
-                    Color::srgb(0.10, 0.22, 0.26),
-                    Color::srgb(0.84, 1.0, 0.96),
-                    15_500.0,
-                ),
-                // Stages 9-10+: Kernel Citadel — sleek obsidian-pearl & gold orbital data cathedral!
-                _ => (
-                    Color::srgb(0.32, 0.35, 0.45),
-                    Color::srgb(1.0, 0.84, 0.28),
-                    LinearRgba::rgb(3.0, 2.2, 0.40),
-                    Color::srgb(0.06, 0.08, 0.18),
-                    Color::srgb(0.30, 0.32, 0.42),
-                    Color::srgb(1.0, 0.97, 0.88),
+                // Stages 13-14: High-Voltage Cryo/Citadel Overdrive!
+                13..=14 => (
+                    Color::srgb(0.30, 0.34, 0.48),
+                    Color::srgb(1.0, 0.78, 0.24),
+                    LinearRgba::rgb(3.1, 2.1, 0.36),
+                    Color::srgb(0.05, 0.06, 0.18),
+                    Color::srgb(0.22, 0.24, 0.36),
+                    Color::srgb(1.0, 0.96, 0.86),
                     20_500.0,
+                ),
+                // Stage 15+: Quantum Core Apex!
+                _ => (
+                    Color::srgb(0.28, 0.40, 0.38),
+                    Color::srgb(1.0, 0.86, 0.28),
+                    LinearRgba::rgb(3.2, 2.4, 0.48),
+                    Color::srgb(0.04, 0.11, 0.14),
+                    Color::srgb(0.16, 0.28, 0.26),
+                    Color::srgb(1.0, 0.98, 0.90),
+                    21_000.0,
                 ),
             },
         };
 
+    let biome = active_arena_biome(endless.active, endless.biome, stats.level_index);
+    let desired_deck_tex = match biome {
+        ArenaBiome::ArcticGlacier => assets.deck_tex_cryo.clone(),
+        ArenaBiome::NeonWayland | ArenaBiome::QuantumBus => assets.deck_tex_optical.clone(),
+        _ => assets.deck_tex_default.clone(),
+    };
     if let Some(mut mat) = materials.get_mut(&assets.mat_deck) {
         mat.base_color = deck_rgb;
+        if mat.base_color_texture.as_ref() != Some(&desired_deck_tex) {
+            mat.base_color_texture = Some(desired_deck_tex);
+        }
     }
     if let Some(mut mat) = materials.get_mut(&assets.mat_rail) {
         mat.base_color = rail_rgb;

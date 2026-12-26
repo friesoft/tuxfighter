@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use bevy::gltf::Gltf;
 use bevy::prelude::*;
-use tuxfighter_sim::components::{BossKind, HeroId, UnitKind};
+use tuxfighter_sim::components::{BossKind, HeroId, ObstacleKind, UnitKind};
 use tuxfighter_sim::endless::ArenaBiome;
 
 use crate::save::TuxHatStyle;
@@ -17,7 +17,7 @@ pub struct GltfModelLibrary {
     pub hero_gopher: Handle<Gltf>,
     pub hero_wilber: Handle<Gltf>,
     pub hero_beastie: Handle<Gltf>,
-    // 11 Enemies & Stage Bosses
+    // 21 Enemies & Stage Bosses
     pub enemy_drone: Handle<Gltf>,
     pub enemy_drm_lock: Handle<Gltf>,
     pub enemy_bloatware: Handle<Gltf>,
@@ -26,9 +26,19 @@ pub struct GltfModelLibrary {
     pub enemy_dirty_root: Handle<Gltf>,
     pub enemy_root2shell: Handle<Gltf>,
     pub enemy_uaf_echo: Handle<Gltf>,
+    pub enemy_fork_bomb: Handle<Gltf>,
+    pub enemy_crypto_miner: Handle<Gltf>,
+    pub enemy_ransomware: Handle<Gltf>,
+    pub enemy_packet_siphon: Handle<Gltf>,
+    pub enemy_zero_day: Handle<Gltf>,
+    pub enemy_botnet_hive: Handle<Gltf>,
+    pub enemy_buffer_ram: Handle<Gltf>,
+    pub enemy_dns_spore: Handle<Gltf>,
     pub boss_spider_mech: Handle<Gltf>,
     pub boss_drm_titan: Handle<Gltf>,
     pub boss_root2shell: Handle<Gltf>,
+    pub boss_kernel_vortex: Handle<Gltf>,
+    pub boss_cloud_hydra: Handle<Gltf>,
     // 5 Unlockable 3D Tux Hats
     pub hat_sunglasses: Handle<Gltf>,
     pub hat_wizard: Handle<Gltf>,
@@ -43,7 +53,12 @@ pub struct GltfModelLibrary {
     pub prop_gate_pylon: Handle<Gltf>,
     pub prop_capture_relay: Handle<Gltf>,
     pub prop_cron_gear: Handle<Gltf>,
-    // Modular Highway Viaduct, Gantry, Monolith, Horizon, Showroom Pedestal + 5-Biome Scenic Vistas
+    // 4 Stage-Specific Destructible Obstacles
+    pub obstacle_cryo_rack: Handle<Gltf>,
+    pub obstacle_laser_prism: Handle<Gltf>,
+    pub obstacle_container_pod: Handle<Gltf>,
+    pub obstacle_quantum_pylon: Handle<Gltf>,
+    // Modular System Defense Bus Conduit, Gantry, Monolith, Horizon, Showroom Pedestal + 6-Biome Vistas
     pub world_highway: Handle<Gltf>,
     pub world_gantry: Handle<Gltf>,
     pub world_monolith: Handle<Gltf>,
@@ -54,6 +69,7 @@ pub struct GltfModelLibrary {
     pub vista_foundry: Handle<Gltf>,
     pub vista_abyss: Handle<Gltf>,
     pub vista_citadel: Handle<Gltf>,
+    pub vista_quantum: Handle<Gltf>,
 }
 
 impl GltfModelLibrary {
@@ -78,12 +94,32 @@ impl GltfModelLibrary {
             UnitKind::DirtyWrapRoot => self.enemy_dirty_root.clone(),
             UnitKind::Root2ShellElite => self.enemy_root2shell.clone(),
             UnitKind::UafEcho => self.enemy_uaf_echo.clone(),
+            UnitKind::ForkBombImp => self.enemy_fork_bomb.clone(),
+            UnitKind::CryptoMinerRig => self.enemy_crypto_miner.clone(),
+            UnitKind::RansomwareWarden => self.enemy_ransomware.clone(),
+            UnitKind::PacketSiphonLeech => self.enemy_packet_siphon.clone(),
+            UnitKind::ZeroDaySpecter => self.enemy_zero_day.clone(),
+            UnitKind::BotnetHiveNode => self.enemy_botnet_hive.clone(),
+            UnitKind::BufferOverflowRam => self.enemy_buffer_ram.clone(),
+            UnitKind::DnsPoisonSpore => self.enemy_dns_spore.clone(),
             UnitKind::Boss(BossKind::SpiderMech) => self.boss_spider_mech.clone(),
             UnitKind::Boss(BossKind::DrmTitan) => self.boss_drm_titan.clone(),
             UnitKind::Boss(BossKind::Root2ShellOverlord) => self.boss_root2shell.clone(),
+            UnitKind::Boss(BossKind::KernelVortex) => self.boss_kernel_vortex.clone(),
+            UnitKind::Boss(BossKind::CloudHydra) => self.boss_cloud_hydra.clone(),
             UnitKind::Champion(hero) => self.hero_handle(hero),
             UnitKind::MiniFerris => self.hero_ferris.clone(),
             _ => self.hero_tux.clone(),
+        }
+    }
+
+    pub fn obstacle_handle(&self, kind: ObstacleKind) -> Handle<Gltf> {
+        match kind {
+            ObstacleKind::FirewallBarricade => self.prop_firewall.clone(),
+            ObstacleKind::CryoCoolerRack => self.obstacle_cryo_rack.clone(),
+            ObstacleKind::LaserPrismWall => self.obstacle_laser_prism.clone(),
+            ObstacleKind::ContainerBulkhead => self.obstacle_container_pod.clone(),
+            ObstacleKind::QuantumCipherPylon => self.obstacle_quantum_pylon.clone(),
         }
     }
 
@@ -105,6 +141,7 @@ impl GltfModelLibrary {
             ArenaBiome::NeonWayland => self.vista_foundry.clone(),
             ArenaBiome::ContainerDock => self.vista_abyss.clone(),
             ArenaBiome::MainframeCitadel => self.vista_citadel.clone(),
+            ArenaBiome::QuantumBus => self.vista_quantum.clone(),
         }
     }
 }
@@ -129,7 +166,11 @@ pub fn is_flying_unit(kind: UnitKind) -> bool {
         UnitKind::TelemetryDrone
             | UnitKind::Root2ShellElite
             | UnitKind::UafEcho
-            | UnitKind::Boss(BossKind::Root2ShellOverlord)
+            | UnitKind::PacketSiphonLeech
+            | UnitKind::ZeroDaySpecter
+            | UnitKind::BotnetHiveNode
+            | UnitKind::DnsPoisonSpore
+            | UnitKind::Boss(BossKind::Root2ShellOverlord | BossKind::KernelVortex)
     )
 }
 
@@ -158,9 +199,19 @@ pub fn setup_gltf_model_library(mut commands: Commands, asset_server: Res<AssetS
         enemy_dirty_root: asset_server.load("models/enemies/dirty_wrap_root.glb"),
         enemy_root2shell: asset_server.load("models/enemies/root2shell_elite.glb"),
         enemy_uaf_echo: asset_server.load("models/enemies/uaf_echo.glb"),
+        enemy_fork_bomb: asset_server.load("models/enemies/fork_bomb_imp.glb"),
+        enemy_crypto_miner: asset_server.load("models/enemies/crypto_miner_rig.glb"),
+        enemy_ransomware: asset_server.load("models/enemies/ransomware_warden.glb"),
+        enemy_packet_siphon: asset_server.load("models/enemies/packet_siphon.glb"),
+        enemy_zero_day: asset_server.load("models/enemies/zero_day_specter.glb"),
+        enemy_botnet_hive: asset_server.load("models/enemies/botnet_hive_node.glb"),
+        enemy_buffer_ram: asset_server.load("models/enemies/buffer_overflow_ram.glb"),
+        enemy_dns_spore: asset_server.load("models/enemies/dns_poison_spore.glb"),
         boss_spider_mech: asset_server.load("models/enemies/boss_spider_mech.glb"),
         boss_drm_titan: asset_server.load("models/enemies/boss_drm_titan.glb"),
         boss_root2shell: asset_server.load("models/enemies/boss_root2shell_overlord.glb"),
+        boss_kernel_vortex: asset_server.load("models/enemies/boss_kernel_vortex.glb"),
+        boss_cloud_hydra: asset_server.load("models/enemies/boss_cloud_hydra.glb"),
         hat_sunglasses: asset_server.load("models/props/hat_sunglasses.glb"),
         hat_wizard: asset_server.load("models/props/hat_wizard.glb"),
         hat_viking: asset_server.load("models/props/hat_viking.glb"),
@@ -173,6 +224,10 @@ pub fn setup_gltf_model_library(mut commands: Commands, asset_server: Res<AssetS
         prop_gate_pylon: asset_server.load("models/props/gate_pylon.glb"),
         prop_capture_relay: asset_server.load("models/props/capture_relay.glb"),
         prop_cron_gear: asset_server.load("models/props/cron_gear.glb"),
+        obstacle_cryo_rack: asset_server.load("models/props/obstacle_cryo_rack.glb"),
+        obstacle_laser_prism: asset_server.load("models/props/obstacle_laser_prism.glb"),
+        obstacle_container_pod: asset_server.load("models/props/obstacle_container_pod.glb"),
+        obstacle_quantum_pylon: asset_server.load("models/props/obstacle_quantum_pylon.glb"),
         world_highway: asset_server.load("models/world/highway_segment.glb"),
         world_gantry: asset_server.load("models/world/highway_gantry.glb"),
         world_monolith: asset_server.load("models/world/enemy_monolith.glb"),
@@ -183,6 +238,7 @@ pub fn setup_gltf_model_library(mut commands: Commands, asset_server: Res<AssetS
         vista_foundry: asset_server.load("models/world/vista_foundry_gantry.glb"),
         vista_abyss: asset_server.load("models/world/vista_abyss_pylon.glb"),
         vista_citadel: asset_server.load("models/world/vista_citadel_spire.glb"),
+        vista_quantum: asset_server.load("models/world/vista_quantum_core.glb"),
     };
     commands.insert_resource(lib);
 }
@@ -191,7 +247,7 @@ pub fn setup_gltf_model_library(mut commands: Commands, asset_server: Res<AssetS
 mod tests {
     use std::path::Path;
 
-    const ALL_GLBS: [&str; 39] = [
+    const ALL_GLBS: [&str; 54] = [
         "heroes/cute_tux.glb",
         "heroes/ferris.glb",
         "heroes/konqi.glb",
@@ -206,9 +262,19 @@ mod tests {
         "enemies/dirty_wrap_root.glb",
         "enemies/root2shell_elite.glb",
         "enemies/uaf_echo.glb",
+        "enemies/fork_bomb_imp.glb",
+        "enemies/crypto_miner_rig.glb",
+        "enemies/ransomware_warden.glb",
+        "enemies/packet_siphon.glb",
+        "enemies/zero_day_specter.glb",
+        "enemies/botnet_hive_node.glb",
+        "enemies/buffer_overflow_ram.glb",
+        "enemies/dns_poison_spore.glb",
         "enemies/boss_spider_mech.glb",
         "enemies/boss_drm_titan.glb",
         "enemies/boss_root2shell_overlord.glb",
+        "enemies/boss_kernel_vortex.glb",
+        "enemies/boss_cloud_hydra.glb",
         "props/hat_sunglasses.glb",
         "props/hat_wizard.glb",
         "props/hat_viking.glb",
@@ -221,6 +287,10 @@ mod tests {
         "props/gate_pylon.glb",
         "props/capture_relay.glb",
         "props/cron_gear.glb",
+        "props/obstacle_cryo_rack.glb",
+        "props/obstacle_laser_prism.glb",
+        "props/obstacle_container_pod.glb",
+        "props/obstacle_quantum_pylon.glb",
         "world/highway_segment.glb",
         "world/highway_gantry.glb",
         "world/enemy_monolith.glb",
@@ -231,6 +301,7 @@ mod tests {
         "world/vista_foundry_gantry.glb",
         "world/vista_abyss_pylon.glb",
         "world/vista_citadel_spire.glb",
+        "world/vista_quantum_core.glb",
     ];
 
     #[test]

@@ -186,8 +186,16 @@ pub fn interpolate_battle_transforms(
             UnitKind::Boss(_) => 2.55,
             UnitKind::Champion(_) => 2.25,
             UnitKind::KernelOgre => 1.92,
+            UnitKind::BufferOverflowRam => 1.78,
             UnitKind::Root2ShellElite | UnitKind::DirtyWrapRoot => 1.65,
+            UnitKind::RansomwareWarden => 1.62,
+            UnitKind::BotnetHiveNode => 1.56,
+            UnitKind::CryptoMinerRig => 1.48,
             UnitKind::CompiledTank | UnitKind::BloatwareCube => 1.38,
+            UnitKind::PacketSiphonLeech | UnitKind::ZeroDaySpecter | UnitKind::DnsPoisonSpore => {
+                1.15
+            }
+            UnitKind::ForkBombImp => 0.92,
             UnitKind::DirtyWrapUnpriv | UnitKind::UafEcho => 0.82,
             _ => 1.06,
         };
@@ -478,6 +486,12 @@ pub fn interpolate_pickup_crates(
                 tf.rotation = Quat::from_rotation_y(yaw)
                     * Quat::from_rotation_z((elapsed * 6.0).sin() * 0.28);
                 tf.scale = Vec3::splat(base_s * pulse);
+            }
+            tuxfighter_sim::components::EnemyAttackKind::ShieldBreaker => {
+                let pulse = 1.0 + (elapsed * 22.0 + p.y).sin() * 0.12;
+                let roll = elapsed * 13.5 + p.x;
+                tf.rotation = Quat::from_rotation_y(yaw) * Quat::from_rotation_z(roll);
+                tf.scale = Vec3::new(base_s * 1.12 * pulse, base_s * 1.12, base_s * 1.24 * pulse);
             }
         }
     }

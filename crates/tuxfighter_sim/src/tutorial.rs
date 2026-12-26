@@ -152,6 +152,7 @@ pub fn run_tutorial_director(
                 tutorial.spawned_for_step = true;
                 commands.spawn((
                     LaneObstacle {
+                        kind: crate::components::ObstacleKind::FirewallBarricade,
                         half_extents: Vec2::new(2.0, 0.55),
                         origin_x: 0.0,
                         sway_amplitude: 0.0,

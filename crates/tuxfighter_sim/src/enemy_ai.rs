@@ -40,7 +40,12 @@ pub fn step_enemy_ai_and_counterfire(
     };
 
     let mut escort_spawns: Vec<(UnitKind, Vec2, f32, EnemyAiRole)> = Vec::new();
-    let mut fired_bolts: Vec<(Vec2, Vec2, f32, bool, EnemyAttackKind)> = Vec::new();
+    let mut fired_bolts: Vec<(Vec2, Vec2, f32, bool, EnemyAttackKind, bool)> = Vec::new();
+    let mut hazard_spawns: Vec<(Vec2, f32, f32)> = Vec::new();
+    let alive_enemy_count = enemies_q
+        .iter()
+        .filter(|(u, _, _, _)| u.team == Team::Enemy && u.hp > 0.0)
+        .count();
 
     for (mut unit, mut pos, mut vel, ai_opt) in &mut enemies_q {
         if unit.team != Team::Enemy || unit.hp <= 0.0 {
@@ -53,9 +58,86 @@ pub fn step_enemy_ai_and_counterfire(
         let chill_mult = if unit.chill_timer > 0.0 { 0.50 } else { 1.0 };
         let eff_dt = dt * freeze_mult * chill_mult;
         let max_x = (config.lane_half_width - unit.radius - 0.85).max(1.2);
+        let in_combat_lane =
+            pos.current.y > config.enemy_base_z + 2.0 && pos.current.y < config.player_z - 3.5;
+
+        // 0. Unique per-archetype passive & active abilities!
+        if in_combat_lane {
+            match unit.kind {
+                UnitKind::PacketSiphonLeech => {
+                    unit.hp = (unit.hp + 8.0 * eff_dt).min(unit.max_hp);
+                }
+                UnitKind::ZeroDaySpecter => {
+                    unit.special_cooldown -= eff_dt;
+                    if unit.special_cooldown <= 0.0 {
+                        unit.special_cooldown = 3.4;
+                        let side = if pos.current.x > player_x { 1.0 } else { -1.0 };
+                        let next_x = pos.current.x - side * 2.8;
+                        pos.current.x = if next_x.abs() > max_x {
+                            (pos.current.x + side * 2.8).clamp(-max_x, max_x)
+                        } else {
+                            next_x
+                        };
+                        unit.attack_anim_timer = 0.38;
+                        fired_bolts.push((
+                            pos.current + Vec2::new(0.0, 0.6),
+                            Vec2::new(0.0, 12.2),
+                            0.34,
+                            false,
+                            EnemyAttackKind::GlitchSpear,
+                            false,
+                        ));
+                        feedback.write(SimFeedback::EnemyFired {
+                            pos: pos.current + Vec2::new(0.0, 0.6),
+                            kind: EnemyAttackKind::GlitchSpear,
+                        });
+                    }
+                }
+                UnitKind::BotnetHiveNode => {
+                    unit.special_cooldown -= eff_dt;
+                    if unit.special_cooldown <= 0.0 {
+                        unit.special_cooldown = 5.5;
+                        if alive_enemy_count + escort_spawns.len() < config.max_units_per_team {
+                            unit.attack_anim_timer = 0.42;
+                            let off = if (elapsed * 3.0).sin() >= 0.0 {
+                                1.15
+                            } else {
+                                -1.15
+                            };
+                            escort_spawns.push((
+                                UnitKind::TelemetryDrone,
+                                Vec2::new(
+                                    (pos.current.x + off).clamp(-max_x, max_x),
+                                    pos.current.y + 0.85,
+                                ),
+                                0.0,
+                                EnemyAiRole::Flanker,
+                            ));
+                        }
+                    }
+                }
+                UnitKind::BufferOverflowRam => {
+                    if pos.current.y > config.player_z - 12.0 {
+                        vel.0.y = unit.speed * 1.55 * freeze_mult * chill_mult;
+                    }
+                }
+                UnitKind::DnsPoisonSpore => {
+                    unit.special_cooldown -= eff_dt;
+                    if unit.special_cooldown <= 0.0 {
+                        unit.special_cooldown = 4.8;
+                        unit.attack_anim_timer = 0.45;
+                        let target_x =
+                            (player_x + (elapsed * 2.1).sin() * 1.2).clamp(-max_x, max_x);
+                        let target_z = (config.player_z - 1.1).max(pos.current.y + 2.0);
+                        hazard_spawns.push((Vec2::new(target_x, target_z), 2.0, 1.9));
+                    }
+                }
+                _ => {}
+            }
+        }
 
         // 1. Tactical lateral steering for Flankers, Skirmishers & Artillery
-        if pos.current.y > config.enemy_base_z + 2.0 && pos.current.y < config.player_z - 3.5 {
+        if in_combat_lane {
             match ai.role {
                 EnemyAiRole::Flanker => {
                     let dx_fire = pos.current.x - player_x;
@@ -101,10 +183,28 @@ pub fn step_enemy_ai_and_counterfire(
             }
         }
 
-        // 2. Telegraphed enemy counter-fire from Drones, Root2Shell Elites & signature Boss volleys
-        let (base_cd, bolt_speed, bolt_radius, is_boss, attack_kind) = match unit.kind {
-            UnitKind::TelemetryDrone => (4.2, 10.2, 0.30, false, EnemyAttackKind::DroneLaser),
-            UnitKind::Root2ShellElite => (3.2, 11.8, 0.38, false, EnemyAttackKind::GlitchSpear),
+        // 2. Telegraphed enemy counter-fire from Drones, Elites, Shield Breakers & signature Boss volleys
+        let (base_cd, bolt_speed, bolt_radius, is_boss, attack_kind, is_breaker) = match unit.kind {
+            UnitKind::TelemetryDrone | UnitKind::PacketSiphonLeech => {
+                (4.2, 10.2, 0.30, false, EnemyAttackKind::DroneLaser, false)
+            }
+            UnitKind::Root2ShellElite => {
+                (3.2, 11.8, 0.38, false, EnemyAttackKind::GlitchSpear, false)
+            }
+            UnitKind::CryptoMinerRig | UnitKind::RansomwareWarden => {
+                (3.6, 11.2, 0.38, false, EnemyAttackKind::ShieldBreaker, true)
+            }
+            UnitKind::Boss(BossKind::KernelVortex | BossKind::CloudHydra) => {
+                let phase_boost = 1.0 - (ai.boss_phase as f32) * 0.16;
+                (
+                    2.3 * phase_boost,
+                    12.8,
+                    0.46,
+                    true,
+                    EnemyAttackKind::ShieldBreaker,
+                    true,
+                )
+            }
             UnitKind::Boss(_) => {
                 let phase_boost = 1.0 - (ai.boss_phase as f32) * 0.16;
                 (
@@ -113,9 +213,10 @@ pub fn step_enemy_ai_and_counterfire(
                     0.48,
                     true,
                     EnemyAttackKind::BossPlasma,
+                    false,
                 )
             }
-            _ => (0.0, 0.0, 0.0, false, EnemyAttackKind::DroneLaser),
+            _ => (0.0, 0.0, 0.0, false, EnemyAttackKind::DroneLaser, false),
         };
         if base_cd > 0.0
             && pos.current.y > config.enemy_base_z + 2.0
@@ -141,6 +242,7 @@ pub fn step_enemy_ai_and_counterfire(
                                 bolt_radius * 0.88,
                                 true,
                                 EnemyAttackKind::DroneLaser,
+                                false,
                             ));
                             feedback.write(SimFeedback::EnemyFired {
                                 pos: origin,
@@ -160,11 +262,57 @@ pub fn step_enemy_ai_and_counterfire(
                                 bolt_radius * 0.85,
                                 true,
                                 EnemyAttackKind::GlitchSpear,
+                                false,
                             ));
                         }
                         feedback.write(SimFeedback::EnemyFired {
                             pos: muzzle_origin,
                             kind: EnemyAttackKind::GlitchSpear,
+                        });
+                    }
+                    UnitKind::Boss(BossKind::KernelVortex) => {
+                        for spread_x in [-2.6_f32, 0.0, 2.6] {
+                            let vel_vec = Vec2::new(
+                                (base_vel.x + spread_x).clamp(-7.0, 7.0),
+                                bolt_speed * 0.96,
+                            );
+                            fired_bolts.push((
+                                muzzle_origin,
+                                vel_vec,
+                                bolt_radius * 0.86,
+                                true,
+                                EnemyAttackKind::ShieldBreaker,
+                                true,
+                            ));
+                        }
+                        feedback.write(SimFeedback::EnemyFired {
+                            pos: muzzle_origin,
+                            kind: EnemyAttackKind::ShieldBreaker,
+                        });
+                    }
+                    UnitKind::Boss(BossKind::CloudHydra) => {
+                        for side in [-1.1_f32, 1.1] {
+                            let origin = muzzle_origin + Vec2::new(side, 0.0);
+                            fired_bolts.push((
+                                origin,
+                                base_vel,
+                                bolt_radius * 0.84,
+                                true,
+                                EnemyAttackKind::DroneLaser,
+                                false,
+                            ));
+                        }
+                        fired_bolts.push((
+                            muzzle_origin,
+                            base_vel * 1.05,
+                            bolt_radius * 0.92,
+                            true,
+                            EnemyAttackKind::ShieldBreaker,
+                            true,
+                        ));
+                        feedback.write(SimFeedback::EnemyFired {
+                            pos: muzzle_origin,
+                            kind: EnemyAttackKind::ShieldBreaker,
                         });
                     }
                     _ => {
@@ -174,6 +322,7 @@ pub fn step_enemy_ai_and_counterfire(
                             bolt_radius,
                             is_boss,
                             attack_kind,
+                            is_breaker,
                         ));
                         feedback.write(SimFeedback::EnemyFired {
                             pos: muzzle_origin,
@@ -185,8 +334,25 @@ pub fn step_enemy_ai_and_counterfire(
         }
 
         // 3. Boss 66% and 33% HP phase escalations spawning flanker escorts!
-        if matches!(unit.kind, UnitKind::Boss(_)) {
+        if let UnitKind::Boss(boss_kind) = unit.kind {
             let hp_frac = (unit.hp / unit.max_hp.max(1.0)).clamp(0.0, 1.0);
+            let (flank_a, flank_b, vanguard) = match boss_kind {
+                BossKind::KernelVortex => (
+                    UnitKind::ZeroDaySpecter,
+                    UnitKind::PacketSiphonLeech,
+                    UnitKind::RansomwareWarden,
+                ),
+                BossKind::CloudHydra => (
+                    UnitKind::ForkBombImp,
+                    UnitKind::PacketSiphonLeech,
+                    UnitKind::CryptoMinerRig,
+                ),
+                _ => (
+                    UnitKind::TelemetryDrone,
+                    UnitKind::TelemetryDrone,
+                    UnitKind::DrmLock,
+                ),
+            };
             if ai.boss_phase == 0 && hp_frac <= 0.66 {
                 ai.boss_phase = 1;
                 stats.last_advisory = Some("BOSS PHASE 2 — ESCORT FLANK!".to_string());
@@ -196,27 +362,27 @@ pub fn step_enemy_ai_and_counterfire(
                     headline: "BOSS PHASE 2 — ESCORT FLANK!".to_string(),
                 });
                 escort_spawns.push((
-                    UnitKind::TelemetryDrone,
+                    flank_a,
                     Vec2::new(
                         (pos.current.x - 2.6).clamp(-max_x, max_x),
                         pos.current.y + 0.6,
                     ),
-                    unit.max_hp * 0.04,
+                    unit.max_hp * 0.045,
                     EnemyAiRole::Flanker,
                 ));
                 escort_spawns.push((
-                    UnitKind::TelemetryDrone,
+                    flank_b,
                     Vec2::new(
                         (pos.current.x + 2.6).clamp(-max_x, max_x),
                         pos.current.y + 0.6,
                     ),
-                    unit.max_hp * 0.04,
+                    unit.max_hp * 0.045,
                     EnemyAiRole::Flanker,
                 ));
                 escort_spawns.push((
-                    UnitKind::DrmLock,
+                    vanguard,
                     Vec2::new(pos.current.x.clamp(-max_x, max_x), pos.current.y + 1.2),
-                    unit.max_hp * 0.06,
+                    unit.max_hp * 0.065,
                     EnemyAiRole::Vanguard,
                 ));
             } else if ai.boss_phase == 1 && hp_frac <= 0.33 {
@@ -228,7 +394,7 @@ pub fn step_enemy_ai_and_counterfire(
                     headline: "BOSS ENRAGED — PHASE 3!".to_string(),
                 });
                 escort_spawns.push((
-                    UnitKind::TelemetryDrone,
+                    flank_a,
                     Vec2::new(
                         (pos.current.x - 3.2).clamp(-max_x, max_x),
                         pos.current.y + 0.8,
@@ -237,7 +403,7 @@ pub fn step_enemy_ai_and_counterfire(
                     EnemyAiRole::Flanker,
                 ));
                 escort_spawns.push((
-                    UnitKind::TelemetryDrone,
+                    flank_b,
                     Vec2::new(
                         (pos.current.x + 3.2).clamp(-max_x, max_x),
                         pos.current.y + 0.8,
@@ -246,7 +412,7 @@ pub fn step_enemy_ai_and_counterfire(
                     EnemyAiRole::Flanker,
                 ));
                 escort_spawns.push((
-                    UnitKind::DrmLock,
+                    vanguard,
                     Vec2::new(pos.current.x.clamp(-max_x, max_x), pos.current.y + 1.4),
                     unit.max_hp * 0.08,
                     EnemyAiRole::Vanguard,
@@ -255,16 +421,28 @@ pub fn step_enemy_ai_and_counterfire(
         }
     }
 
-    for (origin, velocity, radius, is_boss_shot, attack_kind) in fired_bolts {
+    for (origin, velocity, radius, is_boss_shot, attack_kind, shield_breaker) in fired_bolts {
         commands.spawn((
             EnemyProjectile {
                 radius,
                 lifetime: 3.6,
                 is_boss_shot,
                 attack_kind,
+                shield_breaker,
             },
             SimPosition::new(origin),
             SimVelocity(velocity),
+        ));
+    }
+
+    for (hpos, radius, fuse) in hazard_spawns {
+        commands.spawn((
+            crate::components::BossHazardZone {
+                radius,
+                fuse_remaining: fuse,
+                max_fuse: fuse,
+            },
+            SimPosition::new(hpos),
         ));
     }
 
@@ -289,7 +467,7 @@ pub fn step_enemy_ai_and_counterfire(
 }
 
 /// Moves enemy counter-fire projectiles `+Z` toward the player's Tux Squad and resolves hits
-/// (blocked harmlessly by Livepatch Shield, otherwise knocking out 1 Tux from the squad).
+/// (Shield Breaker bolts drain active shield/hardened timers on impact!).
 #[allow(clippy::too_many_arguments)]
 pub fn step_enemy_projectiles(
     mut commands: Commands,
@@ -325,6 +503,11 @@ pub fn step_enemy_projectiles(
             if spos.distance_squared(pos.current) <= hit_r * hit_r {
                 commands.entity(ent).despawn();
                 if garrison.is_shield_active() || garrison.hardened_timer > 0.0 {
+                    if bolt.shield_breaker {
+                        garrison.shield_active_timer =
+                            (garrison.shield_active_timer - 1.8).max(0.0);
+                        garrison.hardened_timer = (garrison.hardened_timer - 1.8).max(0.0);
+                    }
                     feedback.write(SimFeedback::DefenderClash {
                         defender_pos: spos,
                         enemy_pos: pos.current,

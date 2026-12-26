@@ -60,6 +60,17 @@ pub struct UiAssets {
     pub chrome_btn_danger: Handle<Image>,
     pub chrome_stage_badge: Handle<Image>,
     pub chrome_card_frame: Handle<Image>,
+    pub chrome_pill_badge: Handle<Image>,
+    // Anti-aliased menu & stat icons
+    pub icon_chevron_left: Handle<Image>,
+    pub icon_chevron_right: Handle<Image>,
+    pub icon_arrow_forward: Handle<Image>,
+    pub icon_star_filled: Handle<Image>,
+    pub icon_star_empty: Handle<Image>,
+    pub icon_shield_break: Handle<Image>,
+    pub icon_hp: Handle<Image>,
+    pub icon_atk: Handle<Image>,
+    pub icon_spd: Handle<Image>,
     // Metallic trophy medallions
     pub medal_locked: Handle<Image>,
     pub medal_bronze: Handle<Image>,
@@ -73,7 +84,7 @@ pub struct UiAssets {
     pub portrait_gopher: Handle<Image>,
     pub portrait_wilber: Handle<Image>,
     pub portrait_beastie: Handle<Image>,
-    // Enemy & Boss portraits
+    // Enemy & Boss portraits (21)
     pub portrait_drone: Handle<Image>,
     pub portrait_drm_lock: Handle<Image>,
     pub portrait_bloatware: Handle<Image>,
@@ -82,9 +93,19 @@ pub struct UiAssets {
     pub portrait_dirty_root: Handle<Image>,
     pub portrait_root2shell: Handle<Image>,
     pub portrait_uaf_echo: Handle<Image>,
+    pub portrait_fork_bomb: Handle<Image>,
+    pub portrait_crypto_miner: Handle<Image>,
+    pub portrait_ransomware: Handle<Image>,
+    pub portrait_packet_siphon: Handle<Image>,
+    pub portrait_zero_day: Handle<Image>,
+    pub portrait_botnet_hive: Handle<Image>,
+    pub portrait_buffer_ram: Handle<Image>,
+    pub portrait_dns_spore: Handle<Image>,
     pub portrait_boss_spider: Handle<Image>,
     pub portrait_boss_drm: Handle<Image>,
     pub portrait_boss_root2shell: Handle<Image>,
+    pub portrait_boss_kernel_vortex: Handle<Image>,
+    pub portrait_boss_cloud_hydra: Handle<Image>,
 }
 
 impl UiAssets {
@@ -109,9 +130,19 @@ impl UiAssets {
             UnitKind::DirtyWrapRoot => self.portrait_dirty_root.clone(),
             UnitKind::Root2ShellElite => self.portrait_root2shell.clone(),
             UnitKind::UafEcho => self.portrait_uaf_echo.clone(),
+            UnitKind::ForkBombImp => self.portrait_fork_bomb.clone(),
+            UnitKind::CryptoMinerRig => self.portrait_crypto_miner.clone(),
+            UnitKind::RansomwareWarden => self.portrait_ransomware.clone(),
+            UnitKind::PacketSiphonLeech => self.portrait_packet_siphon.clone(),
+            UnitKind::ZeroDaySpecter => self.portrait_zero_day.clone(),
+            UnitKind::BotnetHiveNode => self.portrait_botnet_hive.clone(),
+            UnitKind::BufferOverflowRam => self.portrait_buffer_ram.clone(),
+            UnitKind::DnsPoisonSpore => self.portrait_dns_spore.clone(),
             UnitKind::Boss(BossKind::SpiderMech) => self.portrait_boss_spider.clone(),
             UnitKind::Boss(BossKind::DrmTitan) => self.portrait_boss_drm.clone(),
             UnitKind::Boss(BossKind::Root2ShellOverlord) => self.portrait_boss_root2shell.clone(),
+            UnitKind::Boss(BossKind::KernelVortex) => self.portrait_boss_kernel_vortex.clone(),
+            UnitKind::Boss(BossKind::CloudHydra) => self.portrait_boss_cloud_hydra.clone(),
             _ => self.portrait_drone.clone(),
         }
     }
@@ -538,7 +569,28 @@ pub struct ShowroomNameText;
 pub struct ShowroomRoleText;
 
 #[derive(Component)]
-pub struct ShowroomDescText;
+pub struct ShowroomRolePill;
+
+#[derive(Component)]
+pub struct ShowroomShieldBreakerBadge;
+
+#[derive(Component)]
+pub struct ShowroomAttackText;
+
+#[derive(Component)]
+pub struct ShowroomWeaknessText;
+
+#[derive(Component)]
+pub struct ShowroomStrengthText;
+
+#[derive(Component)]
+pub struct ShowroomLoreText;
+
+#[derive(Component, Clone, Copy)]
+pub struct ShowroomFieldLabel(pub u8);
+
+#[derive(Component, Clone, Copy)]
+pub struct ShowroomStatValText(pub u8);
 
 #[derive(Component)]
 pub struct ShowroomTipText;
@@ -666,7 +718,7 @@ pub fn sync_localized_labels(
 mod tests {
     use std::path::Path;
 
-    const ALL_UI_PNGS: [&str; 30] = [
+    const ALL_UI_PNGS: [&str; 50] = [
         "chrome/panel_dark.png",
         "chrome/panel_accent.png",
         "chrome/btn_primary.png",
@@ -675,6 +727,16 @@ mod tests {
         "chrome/btn_danger.png",
         "chrome/stage_badge.png",
         "chrome/card_frame.png",
+        "chrome/pill_badge.png",
+        "icons/chevron_left.png",
+        "icons/chevron_right.png",
+        "icons/arrow_forward.png",
+        "icons/star_filled.png",
+        "icons/star_empty.png",
+        "icons/shield_break.png",
+        "icons/icon_hp.png",
+        "icons/icon_atk.png",
+        "icons/icon_spd.png",
         "medallions/medal_locked.png",
         "medallions/medal_bronze.png",
         "medallions/medal_silver.png",
@@ -694,9 +756,19 @@ mod tests {
         "portraits/enemy_dirty_root.png",
         "portraits/enemy_root2shell.png",
         "portraits/enemy_uaf_echo.png",
+        "portraits/enemy_fork_bomb.png",
+        "portraits/enemy_crypto_miner.png",
+        "portraits/enemy_ransomware.png",
+        "portraits/enemy_packet_siphon.png",
+        "portraits/enemy_zero_day.png",
+        "portraits/enemy_botnet_hive.png",
+        "portraits/enemy_buffer_ram.png",
+        "portraits/enemy_dns_spore.png",
         "portraits/boss_spider_mech.png",
         "portraits/boss_drm_titan.png",
         "portraits/boss_root2shell.png",
+        "portraits/boss_kernel_vortex.png",
+        "portraits/boss_cloud_hydra.png",
     ];
 
     #[test]

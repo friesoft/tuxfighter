@@ -151,7 +151,7 @@ pub(crate) fn spawn_repository_drawer(commands: &mut Commands, ui_assets: &UiAss
                                     ));
                                     pill.spawn((
                                         RepoStarsText,
-                                        Text::new("0/30"),
+                                        Text::new("0/45"),
                                         TextFont {
                                             font_size: FontSize::Px(13.0),
                                             ..default()
@@ -554,7 +554,7 @@ pub fn update_repository_drawer(
         **text = format!("{}c", profile.total_commits);
     }
     if let Ok(mut text) = stars_text_q.single_mut() {
-        **text = format!("{}/30", profile.total_stars());
+        **text = format!("{}/45", profile.total_stars());
     }
 
     if let Ok(mut text) = info_text_q.single_mut() {
@@ -572,16 +572,16 @@ pub fn update_repository_drawer(
                 "Pick your Hero, Team-Up Partner, 3D Hats, Scarves, and Bonus Wheel!".to_string()
             }
             (RepoTab::Stages, true) => format!(
-                "Aktuell: Stage {:02}  ·  Sterne: {}/30  ·  Bestes Endless: S{:02}",
+                "Aktuell: Stage {:02}  ·  Sterne: {}/45  ·  Bestes Endless: S{:02}",
                 profile.current_stage + 1,
                 profile.total_stars(),
-                profile.highest_endless_stage.max(10),
+                profile.highest_endless_stage.max(15),
             ),
             (RepoTab::Stages, false) => format!(
-                "Current: Stage {:02}  ·  Stars: {}/30  ·  Best Endless: S{:02}",
+                "Current: Stage {:02}  ·  Stars: {}/45  ·  Best Endless: S{:02}",
                 profile.current_stage + 1,
                 profile.total_stars(),
-                profile.highest_endless_stage.max(10),
+                profile.highest_endless_stage.max(15),
             ),
             (RepoTab::Trophies, true) => {
                 "Sammle Erfolge für Bonus-Münzen & schalte neue 3D-Hüte für Tux frei!".to_string()

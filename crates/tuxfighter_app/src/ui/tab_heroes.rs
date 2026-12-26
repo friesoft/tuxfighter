@@ -47,7 +47,7 @@ pub(crate) fn spawn_tab_heroes(scroll: &mut ChildSpawnerCommands, ui_assets: &Ui
             .with_children(|banner| {
                 banner.spawn((
                     HeroSynergyBannerText,
-                    Text::new("TEAM-UP: TUX + FERRIS -> RUST IN KERNEL"),
+                    Text::new("TEAM-UP: TUX + FERRIS · RUST IN KERNEL"),
                     TextFont {
                         font_size: FontSize::Px(13.5),
                         ..default()
@@ -380,7 +380,7 @@ pub fn sync_visual_heroes_and_cosmetics(
             .map(TeamUpKind::display_name)
             .unwrap_or("Solo");
         **text = format!(
-            "TEAM-UP: {} + {}  ->  {}",
+            "TEAM-UP: {} + {} · {}",
             loadout.primary.display_name(),
             partner,
             combo
@@ -403,13 +403,13 @@ pub fn sync_visual_heroes_and_cosmetics(
         let hero = badge.0;
         if loadout.primary == hero {
             **text = if is_de {
-                "[AKTIV - HELD]".to_string()
+                "AKTIVER HELD".to_string()
             } else {
-                "[ACTIVE HERO]".to_string()
+                "ACTIVE HERO".to_string()
             };
             color.0 = Color::srgb(0.45, 0.96, 1.0);
         } else if loadout.partner == Some(hero) {
-            **text = "[TEAM-UP PARTNER]".to_string();
+            **text = "TEAM-UP PARTNER".to_string();
             color.0 = Color::srgb(1.0, 0.78, 0.32);
         } else if loadout.unlocked_heroes.contains(&hero) {
             **text = if is_de {
@@ -448,7 +448,7 @@ pub fn sync_visual_heroes_and_cosmetics(
         let hat = lbl.0;
         let name = hat.display_name(is_de);
         if profile.active_hat == hat {
-            **text = format!("{name}\n[EQUIPPED]");
+            **text = format!("{name}\nEQUIPPED");
             color.0 = Color::srgb(0.60, 1.0, 0.52);
         } else if hat.is_unlocked(&profile) {
             **text = if is_de {
@@ -470,7 +470,7 @@ pub fn sync_visual_heroes_and_cosmetics(
                 TuxHatStyle::Jetpack => format!("{stars}/3 Stars"),
                 TuxHatStyle::Crown => format!("{stars}/6 Stars"),
             };
-            **text = format!("{name}\n[{req}]");
+            **text = format!("{name}\n{req}");
             color.0 = Color::srgb(0.58, 0.64, 0.76);
         }
     }
@@ -489,7 +489,7 @@ pub fn sync_visual_heroes_and_cosmetics(
         let scarf = lbl.0;
         let req = scarf.required_stars();
         if profile.active_scarf == scarf {
-            **text = format!("{} [ON]", scarf.display_name());
+            **text = format!("{} · ON", scarf.display_name());
             color.0 = Color::srgb(0.58, 1.0, 0.72);
         } else if stars >= req {
             **text = scarf.display_name().to_string();

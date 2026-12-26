@@ -1,0 +1,25 @@
+LevelDef(
+    name: "Stage 11: Quantum Bus Conduit",
+    base_name: "Cipher Core Gateway",
+    base_hp: 2100.0,
+    wave_interval: 2.35,
+    wave_size: 6,
+    cve_interval: 11.5,
+    regresshion_interval: 21.0,
+    boss_modifier: HeartbleedLeak,
+    gates: [
+        GateSpec(id: 0, kind: Multiply(2), pos: (-3.2, 6.5), half_width: 2.1, sway_amplitude: 1.5, sway_speed: 1.25, phase: 0.0),
+        GateSpec(id: 1, kind: Livepatch, pos: (3.2, 6.5), half_width: 2.0, sway_amplitude: 1.2, sway_speed: 1.15, phase: 1.2),
+        GateSpec(id: 2, kind: Multiply(3), pos: (0.0, -6.5), half_width: 2.2, sway_amplitude: 2.6, sway_speed: 1.4, phase: 0.7),
+    ],
+    obstacles: [
+        ObstacleSpec(kind: QuantumCipherPylon, pos: (0.0, 2.0), half_extents: (1.5, 0.45), sway_amplitude: 2.4, sway_speed: 1.2, phase: 0.0),
+    ],
+    crates: [
+        PowerUpCrateSpec(kind: LivepatchDrop, pos: (-4.8, 3.0), hp: 52.0),
+        PowerUpCrateSpec(kind: IptablesFreeze, pos: (4.8, -2.0), hp: 58.0),
+    ],
+    relays: [
+        RelaySpec(pos: (4.0, -3.5), max_hp: 170.0),
+    ],
+)

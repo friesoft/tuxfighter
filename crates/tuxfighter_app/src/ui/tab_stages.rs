@@ -66,41 +66,56 @@ pub(crate) fn spawn_tab_stages(scroll: &mut ChildSpawnerCommands, ui_assets: &Ui
                 ..default()
             })
             .with_children(|grid| {
-                let biomes: [(&str, Color, Color); 5] = [
+                let biomes: [(&str, Color, Color); 6] = [
                     (
-                        "VALLEY",
+                        "BOOT BUS",
                         Color::srgb(0.11, 0.24, 0.38),
-                        Color::srgb(0.28, 0.62, 0.84),
+                        Color::srgb(0.28, 0.66, 0.88),
                     ),
                     (
-                        "CLOUD",
-                        Color::srgb(0.32, 0.22, 0.12),
-                        Color::srgb(0.84, 0.64, 0.28),
+                        "CRYO CACHE",
+                        Color::srgb(0.10, 0.26, 0.40),
+                        Color::srgb(0.46, 0.84, 0.96),
                     ),
                     (
-                        "FOUNDRY",
-                        Color::srgb(0.34, 0.16, 0.14),
-                        Color::srgb(0.86, 0.42, 0.30),
+                        "OPTIC SPINE",
+                        Color::srgb(0.24, 0.12, 0.34),
+                        Color::srgb(0.84, 0.38, 0.92),
                     ),
                     (
-                        "ABYSS",
-                        Color::srgb(0.10, 0.26, 0.24),
-                        Color::srgb(0.26, 0.78, 0.64),
+                        "DOCKER BAY",
+                        Color::srgb(0.32, 0.20, 0.12),
+                        Color::srgb(0.92, 0.60, 0.24),
                     ),
                     (
                         "CITADEL",
-                        Color::srgb(0.22, 0.18, 0.36),
-                        Color::srgb(0.62, 0.48, 0.88),
+                        Color::srgb(0.30, 0.14, 0.20),
+                        Color::srgb(0.92, 0.34, 0.44),
+                    ),
+                    (
+                        "QUANTUM",
+                        Color::srgb(0.09, 0.28, 0.26),
+                        Color::srgb(0.28, 0.92, 0.72),
                     ),
                 ];
-                for stage_idx in 0..10 {
-                    let (biome_tag, bg_col, border_col) = biomes[stage_idx / 2];
+                let sector_idx_for = |s: usize| match s {
+                    0..=1 => 0,
+                    2..=3 => 1,
+                    4..=5 => 2,
+                    6..=7 => 3,
+                    8..=9 => 4,
+                    _ => 5,
+                };
+                for stage_idx in 0..15 {
+                    let (biome_tag, bg_col, border_col) = biomes[sector_idx_for(stage_idx)];
                     grid.spawn((
                         Node {
                             flex_grow: 1.0,
-                            flex_basis: Val::Px(120.0),
-                            min_width: Val::Px(108.0),
-                            padding: UiRect::axes(Val::Px(11.0), Val::Px(10.0)),
+                            flex_basis: Val::Px(124.0),
+                            min_width: Val::Px(112.0),
+                            padding: UiRect::axes(Val::Px(10.0), Val::Px(9.0)),
+                            flex_direction: FlexDirection::Column,
+                            row_gap: Val::Px(4.0),
                             border: UiRect::all(Val::Px(1.5)),
                             border_radius: BorderRadius::all(Val::Px(10.0)),
                             align_items: AlignItems::Center,
@@ -122,13 +137,32 @@ pub(crate) fn spawn_tab_stages(scroll: &mut ChildSpawnerCommands, ui_assets: &Ui
                     .with_children(|btn| {
                         btn.spawn((
                             StageStarLabel(stage_idx),
-                            Text::new(format!("S{:02} {biome_tag}\n[---]", stage_idx + 1)),
+                            Text::new(format!("S{:02} · {biome_tag}", stage_idx + 1)),
                             TextFont {
-                                font_size: FontSize::Px(12.5),
+                                font_size: FontSize::Px(11.0),
                                 ..default()
                             },
                             TextColor(Color::WHITE),
                         ));
+                        btn.spawn(Node {
+                            flex_direction: FlexDirection::Row,
+                            column_gap: Val::Px(3.0),
+                            align_items: AlignItems::Center,
+                            ..default()
+                        })
+                        .with_children(|stars_row| {
+                            for s_pos in 0..3_u8 {
+                                stars_row.spawn((
+                                    StageStarIcon(stage_idx, s_pos),
+                                    ImageNode::new(ui_assets.icon_star_empty.clone()),
+                                    Node {
+                                        width: Val::Px(14.0),
+                                        height: Val::Px(14.0),
+                                        ..default()
+                                    },
+                                ));
+                            }
+                        });
                     });
                 }
             });
@@ -255,7 +289,7 @@ pub(crate) fn spawn_tab_dev(scroll: &mut ChildSpawnerCommands) {
                 ..default()
             })
             .with_children(|grid| {
-                for stage_idx in 0..10 {
+                for stage_idx in 0..15 {
                     grid.spawn((
                         Node {
                             flex_grow: 1.0,
@@ -409,11 +443,16 @@ pub struct CurrentStagePlayBtnText;
 #[derive(Component, Clone, Copy)]
 pub struct StageStarLabel(pub usize);
 
-/// Keeps every 5-Biome World Map stage button updated with its persistent 3-Star medal rating!
+#[derive(Component, Clone, Copy)]
+pub struct StageStarIcon(pub usize, pub u8);
+
+/// Keeps every 6-Sector World Map stage button updated with its persistent 3-Star PNG icons!
 pub fn sync_world_map_stars(
     profile: Res<SaveProfile>,
+    ui_assets: Res<UiAssets>,
     mut q: Query<(&StageStarLabel, &mut Text), Without<CurrentStagePlayBtnText>>,
     mut play_q: Query<&mut Text, (With<CurrentStagePlayBtnText>, Without<StageStarLabel>)>,
+    mut star_icon_q: Query<(&StageStarIcon, &mut ImageNode)>,
 ) {
     if !profile.is_changed() {
         return;
@@ -421,12 +460,32 @@ pub fn sync_world_map_stars(
     if let Ok(mut t) = play_q.single_mut() {
         **t = format!("PLAY STAGE {:02}", profile.current_stage + 1);
     }
-    let tags = ["VALLEY", "CLOUD", "FOUNDRY", "ABYSS", "CITADEL"];
+    let tags = [
+        "BOOT BUS",
+        "CRYO CACHE",
+        "OPTIC SPINE",
+        "DOCKER BAY",
+        "CITADEL",
+        "QUANTUM",
+    ];
     for (slot, mut text) in &mut q {
-        let stars = profile.stars_for_stage(slot.0).min(3) as usize;
-        let filled = "*".repeat(stars);
-        let empty = "-".repeat(3 - stars);
-        let tag = tags.get(slot.0 / 2).copied().unwrap_or("STAGE");
-        **text = format!("S{:02} {tag}\n[{filled}{empty}]", slot.0 + 1);
+        let sector = match slot.0 {
+            0..=1 => 0,
+            2..=3 => 1,
+            4..=5 => 2,
+            6..=7 => 3,
+            8..=9 => 4,
+            _ => 5,
+        };
+        let tag = tags[sector];
+        **text = format!("S{:02} · {tag}", slot.0 + 1);
+    }
+    for (icon, mut img) in &mut star_icon_q {
+        let stars = profile.stars_for_stage(icon.0).min(3);
+        img.image = if icon.1 < stars {
+            ui_assets.icon_star_filled.clone()
+        } else {
+            ui_assets.icon_star_empty.clone()
+        };
     }
 }

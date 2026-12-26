@@ -313,6 +313,9 @@ pub fn play_sim_feedback_audio(
                         tuxfighter_sim::components::EnemyAttackKind::BossPlasma => {
                             (sfx.fire_rmrf.clone(), 0.56 * jitter, 0.34)
                         }
+                        tuxfighter_sim::components::EnemyAttackKind::ShieldBreaker => {
+                            (sfx.fire_gcc.clone(), 0.68 * jitter, 0.34)
+                        }
                     };
                     spawn_sfx_pitched(&mut commands, handle, vol * gain, pitch);
                 }
@@ -403,7 +406,11 @@ pub fn play_sim_feedback_audio(
                             UnitKind::TelemetryDrone
                             | UnitKind::DrmLock
                             | UnitKind::BloatwareCube
-                            | UnitKind::CompiledTank => {
+                            | UnitKind::CompiledTank
+                            | UnitKind::CryptoMinerRig
+                            | UnitKind::RansomwareWarden
+                            | UnitKind::BotnetHiveNode
+                            | UnitKind::BufferOverflowRam => {
                                 let p = if matches!(weapon, Some(WeaponKind::GccRailgun)) {
                                     1.42
                                 } else {
@@ -413,7 +420,9 @@ pub fn play_sim_feedback_audio(
                             }
                             UnitKind::KernelOgre
                             | UnitKind::DirtyWrapRoot
-                            | UnitKind::DirtyWrapUnpriv => {
+                            | UnitKind::DirtyWrapUnpriv
+                            | UnitKind::ForkBombImp
+                            | UnitKind::DnsPoisonSpore => {
                                 let h = if matches!(weapon, Some(WeaponKind::RmRfPlasma)) {
                                     sfx.fire_rmrf.clone()
                                 } else {

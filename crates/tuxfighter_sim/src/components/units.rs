@@ -86,6 +86,8 @@ pub enum BossKind {
     SpiderMech,
     DrmTitan,
     Root2ShellOverlord,
+    KernelVortex,
+    CloudHydra,
 }
 
 impl BossKind {
@@ -94,14 +96,18 @@ impl BossKind {
             BossKind::SpiderMech => "Crimson Spider-Mech",
             BossKind::DrmTitan => "DRM Padlock Titan",
             BossKind::Root2ShellOverlord => "Root2Shell Overlord",
+            BossKind::KernelVortex => "Kernel Panic Vortex",
+            BossKind::CloudHydra => "Proprietary Cloud Hydra",
         }
     }
 
     pub fn for_stage(stage_1based: usize) -> Self {
-        match stage_1based % 3 {
-            1 => BossKind::SpiderMech,
-            2 => BossKind::DrmTitan,
-            _ => BossKind::Root2ShellOverlord,
+        match stage_1based.saturating_sub(1) % 5 {
+            0 => BossKind::SpiderMech,
+            1 => BossKind::DrmTitan,
+            2 => BossKind::Root2ShellOverlord,
+            3 => BossKind::KernelVortex,
+            _ => BossKind::CloudHydra,
         }
     }
 }
@@ -128,6 +134,151 @@ pub enum UnitKind {
     Root2ShellElite,
     /// CVE-2026-98432: fragile TCP Use-After-Free glitch echo.
     UafEcho,
+    /// Splits into 2 fast `UafEcho` forks on defeat unless killed by Plasma or Cryo!
+    ForkBombImp,
+    /// Quadrupedal GPU rig that fires Shield Breaker bolts.
+    CryptoMinerRig,
+    /// Tall armored warden carrying a cipher-wheel halo and Shield Breaker halberd.
+    RansomwareWarden,
+    /// Hovering fiber-optic leech that continuously regenerates HP.
+    PacketSiphonLeech,
+    /// Fractured phantom assassin that phase-blinks laterally and fires Glitch Spears.
+    ZeroDaySpecter,
+    /// Hexagonal C2 saucer that periodically spawns Telemetry Drone flankers.
+    BotnetHiveNode,
+    /// Heavy battering bull-ram that accelerates dramatically at close range and cracks shields.
+    BufferOverflowRam,
+    /// Fungal satellite orb that drops telegraphed hazard pools on the player's path.
+    DnsPoisonSpore,
+}
+
+impl UnitKind {
+    /// Returns `true` if this enemy cracks player shields and hardened buffers on contact/volleys.
+    pub fn is_shield_breaker(self) -> bool {
+        matches!(
+            self,
+            UnitKind::CryptoMinerRig
+                | UnitKind::RansomwareWarden
+                | UnitKind::BufferOverflowRam
+                | UnitKind::Boss(BossKind::KernelVortex | BossKind::CloudHydra)
+        )
+    }
+
+    /// Tactical weakness (`>1.0`) and strength (`<1.0`) damage multipliers per weapon/damage trait.
+    pub fn weapon_damage_multiplier(
+        self,
+        weapon: WeaponKind,
+        memory_safe: bool,
+        cryo: bool,
+    ) -> f32 {
+        match self {
+            UnitKind::DrmLock => match weapon {
+                WeaponKind::GccRailgun => 1.40,
+                WeaponKind::PingPistol | WeaponKind::ShPeaShooter => 0.80,
+                _ => 1.0,
+            },
+            UnitKind::BloatwareCube => match weapon {
+                WeaponKind::RmRfPlasma => 1.40,
+                WeaponKind::SystemdMinigun => 0.82,
+                _ => 1.0,
+            },
+            UnitKind::KernelOgre => match weapon {
+                WeaponKind::GccRailgun => 1.35,
+                WeaponKind::PingPistol => 0.78,
+                _ => 1.0,
+            },
+            UnitKind::ForkBombImp => {
+                if weapon == WeaponKind::RmRfPlasma || cryo {
+                    1.50
+                } else if weapon == WeaponKind::ShPeaShooter {
+                    0.82
+                } else {
+                    1.0
+                }
+            }
+            UnitKind::CryptoMinerRig => {
+                if cryo {
+                    1.45
+                } else if weapon == WeaponKind::GccRailgun {
+                    1.35
+                } else if weapon == WeaponKind::PingPistol || weapon == WeaponKind::ShPeaShooter {
+                    0.75
+                } else {
+                    1.0
+                }
+            }
+            UnitKind::RansomwareWarden => {
+                if weapon == WeaponKind::GccRailgun {
+                    1.40
+                } else if memory_safe {
+                    1.25
+                } else if weapon == WeaponKind::GrepTriSpread {
+                    0.78
+                } else {
+                    1.0
+                }
+            }
+            UnitKind::PacketSiphonLeech => match weapon {
+                WeaponKind::SystemdMinigun => 1.45,
+                WeaponKind::PingPistol => 1.30,
+                WeaponKind::RmRfPlasma => 0.78,
+                _ => 1.0,
+            },
+            UnitKind::ZeroDaySpecter => {
+                if memory_safe {
+                    1.45
+                } else if weapon == WeaponKind::GrepTriSpread {
+                    1.35
+                } else if weapon == WeaponKind::RmRfPlasma {
+                    0.72
+                } else {
+                    1.0
+                }
+            }
+            UnitKind::BotnetHiveNode => match weapon {
+                WeaponKind::RmRfPlasma => 1.45,
+                WeaponKind::GccRailgun => 1.25,
+                WeaponKind::ShPeaShooter => 0.78,
+                _ => 1.0,
+            },
+            UnitKind::BufferOverflowRam => {
+                if memory_safe || cryo {
+                    1.45
+                } else if weapon == WeaponKind::GccRailgun {
+                    1.30
+                } else if weapon == WeaponKind::SystemdMinigun {
+                    0.72
+                } else {
+                    1.0
+                }
+            }
+            UnitKind::DnsPoisonSpore => match weapon {
+                WeaponKind::RmRfPlasma => 1.45,
+                WeaponKind::GrepTriSpread => 1.30,
+                WeaponKind::PingPistol => 0.76,
+                _ => 1.0,
+            },
+            UnitKind::Boss(BossKind::KernelVortex) => {
+                if memory_safe || weapon == WeaponKind::GccRailgun {
+                    1.25
+                } else if weapon == WeaponKind::ShPeaShooter {
+                    0.82
+                } else {
+                    1.0
+                }
+            }
+            UnitKind::Boss(BossKind::CloudHydra) => {
+                if weapon == WeaponKind::RmRfPlasma || cryo {
+                    1.25
+                } else if weapon == WeaponKind::PingPistol {
+                    0.82
+                } else {
+                    1.0
+                }
+            }
+            _ => 1.0,
+        }
+    }
 }
 
 #[derive(Component, Debug, Clone)]
@@ -170,6 +321,7 @@ pub enum EnemyAttackKind {
     DroneLaser,
     GlitchSpear,
     BossPlasma,
+    ShieldBreaker,
 }
 
 /// Tactical AI archetype assigned to spawned enemies & formations.
@@ -209,6 +361,7 @@ pub struct EnemyProjectile {
     pub lifetime: f32,
     pub is_boss_shot: bool,
     pub attack_kind: EnemyAttackKind,
+    pub shield_breaker: bool,
 }
 
 impl SwarmUnit {
@@ -223,11 +376,21 @@ impl SwarmUnit {
             UnitKind::DrmLock => (105.0, 20.0, 4.3, 0.42),
             UnitKind::BloatwareCube => (240.0, 28.0, 3.25, 0.58),
             UnitKind::KernelOgre => (480.0, 44.0, 2.45, 0.92),
+            UnitKind::Boss(BossKind::KernelVortex) => (3300.0, 86.0, 1.15, 1.95),
+            UnitKind::Boss(BossKind::CloudHydra) => (3800.0, 94.0, 0.95, 2.10),
             UnitKind::Boss(_) => (2800.0, 76.0, 1.05, 1.85),
             UnitKind::DirtyWrapUnpriv => (54.0, 14.0, 5.1, 0.32),
             UnitKind::DirtyWrapRoot => (380.0, 50.0, 3.6, 0.70),
             UnitKind::Root2ShellElite => (420.0, 40.0, 3.4, 0.74),
             UnitKind::UafEcho => (36.0, 16.0, 6.0, 0.28),
+            UnitKind::ForkBombImp => (88.0, 19.0, 4.8, 0.40),
+            UnitKind::CryptoMinerRig => (310.0, 36.0, 2.6, 0.72),
+            UnitKind::RansomwareWarden => (390.0, 42.0, 2.8, 0.74),
+            UnitKind::PacketSiphonLeech => (135.0, 24.0, 4.4, 0.48),
+            UnitKind::ZeroDaySpecter => (165.0, 34.0, 4.7, 0.46),
+            UnitKind::BotnetHiveNode => (340.0, 26.0, 2.2, 0.78),
+            UnitKind::BufferOverflowRam => (520.0, 58.0, 3.0, 0.90),
+            UnitKind::DnsPoisonSpore => (210.0, 28.0, 2.9, 0.56),
         };
         Self {
             team,

@@ -1,0 +1,25 @@
+LevelDef(
+    name: "Stage 13: Zero-Day Breach",
+    base_name: "Fractured Prism Citadel",
+    base_hp: 2600.0,
+    wave_interval: 2.2,
+    wave_size: 7,
+    cve_interval: 10.5,
+    regresshion_interval: 19.5,
+    boss_modifier: HeartbleedLeak,
+    gates: [
+        GateSpec(id: 0, kind: Multiply(3), pos: (-3.2, 6.2), half_width: 2.1, sway_amplitude: 1.6, sway_speed: 1.35, phase: 0.2),
+        GateSpec(id: 1, kind: Subtract(2), pos: (3.2, 6.2), half_width: 2.0, sway_amplitude: 1.6, sway_speed: 1.35, phase: 1.9),
+        GateSpec(id: 2, kind: Livepatch, pos: (0.0, -6.0), half_width: 2.2, sway_amplitude: 2.5, sway_speed: 1.4, phase: 0.5),
+    ],
+    obstacles: [
+        ObstacleSpec(kind: LaserPrismWall, pos: (0.0, 1.5), half_extents: (1.6, 0.45), sway_amplitude: 2.8, sway_speed: 1.35, phase: 0.0),
+    ],
+    crates: [
+        PowerUpCrateSpec(kind: ChmodGiant, pos: (-4.8, 2.5), hp: 56.0),
+        PowerUpCrateSpec(kind: KillallPing, pos: (4.8, -3.5), hp: 62.0),
+    ],
+    relays: [
+        RelaySpec(pos: (-4.0, -3.5), max_hp: 185.0),
+    ],
+)

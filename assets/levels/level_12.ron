@@ -1,0 +1,26 @@
+LevelDef(
+    name: "Stage 12: Miner Surge Array",
+    base_name: "Overheated GPU Nexus",
+    base_hp: 2350.0,
+    wave_interval: 2.25,
+    wave_size: 6,
+    cve_interval: 11.0,
+    regresshion_interval: 20.5,
+    boss_modifier: Log4ShellShockwave,
+    gates: [
+        GateSpec(id: 0, kind: Add(5), pos: (-3.4, 6.2), half_width: 2.1, sway_amplitude: 1.4, sway_speed: 1.2, phase: 0.4),
+        GateSpec(id: 1, kind: Multiply(2), pos: (3.4, 6.2), half_width: 2.1, sway_amplitude: 1.4, sway_speed: 1.2, phase: 2.2),
+        GateSpec(id: 2, kind: TrojanXz(disguised_mult: 3, cleansed: false), pos: (0.0, -5.5), half_width: 2.0, sway_amplitude: 2.2, sway_speed: 1.35, phase: 0.0),
+    ],
+    obstacles: [
+        ObstacleSpec(kind: CryoCoolerRack, pos: (-2.6, 2.2), half_extents: (1.45, 0.45), sway_amplitude: 1.8, sway_speed: 1.15, phase: 0.0),
+        ObstacleSpec(kind: QuantumCipherPylon, pos: (2.6, -2.2), half_extents: (1.45, 0.45), sway_amplitude: 1.8, sway_speed: 1.15, phase: 3.14),
+    ],
+    crates: [
+        PowerUpCrateSpec(kind: NiceOverclock, pos: (0.0, 4.2), hp: 52.0),
+        PowerUpCrateSpec(kind: TeeTwinStream, pos: (-4.8, -3.5), hp: 58.0),
+    ],
+    cron_gears: [
+        CronGearSpec(pos: (3.8, -4.5), radius: 1.0, spin_speed: 2.4),
+    ],
+)

@@ -422,72 +422,85 @@ def build_cron_gear():
 
 # ---- Open-Center Modular Highway Viaduct + Overhead Gantry + Horizon + Showroom + 5 Biome Vistas ----
 def build_highway_segment():
-    """Open-center cyber-viaduct frame: NO center Road slab so Bevy's normal-mapped deck shows through!"""
+    """Open-center System Defense Bus Conduit frame: aluminum heatsink fins, fiber-optic cable ducts,
+    capacitor towers & illuminated data status bars (zero road curbs/streetlamps!)."""
     reset_scene()
     m_rail = make_pbr_mat(
-        "RailSteel", (0.20, 0.25, 0.36, 1.0), metallic=0.84, roughness=0.28,
-        surface="armor_panel", normal_strength=0.65, uv_scale=1.6,
+        "BusAluminum", (0.20, 0.25, 0.34, 1.0), metallic=0.86, roughness=0.26,
+        surface="brushed_metal", normal_strength=0.60, uv_scale=1.8,
     )
     m_dark = make_pbr_mat(
-        "ViaductDark", (0.10, 0.13, 0.20, 1.0), metallic=0.80, roughness=0.36,
-        surface="concrete_hazard", normal_strength=0.60, uv_scale=1.4,
+        "ConduitDark", (0.09, 0.12, 0.18, 1.0), metallic=0.82, roughness=0.34,
+        surface="armor_panel", normal_strength=0.65, uv_scale=1.6,
+    )
+    m_pcb = make_pbr_mat(
+        "SidePcb", (0.08, 0.20, 0.24, 1.0), metallic=0.58, roughness=0.30,
+        surface="circuit_glass", normal_strength=0.70, uv_scale=2.0,
     )
     m_neon = make_pbr_mat(
-        "RailNeon", (0.18, 0.88, 1.0, 1.0),
-        emission_rgba=(0.18, 0.88, 1.0, 1.0), emission_strength=2.5,
+        "BusNeon", (0.16, 0.90, 1.0, 1.0),
+        emission_rgba=(0.16, 0.90, 1.0, 1.0), emission_strength=2.6,
+    )
+    m_gold = make_pbr_mat(
+        "BusGold", (0.98, 0.78, 0.24, 1.0), metallic=0.92, roughness=0.20,
     )
     objs = []
     for side in (-1.0, 1.0):
-        # Stepped armored guardrails & outer catwalk lip (strictly outside x = ±7.05)
-        objs.append(add_beveled_box(f"Curb{side}", (side * 7.42, 0, 0.30), (0.64, 8.0, 0.72), m_rail, bevel_width=0.06))
-        objs.append(add_beveled_box(f"Catwalk{side}", (side * 8.10, 0, -0.14), (0.78, 8.0, 0.24), m_dark, bevel_width=0.04))
-        objs.append(add_beveled_box(f"Neon{side}", (side * 7.08, 0, 0.44), (0.10, 7.9, 0.14), m_neon, bevel_width=0.016))
-        # Side power conduits running along the outer viaduct flank
-        objs.append(add_cylinder(f"Conduit{side}", (side * 7.90, 0, 0.16), 0.11, 8.0, m_dark, verts=10, rot=(math.pi * 0.5, 0, 0)))
-        # Heavy steel stanchion bollards & diagonal under-bridge lattice trusses
-        for y in (-2.6, 2.6):
-            objs.append(add_beveled_box(f"Bollard_{side}_{y}", (side * 7.48, y, 0.68), (0.48, 0.44, 0.62), m_dark, bevel_width=0.04))
-            objs.append(add_beveled_box(f"UnderStrut_{side}_{y}", (side * 7.65, y, -1.65), (0.46, 0.52, 2.8), m_dark, bevel_width=0.04))
-            objs.append(add_beveled_box(f"Diag_{side}_{y}", (side * 6.95, y, -1.35), (0.28, 0.32, 2.2), m_rail, rot=(0, side * 0.52, 0), bevel_width=0.02))
-        # Angled roadside streetlamp post with glowing downward light head
-        objs.append(add_curved_tube(
-            f"LampPost{side}",
-            [(side * 7.82, 0.0, 0.0), (side * 7.82, 0.0, 2.35), (side * 7.50, 0.0, 3.05), (side * 7.10, 0.0, 3.22)],
-            [0.095, 0.075, 0.06, 0.05], m_rail, verts=8,
-        ))
-        objs.append(add_beveled_box(f"LampHead{side}", (side * 7.05, 0.0, 3.16), (0.42, 0.24, 0.10), m_neon, bevel_width=0.02))
-    # Deep under-deck longitudinal girder (safely below Bevy deck slab at z = -0.58)
-    objs.append(add_beveled_box("UnderGirderL", (-5.2, 0, -0.95), (0.65, 8.0, 0.72), m_dark, bevel_width=0.04))
-    objs.append(add_beveled_box("UnderGirderR", (5.2, 0, -0.95), (0.65, 8.0, 0.72), m_dark, bevel_width=0.04))
+        # Armored PCB bus rails & braided fiber-optic conduit channels (outside x = ±7.05)
+        objs.append(add_beveled_box(f"BusRail{side}", (side * 7.42, 0, 0.24), (0.64, 8.0, 0.54), m_dark, bevel_width=0.05))
+        objs.append(add_beveled_box(f"BusDeck{side}", (side * 8.15, 0, -0.10), (0.86, 8.0, 0.26), m_pcb, bevel_width=0.04))
+        objs.append(add_beveled_box(f"DataStrip{side}", (side * 7.08, 0, 0.40), (0.10, 7.9, 0.10), m_neon, bevel_width=0.014))
+        # Dual fiber-optic cable ducts running parallel down the conduit
+        objs.append(add_cylinder(f"FiberA{side}", (side * 7.92, 0, 0.18), 0.10, 8.0, m_rail, verts=10, rot=(math.pi * 0.5, 0, 0)))
+        objs.append(add_cylinder(f"FiberB{side}", (side * 8.20, 0, 0.12), 0.08, 8.0, m_gold, verts=10, rot=(math.pi * 0.5, 0, 0)))
+        # Extruded aluminum heatsink fin arrays along each side
+        for fy in (-3.2, -2.0, -0.8, 0.8, 2.0, 3.2):
+            objs.append(add_beveled_box(f"Fin_{side}_{fy}", (side * 7.52, fy, 0.72), (0.44, 0.16, 0.56), m_rail, bevel_width=0.02))
+        # Tall server capacitor cylinders & illuminated LED status bars (replacing streetlamps!)
+        for cy in (-2.6, 2.6):
+            objs.append(add_cylinder(f"Cap_{side}_{cy}", (side * 7.82, cy, 1.18), 0.26, 2.05, m_dark, verts=12, bevel_width=0.03))
+            objs.append(add_torus(f"CapRingA_{side}_{cy}", (side * 7.82, cy, 1.56), 0.275, 0.028, m_gold, major_seg=14, minor_seg=6))
+            objs.append(add_torus(f"CapRingB_{side}_{cy}", (side * 7.82, cy, 1.98), 0.275, 0.030, m_neon, major_seg=14, minor_seg=6))
+            objs.append(add_beveled_box(f"UnderStrut_{side}_{cy}", (side * 7.65, cy, -1.65), (0.48, 0.56, 2.8), m_dark, bevel_width=0.04))
+            objs.append(add_beveled_box(f"Diag_{side}_{cy}", (side * 6.95, cy, -1.35), (0.28, 0.34, 2.2), m_rail, rot=(0, side * 0.52, 0), bevel_width=0.02))
+        objs.append(add_beveled_box(f"StatusBar{side}", (side * 7.12, 0.0, 0.14), (0.08, 2.6, 0.12), m_gold, bevel_width=0.015))
+    # Deep under-bus longitudinal power girders (below Bevy deck slab)
+    objs.append(add_beveled_box("UnderGirderL", (-5.2, 0, -0.95), (0.68, 8.0, 0.72), m_dark, bevel_width=0.04))
+    objs.append(add_beveled_box("UnderGirderR", (5.2, 0, -0.95), (0.68, 8.0, 0.72), m_dark, bevel_width=0.04))
     export_glb(os.path.join(WORLD_DIR, "highway_segment.glb"), [join_static_parts("HighwaySegment", objs)], has_animations=False)
 
 
 def build_highway_gantry():
-    """Overhead cyber-bridge arch spanning x in [-8.6, 8.6], center clearance >= 5.8 so view stays open."""
+    """Overhead Data-Spine Signal Bridge Arch spanning x in [-8.6, 8.6], center clearance >= 6.2."""
     reset_scene()
     m_steel = make_pbr_mat(
-        "GantrySteel", (0.16, 0.20, 0.29, 1.0), metallic=0.84, roughness=0.30,
-        surface="armor_panel", normal_strength=0.70, uv_scale=1.5,
+        "SpineSteel", (0.16, 0.20, 0.29, 1.0), metallic=0.86, roughness=0.26,
+        surface="brushed_metal", normal_strength=0.65, uv_scale=1.6,
     )
-    m_dark = make_pbr_mat("GantryDark", (0.09, 0.11, 0.16, 1.0), metallic=0.80, roughness=0.36)
+    m_dark = make_pbr_mat(
+        "SpineDark", (0.09, 0.11, 0.16, 1.0), metallic=0.82, roughness=0.34,
+        surface="armor_panel", normal_strength=0.60, uv_scale=1.5,
+    )
     m_neon = make_pbr_mat(
-        "GantryNeon", (0.20, 0.88, 1.0, 1.0),
-        emission_rgba=(0.20, 0.88, 1.0, 1.0), emission_strength=2.6,
+        "SpineNeon", (0.18, 0.90, 1.0, 1.0),
+        emission_rgba=(0.18, 0.90, 1.0, 1.0), emission_strength=2.8,
     )
+    m_gold = make_pbr_mat("SpineGold", (0.98, 0.78, 0.22, 1.0), metallic=0.92, roughness=0.20)
     objs = [
-        # Overhead lattice bridge beam (bottom at z = 6.2 -> plenty of clear view!)
-        add_beveled_box("SpanTop", (0, 0, 7.25), (17.8, 0.95, 0.62), m_steel, bevel_width=0.06),
-        add_beveled_box("SpanBot", (0, 0, 6.45), (17.2, 0.76, 0.42), m_dark, bevel_width=0.05),
-        add_beveled_box("SpanGlow", (0, -0.40, 6.42), (14.4, 0.10, 0.16), m_neon, bevel_width=0.02),
-        add_beveled_box("SpanGlowBack", (0, 0.40, 6.42), (14.4, 0.10, 0.16), m_neon, bevel_width=0.02),
+        add_beveled_box("SpanTop", (0, 0, 7.28), (17.8, 1.02, 0.56), m_steel, bevel_width=0.06),
+        add_beveled_box("SpanBot", (0, 0, 6.50), (17.2, 0.78, 0.36), m_dark, bevel_width=0.05),
+        add_beveled_box("SpanGlow", (0, -0.42, 6.46), (14.4, 0.10, 0.14), m_neon, bevel_width=0.02),
+        add_beveled_box("SpanGlowBack", (0, 0.42, 6.46), (14.4, 0.10, 0.14), m_neon, bevel_width=0.02),
+        add_beveled_box("BusCore", (0, 0, 7.72), (10.5, 0.48, 0.26), m_gold, bevel_width=0.04),
     ]
     for x in range(-6, 7, 2):
-        objs.append(add_beveled_box(f"Rib{x}", (float(x), 0, 6.85), (0.22, 0.84, 0.56), m_steel, bevel_width=0.02))
+        objs.append(add_beveled_box(f"HeatRib{x}", (float(x), 0, 6.88), (0.18, 0.92, 0.58), m_steel, bevel_width=0.02))
     for side in (-1.0, 1.0):
-        objs.append(add_beveled_box(f"LegMain{side}", (side * 8.45, 0, 3.1), (0.95, 1.25, 7.8), m_steel, bevel_width=0.08))
-        objs.append(add_beveled_box(f"LegBrace{side}", (side * 7.85, 0, 5.75), (0.48, 0.85, 1.8), m_dark, rot=(0, side * 0.62, 0), bevel_width=0.04))
-        objs.append(add_cone(f"Spire{side}", (side * 8.45, 0, 8.6), 0.34, 0.04, 2.2, m_dark, verts=8))
-        objs.append(add_sphere(f"Beacon{side}", (side * 8.45, 0, 9.8), (0.18, 0.18, 0.18), m_neon, 12, 8))
+        objs.append(add_beveled_box(f"LegMain{side}", (side * 8.45, 0, 3.15), (0.98, 1.32, 7.9), m_dark, bevel_width=0.08))
+        objs.append(add_beveled_box(f"LegTrim{side}", (side * 7.92, 0, 3.25), (0.18, 0.62, 5.2), m_neon, bevel_width=0.02))
+        objs.append(add_beveled_box(f"LegBrace{side}", (side * 7.85, 0, 5.75), (0.48, 0.85, 1.8), m_steel, rot=(0, side * 0.62, 0), bevel_width=0.04))
+        objs.append(add_cylinder(f"Capacitor{side}", (side * 8.45, 0, 8.55), 0.36, 1.9, m_steel, verts=12, bevel_width=0.03))
+        objs.append(add_torus(f"CapGlow{side}", (side * 8.45, 0, 9.25), 0.38, 0.04, m_neon, major_seg=16, minor_seg=6))
     export_glb(os.path.join(WORLD_DIR, "highway_gantry.glb"), [join_static_parts("HighwayGantry", objs)], has_animations=False)
 
 
@@ -750,8 +763,150 @@ def build_vista_citadel_spire():
     export_glb(os.path.join(WORLD_DIR, "vista_citadel_spire.glb"), [join_static_parts("VistaCitadel", objs)], has_animations=False)
 
 
+# ---- 4 Stage-Specific Destructible Obstacle Models ----
+def build_obstacle_cryo_rack():
+    """Frosted liquid-nitrogen server cooler rack with glowing ice-blue cryo tubes."""
+    reset_scene()
+    m_frost = make_pbr_mat(
+        "CryoSteel", (0.28, 0.42, 0.56, 1.0), metallic=0.80, roughness=0.28, coat=0.55,
+        surface="brushed_metal", normal_strength=0.60, uv_scale=2.0,
+    )
+    m_dark = make_pbr_mat("CryoFrame", (0.12, 0.19, 0.28, 1.0), metallic=0.84, roughness=0.34)
+    m_ice = make_pbr_mat(
+        "CryoGlow", (0.36, 0.94, 1.0, 1.0),
+        emission_rgba=(0.36, 0.94, 1.0, 1.0), emission_strength=2.8,
+    )
+    objs = [
+        add_beveled_box("Base", (0, 0, 0.14), (2.56, 0.94, 0.28), m_dark, bevel_width=0.05),
+        add_beveled_box("Frame", (0, 0, 0.72), (2.38, 0.56, 1.06), m_frost, bevel_width=0.06),
+        add_beveled_box("TopCap", (0, 0, 1.30), (2.48, 0.62, 0.18), m_dark, bevel_width=0.04),
+        add_beveled_box("PillarL", (-1.18, 0, 0.72), (0.28, 0.76, 1.38), m_dark, bevel_width=0.04),
+        add_beveled_box("PillarR", (1.18, 0, 0.72), (0.28, 0.76, 1.38), m_dark, bevel_width=0.04),
+    ]
+    for x in (-0.72, -0.24, 0.24, 0.72):
+        objs.append(add_cylinder(f"Tube_{x}", (x, -0.18, 0.74), 0.12, 0.92, m_ice, verts=12))
+        objs.append(add_torus(f"Collar_{x}", (x, -0.18, 0.74), 0.14, 0.024, m_dark, major_seg=14, minor_seg=6))
+    objs.append(add_beveled_box("VentTop", (0, -0.30, 1.30), (1.85, 0.08, 0.08), m_ice, bevel_width=0.015))
+    export_glb(os.path.join(PROPS_DIR, "obstacle_cryo_rack.glb"), [join_static_parts("ObstacleCryoRack", objs)], has_animations=False)
+
+
+def build_obstacle_laser_prism():
+    """Faceted magenta-cyan optical prism emitter wall on a dark steel base."""
+    reset_scene()
+    m_base = make_pbr_mat(
+        "PrismBase", (0.12, 0.10, 0.22, 1.0), metallic=0.84, roughness=0.28,
+        surface="armor_panel", normal_strength=0.62, uv_scale=2.0,
+    )
+    m_mag = make_pbr_mat(
+        "PrismMag", (0.98, 0.22, 0.92, 1.0),
+        emission_rgba=(0.98, 0.22, 0.92, 1.0), emission_strength=2.9,
+    )
+    m_cyan = make_pbr_mat(
+        "PrismCyan", (0.18, 0.94, 1.0, 1.0),
+        emission_rgba=(0.18, 0.94, 1.0, 1.0), emission_strength=2.6,
+    )
+    objs = [
+        add_beveled_box("Plinth", (0, 0, 0.18), (2.56, 0.88, 0.36), m_base, bevel_width=0.05),
+        add_beveled_box("TopRail", (0, 0, 1.32), (2.42, 0.42, 0.16), m_base, bevel_width=0.04),
+        add_beveled_box("BeamLine", (0, 0, 0.78), (2.18, 0.10, 0.12), m_cyan, bevel_width=0.015),
+        add_faceted_crystal("PrismC", (0, 0, 0.80), 0.36, 1.08, m_mag, sides=6),
+        add_faceted_crystal("PrismL", (-0.74, 0, 0.74), 0.26, 0.92, m_cyan, sides=5),
+        add_faceted_crystal("PrismR", (0.74, 0, 0.74), 0.26, 0.92, m_cyan, sides=5),
+        add_beveled_box("ClampL", (-1.18, 0, 0.76), (0.28, 0.68, 1.32), m_base, bevel_width=0.04),
+        add_beveled_box("ClampR", (1.18, 0, 0.76), (0.28, 0.68, 1.32), m_base, bevel_width=0.04),
+    ]
+    export_glb(os.path.join(PROPS_DIR, "obstacle_laser_prism.glb"), [join_static_parts("ObstacleLaserPrism", objs)], has_animations=False)
+
+
+def build_obstacle_container_pod():
+    """Ribbed industrial amber-orange shipping container bulkhead with hazard locks."""
+    reset_scene()
+    m_orange = make_pbr_mat(
+        "PodOrange", (0.86, 0.42, 0.12, 1.0), metallic=0.45, roughness=0.40,
+        surface="armor_panel", normal_strength=0.68, uv_scale=2.0,
+    )
+    m_dark = make_pbr_mat(
+        "PodSteel", (0.14, 0.16, 0.20, 1.0), metallic=0.84, roughness=0.34,
+        surface="concrete_hazard", normal_strength=0.58, uv_scale=2.0,
+    )
+    m_warn = make_pbr_mat(
+        "PodWarn", (1.0, 0.78, 0.16, 1.0),
+        emission_rgba=(1.0, 0.74, 0.14, 1.0), emission_strength=2.2,
+    )
+    objs = [
+        add_beveled_box("PodBody", (0, 0, 0.68), (2.48, 0.86, 1.24), m_orange, bevel_width=0.06),
+        add_beveled_box("BaseSkid", (0, 0, 0.10), (2.60, 0.96, 0.20), m_dark, bevel_width=0.03),
+        add_beveled_box("RoofCap", (0, 0, 1.32), (2.56, 0.92, 0.14), m_dark, bevel_width=0.03),
+        add_beveled_box("HazardStrip", (0, -0.45, 0.34), (2.28, 0.06, 0.16), m_warn, bevel_width=0.014),
+    ]
+    for x in (-0.92, -0.46, 0.0, 0.46, 0.92):
+        objs.append(add_beveled_box(f"Rib_{x}", (x, -0.44, 0.78), (0.12, 0.08, 0.92), m_dark, bevel_width=0.015))
+    for side in (-1.0, 1.0):
+        objs.append(add_beveled_box(f"LockBar_{side}", (side * 1.18, 0, 0.72), (0.24, 0.94, 1.32), m_dark, bevel_width=0.04))
+        objs.append(add_sphere(f"CornerLight_{side}", (side * 1.16, -0.44, 1.38), (0.08, 0.08, 0.08), m_warn, 8, 6))
+    export_glb(os.path.join(PROPS_DIR, "obstacle_container_pod.glb"), [join_static_parts("ObstacleContainerPod", objs)], has_animations=False)
+
+
+def build_obstacle_quantum_pylon():
+    """Emerald-gold octagonal quantum encryption monolith with floating crystal core."""
+    reset_scene()
+    m_obs = make_pbr_mat(
+        "QObs", (0.08, 0.14, 0.16, 1.0), metallic=0.80, roughness=0.22,
+        surface="circuit_glass", normal_strength=0.72, uv_scale=1.8,
+    )
+    m_gold = make_pbr_mat(
+        "QGold", (0.98, 0.80, 0.24, 1.0), metallic=0.92, roughness=0.18,
+    )
+    m_em = make_pbr_mat(
+        "QEmerald", (0.14, 0.98, 0.68, 1.0),
+        emission_rgba=(0.14, 0.98, 0.68, 1.0), emission_strength=3.0,
+    )
+    objs = [
+        add_beveled_box("Plinth", (0, 0, 0.16), (2.52, 0.86, 0.32), m_obs, bevel_width=0.05),
+        add_cylinder("PylonL", (-0.88, 0, 0.78), 0.32, 1.24, m_obs, verts=8, bevel_width=0.04),
+        add_cylinder("PylonR", (0.88, 0, 0.78), 0.32, 1.24, m_obs, verts=8, bevel_width=0.04),
+        add_torus("RingL", (-0.88, 0, 0.86), 0.35, 0.036, m_gold, major_seg=16, minor_seg=6),
+        add_torus("RingR", (0.88, 0, 0.86), 0.35, 0.036, m_gold, major_seg=16, minor_seg=6),
+        add_beveled_box("WallPane", (0, 0, 0.74), (1.36, 0.36, 0.86), m_obs, bevel_width=0.05),
+        add_faceted_crystal("Core", (0, 0, 0.96), 0.28, 0.72, m_em, sides=6),
+        add_torus("CoreHalo", (0, 0, 0.96), 0.44, 0.032, m_gold, major_seg=20, minor_seg=6, rot=(0.42, 0, 0)),
+    ]
+    export_glb(os.path.join(PROPS_DIR, "obstacle_quantum_pylon.glb"), [join_static_parts("ObstacleQuantumPylon", objs)], has_animations=False)
+
+
+def build_vista_quantum_core():
+    """6th-biome scenic landmark: emerald-gold crystalline quantum processor tower with bus rings."""
+    reset_scene()
+    m_obs = make_pbr_mat(
+        "QCoreObs", (0.06, 0.14, 0.16, 1.0), metallic=0.80, roughness=0.22,
+        surface="circuit_glass", normal_strength=0.72, uv_scale=1.6,
+    )
+    m_gold = make_pbr_mat(
+        "QCoreGold", (0.98, 0.82, 0.24, 1.0), metallic=0.92, roughness=0.18,
+        surface="brushed_metal", normal_strength=0.45, uv_scale=1.8,
+    )
+    m_em = make_pbr_mat(
+        "QCoreEmerald", (0.14, 1.0, 0.68, 1.0),
+        emission_rgba=(0.14, 1.0, 0.68, 1.0), emission_strength=3.2,
+    )
+    objs = [
+        add_cylinder("Base", (0, 0, 1.4), 3.4, 2.8, m_obs, verts=8, bevel_width=0.14),
+        add_cylinder("Mid", (0, 0, 4.6), 2.2, 3.8, m_obs, verts=8, bevel_width=0.10),
+        add_faceted_crystal("SpireCore", (0, 0, 9.2), 1.65, 7.6, m_em, sides=6),
+        add_torus("RingLo", (0, 0, 5.4), 3.1, 0.18, m_gold, major_seg=24, minor_seg=8, rot=(0.24, 0.18, 0)),
+        add_torus("RingHi", (0, 0, 8.8), 2.35, 0.14, m_gold, major_seg=24, minor_seg=8, rot=(-0.28, -0.22, 0)),
+        add_torus("DataRing", (0, 0, 7.1), 2.75, 0.10, m_em, major_seg=24, minor_seg=6),
+    ]
+    for i in range(4):
+        a = i * math.tau / 4.0 + math.pi * 0.25
+        ca, sa = math.cos(a), math.sin(a)
+        objs.append(add_beveled_box(f"Fin{i}", (ca * 2.55, sa * 2.55, 3.8), (0.65, 1.2, 5.8), m_obs, rot=(0, 0, a), bevel_width=0.06))
+        objs.append(add_faceted_crystal(f"Shard{i}", (ca * 3.15, sa * 3.15, 7.4), 0.34, 2.2, m_em, sides=5))
+    export_glb(os.path.join(WORLD_DIR, "vista_quantum_core.glb"), [join_static_parts("VistaQuantumCore", objs)], has_animations=False)
+
+
 if __name__ == "__main__":
-    print("==> Generating high-detail Hats, Props, Viaduct, Gantry, Monolith, Horizon, Pedestal & 5 Biome Vistas...")
+    print("==> Generating high-detail Hats, Props, Bus Conduit, Signal Arch, Monolith, Horizon, Pedestal, 4 Obstacles & 6 Biome Vistas...")
     build_hat_sunglasses()
     build_hat_wizard()
     build_hat_viking()
@@ -761,6 +916,10 @@ if __name__ == "__main__":
     build_golden_loot_bug()
     build_rolling_bomb()
     build_firewall_barricade()
+    build_obstacle_cryo_rack()
+    build_obstacle_laser_prism()
+    build_obstacle_container_pod()
+    build_obstacle_quantum_pylon()
     build_gate_pylon()
     build_capture_relay()
     build_cron_gear()
@@ -774,3 +933,4 @@ if __name__ == "__main__":
     build_vista_foundry_gantry()
     build_vista_abyss_pylon()
     build_vista_citadel_spire()
+    build_vista_quantum_core()

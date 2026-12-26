@@ -14,7 +14,7 @@ LevelDef(
         GateSpec(id: 4, kind: Multiply(2), pos: (0.0, -8.5), half_width: 2.2, sway_amplitude: 2.8, sway_speed: 1.6, phase: 0.5),
     ],
     obstacles: [
-        ObstacleSpec(pos: (0.0, -1.5), half_extents: (1.8, 0.45), sway_amplitude: 2.6, sway_speed: 1.35, phase: 0.0),
+        ObstacleSpec(kind: ContainerBulkhead, pos: (0.0, -1.5), half_extents: (1.8, 0.45), sway_amplitude: 2.6, sway_speed: 1.35, phase: 0.0),
     ],
     crates: [
         PowerUpCrateSpec(kind: ChmodGiant, pos: (-4.8, 2.5), hp: 48.0),

@@ -206,10 +206,10 @@ pub fn tr(lang: ResolvedLang, key: UiKey) -> &'static str {
         (ResolvedLang::De, UiKey::TeamUpReady) => "TEAM-UP!",
         (ResolvedLang::En, UiKey::TeamUpCharging) => "TEAM-UP",
         (ResolvedLang::De, UiKey::TeamUpCharging) => "TEAM-UP",
-        (ResolvedLang::En, UiKey::NextStage) => "NEXT STAGE ->",
-        (ResolvedLang::De, UiKey::NextStage) => "NÄCHSTE STAGE ->",
-        (ResolvedLang::En, UiKey::EnterEndless) => "ENDLESS 11+ ->",
-        (ResolvedLang::De, UiKey::EnterEndless) => "ENDLESS 11+ ->",
+        (ResolvedLang::En, UiKey::NextStage) => "NEXT STAGE",
+        (ResolvedLang::De, UiKey::NextStage) => "NÄCHSTE STAGE",
+        (ResolvedLang::En, UiKey::EnterEndless) => "ENDLESS 16+",
+        (ResolvedLang::De, UiKey::EnterEndless) => "ENDLESS 16+",
         (ResolvedLang::En, UiKey::PlayAgain) => "PLAY AGAIN",
         (ResolvedLang::De, UiKey::PlayAgain) => "NOCHMAL",
         (ResolvedLang::En, UiKey::Repository) => "SETTINGS",
@@ -397,7 +397,7 @@ pub fn tr_achievement_desc(lang: ResolvedLang, id: AchievementId) -> &'static st
             "Gewinne ein Match während Zombie Process Night (Halloween)."
         }
         AchievementId::HappyBirthdayLinux => "Gewinne ein Match am Linux Kernel Day (25. Aug.).",
-        AchievementId::HighRefreshEnthusiast => "Spiele mit >90 FPS oder Mailbox/Uncapped Mode.",
+        AchievementId::HighRefreshEnthusiast => "Spiele mit 90+ FPS oder Mailbox/Uncapped Mode.",
         AchievementId::FoldableFlex => "Wechsle live in den Foldable Tabletop/Book Modus.",
     }
 }
@@ -496,13 +496,59 @@ pub fn tr_stage_debrief(lang: ResolvedLang, stage_1based: usize) -> &'static str
              Unsafe '${jndi:...}' log lookups sent shockwaves across the internet.\n\
              Livepatch hardening shields your squad from the knockback wave!"
         }
+        (10, true) => {
+            "FIELD NOTE — System-Defense & Multi-CVE:\n\
+             Kernel Ogres & Bosse testen jede Schutzschicht: Livepatch, Memory Safety, Weapon-Crates und dein Distro-Build!"
+        }
+        (10, false) => {
+            "FIELD NOTE — System Defense & Multi-CVE:\n\
+             Kernel Ogres & Bosses test every defense layer: Livepatch, Memory Safety, Weapon Crates, and your Distro build!"
+        }
+        (11, true) => {
+            "FIELD NOTE — Fork-Bomb Imp & Crypto-Miner Rig:\n\
+             Fork-Bomb Imps teilen sich bei normalen Treffern in 2 UAF Echoes — stoppe sie mit Plasma oder Cryo!\n\
+             Crypto-Miner Rigs feuern goldene Schildbrecher-Lanzen."
+        }
+        (11, false) => {
+            "FIELD NOTE — Fork-Bomb Imp & Crypto-Miner Rig:\n\
+             Fork-Bomb Imps split into 2 UAF Echoes on normal kills — vaporize them with Plasma or Cryo!\n\
+             Crypto-Miner Rigs launch golden Shield Breaker lances."
+        }
+        (12, true) => {
+            "FIELD NOTE — Packet Siphon Leech & Zero-Day Specter:\n\
+             Packet Siphon Leeches heilen sich laufend — halte schnelles Dauerfeuer drauf!\n\
+             Zero-Day Specter blinken seitlich aus und sind anfällig gegen Memory-Safe Treffer."
+        }
+        (12, false) => {
+            "FIELD NOTE — Packet Siphon Leech & Zero-Day Specter:\n\
+             Packet Siphon Leeches regenerate continuously — overwhelm them with rapid fire!\n\
+             Zero-Day Specters phase-blink sideways and take heavy Memory-Safe damage."
+        }
+        (13, true) => {
+            "FIELD NOTE — Ransomware Warden & Botnet Hive Node:\n\
+             Ransomware Wardens entziehen Schilden 2,5s Laufzeit. Botnet Hive Nodes rufen ständig Drohnen — zerstöre sie zuerst!"
+        }
+        (13, false) => {
+            "FIELD NOTE — Ransomware Warden & Botnet Hive Node:\n\
+             Ransomware Wardens drain 2.5s of shield duration. Botnet Hive Nodes summon drones — focus them first!"
+        }
+        (14, true) => {
+            "FIELD NOTE — Buffer-Overflow Ram & DNS-Poison Spore:\n\
+             Buffer-Overflow Rams sprinten kurz vor deiner Linie los und brechen Schilde.\n\
+             DNS-Poison Spores legen Gift-Zonen — weiche dem inneren Zündkreis aus!"
+        }
+        (14, false) => {
+            "FIELD NOTE — Buffer-Overflow Ram & DNS-Poison Spore:\n\
+             Buffer-Overflow Rams accelerate at close range and break shields.\n\
+             DNS-Poison Spores drop hazard pools — step out before the inner fuse ring fills!"
+        }
         (_, true) => {
-            "FIELD NOTE — Defense-in-Depth & Open Source:\n\
-             Kernel Ogres & Multi-CVE Bosse testen alle Schutzschichten: Livepatch, Memory Safety, schnelle Weapon-Crates und dein Editor/Distro-Build!"
+            "FIELD NOTE — Quantum Core Apex:\n\
+             Kernel Panic Vortex & Proprietary Cloud Hydra prüfen alle Fähigkeiten entlang des Quantum Bus. Kombiniere Cryo, Railgun, Plasma und Livepatch!"
         }
         (_, false) => {
-            "FIELD NOTE — Defense-in-Depth & Open Source:\n\
-             Kernel Ogres & Multi-CVE Bosses test every defense layer: Livepatch, Memory Safety, mid-run Weapon Crates, and your Editor/Distro build!"
+            "FIELD NOTE — Quantum Core Apex:\n\
+             Kernel Panic Vortex & Proprietary Cloud Hydra test every skill along the Quantum Bus. Combine Cryo, Railgun, Plasma, and Livepatch!"
         }
     }
 }

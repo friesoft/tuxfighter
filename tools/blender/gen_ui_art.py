@@ -202,15 +202,16 @@ def build_chrome_panel(
 
 
 def generate_all_chrome():
-    # Crisp solid-matte slate UI surfaces with clean 1.5px hairline borders & tactile button lips
-    build_chrome_panel("panel_dark", (0.075, 0.095, 0.145), (0.21, 0.27, 0.38), alpha_fill=0.94, radius=12.0, border_px=1.5)
-    build_chrome_panel("panel_accent", (0.095, 0.130, 0.195), (0.26, 0.52, 0.72), alpha_fill=0.95, radius=12.0, border_px=1.6)
-    build_chrome_panel("btn_primary", (0.14, 0.66, 0.39), (0.26, 0.80, 0.51), lip_rgb=(0.07, 0.38, 0.22), alpha_fill=1.0, radius=11.0, border_px=1.5, lip_px=3.6)
-    build_chrome_panel("btn_secondary", (0.17, 0.22, 0.33), (0.31, 0.40, 0.56), lip_rgb=(0.09, 0.12, 0.20), alpha_fill=1.0, radius=11.0, border_px=1.5, lip_px=3.6)
-    build_chrome_panel("btn_gold", (0.86, 0.62, 0.12), (0.98, 0.78, 0.32), lip_rgb=(0.54, 0.36, 0.05), alpha_fill=1.0, radius=11.0, border_px=1.5, lip_px=3.6)
-    build_chrome_panel("btn_danger", (0.76, 0.20, 0.27), (0.94, 0.40, 0.46), lip_rgb=(0.45, 0.09, 0.14), alpha_fill=1.0, radius=11.0, border_px=1.5, lip_px=3.6)
-    build_chrome_panel("stage_badge", (0.085, 0.115, 0.180), (0.78, 0.64, 0.24), alpha_fill=0.96, radius=14.0, border_px=1.8)
-    build_chrome_panel("card_frame", (0.095, 0.122, 0.180), (0.23, 0.31, 0.43), alpha_fill=0.95, radius=10.0, border_px=1.5)
+    # Crisp solid-matte slate UI surfaces with clean double-bezel precision & tactile button lips
+    build_chrome_panel("panel_dark", (0.068, 0.090, 0.142), (0.24, 0.33, 0.46), alpha_fill=0.95, radius=13.0, border_px=1.6)
+    build_chrome_panel("panel_accent", (0.088, 0.128, 0.198), (0.28, 0.58, 0.78), alpha_fill=0.96, radius=13.0, border_px=1.7)
+    build_chrome_panel("btn_primary", (0.13, 0.68, 0.40), (0.28, 0.84, 0.54), lip_rgb=(0.06, 0.38, 0.22), alpha_fill=1.0, radius=11.0, border_px=1.5, lip_px=3.8)
+    build_chrome_panel("btn_secondary", (0.15, 0.21, 0.32), (0.33, 0.44, 0.62), lip_rgb=(0.08, 0.11, 0.19), alpha_fill=1.0, radius=11.0, border_px=1.5, lip_px=3.8)
+    build_chrome_panel("btn_gold", (0.88, 0.62, 0.11), (1.0, 0.82, 0.34), lip_rgb=(0.54, 0.35, 0.04), alpha_fill=1.0, radius=11.0, border_px=1.5, lip_px=3.8)
+    build_chrome_panel("btn_danger", (0.78, 0.19, 0.26), (0.96, 0.42, 0.48), lip_rgb=(0.45, 0.08, 0.13), alpha_fill=1.0, radius=11.0, border_px=1.5, lip_px=3.8)
+    build_chrome_panel("stage_badge", (0.080, 0.112, 0.180), (0.82, 0.68, 0.26), alpha_fill=0.97, radius=14.0, border_px=1.8)
+    build_chrome_panel("card_frame", (0.090, 0.120, 0.182), (0.26, 0.36, 0.50), alpha_fill=0.96, radius=11.0, border_px=1.5)
+    build_chrome_panel("pill_badge", (0.12, 0.18, 0.28), (0.42, 0.60, 0.82), alpha_fill=0.94, radius=16.0, border_px=1.5)
 
 
 # ---- 2. Metallic Trophy Medallions ----
@@ -445,12 +446,193 @@ def generate_portraits():
     c = blend_over(c, (1.0, 0.96, 1.0), alpha_from_sd(sd_rounded_box(px, py, 64, 56, 14, 3.0, 2.0)))
     save_png_rgba(os.path.join(PORTRAIT_DIR, "boss_root2shell.png"), c)
 
+    # ---- 10 New Unique Enemy & Boss Portraits ----
+    # Fork Bomb Imp
+    c = portrait_bg(px, py, (0.34, 0.10, 0.06), (0.12, 0.03, 0.02), (1.0, 0.56, 0.14))
+    for s in (-1.0, 1.0):
+        c = blend_over(c, (0.96, 0.88, 0.68), alpha_from_sd(sd_triangle(px, py, 64 + s * 16, 48, 64 + s * 42, 14, 64 + s * 32, 54)))
+        c = blend_over(c, (0.96, 0.88, 0.68), alpha_from_sd(sd_triangle(px, py, 64 + s * 22, 42, 64 + s * 18, 16, 64 + s * 30, 44)))
+    c = shade_sphere(c, px, py, 64, 66, 28, 26, (0.94, 0.28, 0.12), (1.0, 0.72, 0.28), 0.55)
+    c = shade_sphere(c, px, py, 64, 92, 16, 16, (0.14, 0.11, 0.13), (1.0, 0.62, 0.14), 0.45)
+    c = blend_over(c, (1.0, 0.72, 0.16), alpha_from_sd(sd_circle(px, py, 52, 62, 6.5)))
+    c = blend_over(c, (1.0, 0.72, 0.16), alpha_from_sd(sd_circle(px, py, 76, 62, 6.5)))
+    save_png_rgba(os.path.join(PORTRAIT_DIR, "enemy_fork_bomb.png"), c)
+
+    # Crypto Miner Rig
+    c = portrait_bg(px, py, (0.28, 0.18, 0.06), (0.10, 0.06, 0.02), (1.0, 0.72, 0.14))
+    c = blend_over(c, (0.16, 0.18, 0.24), alpha_from_sd(sd_rounded_box(px, py, 64, 66, 38, 30, 8.0)))
+    c = blend_over(c, (0.86, 0.48, 0.20), alpha_from_sd(sd_rounded_box(px, py, 64, 34, 24, 6.0, 3.0)))
+    for fx, r in [(38, 11.0), (64, 14.0), (90, 11.0)]:
+        c = blend_over(c, (1.0, 0.72, 0.12), alpha_from_sd(np.abs(sd_circle(px, py, fx, 68, r)) - 2.6))
+        c = blend_over(c, (1.0, 0.86, 0.36), alpha_from_sd(sd_circle(px, py, fx, 68, 4.5)))
+    save_png_rgba(os.path.join(PORTRAIT_DIR, "enemy_crypto_miner.png"), c)
+
+    # Ransomware Warden
+    c = portrait_bg(px, py, (0.24, 0.16, 0.06), (0.08, 0.05, 0.02), (1.0, 0.80, 0.20))
+    c = blend_over(c, (0.98, 0.78, 0.18), alpha_from_sd(np.abs(sd_circle(px, py, 64, 48, 34.0)) - 5.0))
+    c = shade_sphere(c, px, py, 64, 68, 28, 36, (0.10, 0.09, 0.16), (1.0, 0.80, 0.22), 0.55)
+    c = blend_over(c, (1.0, 0.66, 0.14), alpha_from_sd(sd_rounded_box(px, py, 64, 54, 18, 5.5, 2.5)))
+    c = blend_over(c, (1.0, 0.82, 0.22), alpha_from_sd(sd_circle(px, py, 64, 82, 7.5)))
+    save_png_rgba(os.path.join(PORTRAIT_DIR, "enemy_ransomware.png"), c)
+
+    # Packet Siphon Leech
+    c = portrait_bg(px, py, (0.14, 0.10, 0.34), (0.05, 0.03, 0.14), (0.64, 0.28, 1.0))
+    for s in (-1.0, 1.0):
+        c = blend_over(c, (0.20, 0.22, 0.66), alpha_from_sd(sd_triangle(px, py, 64 + s * 10, 44, 64 + s * 52, 68, 64 + s * 18, 86)))
+        c = blend_over(c, (0.18, 0.94, 1.0), alpha_from_sd(sd_segment(px, py, 64 + s * 16, 62, 64 + s * 46, 68, 2.2)))
+    c = shade_sphere(c, px, py, 64, 62, 20, 28, (0.22, 0.24, 0.72), (0.72, 0.36, 1.0), 0.65)
+    c = shade_sphere(c, px, py, 64, 52, 9, 9, (0.20, 0.96, 1.0), (1.0, 1.0, 1.0), 0.85)
+    save_png_rgba(os.path.join(PORTRAIT_DIR, "enemy_packet_siphon.png"), c)
+
+    # Zero-Day Specter
+    c = portrait_bg(px, py, (0.06, 0.20, 0.28), (0.02, 0.08, 0.12), (0.18, 0.96, 1.0))
+    for s in (-1.0, 1.0):
+        c = blend_over(c, (0.72, 0.86, 0.96), alpha_from_sd(sd_triangle(px, py, 64 + s * 22, 46, 64 + s * 52, 24, 64 + s * 42, 82)))
+    c = blend_over(c, (0.10, 0.14, 0.22), alpha_from_sd(sd_triangle(px, py, 64, 18, 36, 68, 92, 68)))
+    c = blend_over(c, (0.10, 0.14, 0.22), alpha_from_sd(sd_triangle(px, py, 64, 108, 36, 68, 92, 68)))
+    c = blend_over(c, (0.16, 0.98, 1.0), alpha_from_sd(sd_rounded_box(px, py, 52, 54, 10, 3.5, 1.5)))
+    c = blend_over(c, (0.16, 0.98, 1.0), alpha_from_sd(sd_rounded_box(px, py, 76, 60, 10, 3.5, 1.5)))
+    save_png_rgba(os.path.join(PORTRAIT_DIR, "enemy_zero_day.png"), c)
+
+    # Botnet Hive Node
+    c = portrait_bg(px, py, (0.28, 0.08, 0.16), (0.10, 0.03, 0.06), (1.0, 0.30, 0.44))
+    c = blend_over(c, (0.64, 0.74, 0.88), alpha_from_sd(sd_segment(px, py, 64, 52, 64, 24, 3.2)))
+    c = shade_sphere(c, px, py, 64, 24, 7, 7, (1.0, 0.28, 0.44), (1.0, 0.85, 0.8), 0.85)
+    c = shade_sphere(c, px, py, 64, 68, 42, 18, (0.20, 0.24, 0.32), (1.0, 0.30, 0.44), 0.65)
+    c = blend_over(c, (1.0, 0.30, 0.44), alpha_from_sd(sd_rounded_box(px, py, 64, 68, 38, 4.0, 2.0)))
+    for px0 in (42, 64, 86):
+        c = shade_sphere(c, px, py, px0, 88, 7, 7, (1.0, 0.32, 0.46), (1.0, 0.9, 0.8), 0.6)
+    save_png_rgba(os.path.join(PORTRAIT_DIR, "enemy_botnet_hive.png"), c)
+
+    # Buffer Overflow Ram
+    c = portrait_bg(px, py, (0.34, 0.08, 0.08), (0.12, 0.02, 0.03), (1.0, 0.42, 0.12))
+    for s in (-1.0, 1.0):
+        c = blend_over(c, (0.86, 0.90, 0.96), alpha_from_sd(sd_triangle(px, py, 64 + s * 22, 60, 64 + s * 52, 34, 64 + s * 40, 82)))
+    c = blend_over(c, (0.78, 0.14, 0.18), alpha_from_sd(sd_rounded_box(px, py, 64, 66, 32, 28, 9.0)))
+    c = blend_over(c, (0.14, 0.15, 0.20), alpha_from_sd(sd_rounded_box(px, py, 64, 76, 26, 14, 5.0)))
+    c = blend_over(c, (1.0, 0.48, 0.10), alpha_from_sd(sd_rounded_box(px, py, 64, 74, 18, 5.0, 2.5)))
+    save_png_rgba(os.path.join(PORTRAIT_DIR, "enemy_buffer_ram.png"), c)
+
+    # DNS Poison Spore
+    c = portrait_bg(px, py, (0.14, 0.10, 0.28), (0.04, 0.04, 0.12), (0.44, 1.0, 0.20))
+    for rx in (44, 56, 72, 84):
+        c = blend_over(c, (0.14, 0.16, 0.26), alpha_from_sd(sd_segment(px, py, rx, 76, rx + (rx - 64) * 0.2, 108, 3.0)))
+    c = shade_sphere(c, px, py, 64, 56, 34, 26, (0.18, 0.14, 0.40), (0.44, 1.0, 0.22), 0.55)
+    for sx, sy, sr in [(46, 46, 6), (64, 38, 7), (82, 48, 6), (64, 62, 8)]:
+        c = shade_sphere(c, px, py, sx, sy, sr, sr, (0.44, 1.0, 0.20), (0.9, 1.0, 0.7), 0.75)
+    save_png_rgba(os.path.join(PORTRAIT_DIR, "enemy_dns_spore.png"), c)
+
+    # Boss: Kernel Vortex
+    c = portrait_bg(px, py, (0.36, 0.05, 0.14), (0.12, 0.02, 0.05), (1.0, 0.22, 0.38))
+    c = blend_over(c, (1.0, 0.80, 0.24), alpha_from_sd(np.abs(sd_ellipse(px, py, 64, 64, 48, 22)) - 4.5))
+    c = blend_over(c, (0.18, 0.18, 0.26), alpha_from_sd(np.abs(sd_ellipse(px, py, 64, 64, 22, 48)) - 4.5))
+    c = shade_sphere(c, px, py, 64, 64, 22, 22, (1.0, 0.18, 0.34), (1.0, 0.88, 0.42), 0.9)
+    save_png_rgba(os.path.join(PORTRAIT_DIR, "boss_kernel_vortex.png"), c)
+
+    # Boss: Cloud Hydra
+    c = portrait_bg(px, py, (0.06, 0.22, 0.32), (0.02, 0.08, 0.14), (0.22, 0.96, 1.0))
+    for hx, hy, r in [(30, 52, 16), (98, 52, 16), (64, 34, 20)]:
+        c = blend_over(c, (0.12, 0.18, 0.26), alpha_from_sd(sd_segment(px, py, 64, 92, hx, hy + 10, 7.0)))
+        c = shade_sphere(c, px, py, hx, hy, r, r * 0.78, (0.14, 0.34, 0.50), (0.24, 0.98, 1.0), 0.65)
+        c = blend_over(c, (0.22, 0.98, 1.0), alpha_from_sd(sd_rounded_box(px, py, hx, hy, r * 0.6, 3.5, 1.8)))
+    c = blend_over(c, (0.12, 0.24, 0.36), alpha_from_sd(sd_rounded_box(px, py, 64, 94, 30, 16, 6.0)))
+    save_png_rgba(os.path.join(PORTRAIT_DIR, "boss_cloud_hydra.png"), c)
+
+
+def generate_icons():
+    """Generate 9 crisp anti-aliased vector-style icon PNGs replacing all ASCII menu symbols."""
+    icons_dir = os.path.join(REPO_ROOT, "assets/ui/icons")
+    os.makedirs(icons_dir, exist_ok=True)
+    w, h = 64, 64
+    px, py = make_grid(w, h)
+
+    # 1. chevron_left.png
+    c = np.zeros((h, w, 4), dtype=np.float32)
+    sd = np.minimum(sd_segment(px, py, 40, 12, 20, 32, 4.8), sd_segment(px, py, 20, 32, 40, 52, 4.8))
+    c = blend_over(c, (0.94, 0.97, 1.0), alpha_from_sd(sd, 1.0))
+    save_png_rgba(os.path.join(icons_dir, "chevron_left.png"), c)
+
+    # 2. chevron_right.png
+    c = np.zeros((h, w, 4), dtype=np.float32)
+    sd = np.minimum(sd_segment(px, py, 24, 12, 44, 32, 4.8), sd_segment(px, py, 44, 32, 24, 52, 4.8))
+    c = blend_over(c, (0.94, 0.97, 1.0), alpha_from_sd(sd, 1.0))
+    save_png_rgba(os.path.join(icons_dir, "chevron_right.png"), c)
+
+    # 3. arrow_forward.png
+    c = np.zeros((h, w, 4), dtype=np.float32)
+    sd = np.minimum(
+        sd_segment(px, py, 12, 32, 46, 32, 4.6),
+        np.minimum(sd_segment(px, py, 32, 16, 49, 32, 4.6), sd_segment(px, py, 32, 48, 49, 32, 4.6)),
+    )
+    c = blend_over(c, (0.96, 0.99, 1.0), alpha_from_sd(sd, 1.0))
+    save_png_rgba(os.path.join(icons_dir, "arrow_forward.png"), c)
+
+    # 4. star_filled.png
+    c = np.zeros((h, w, 4), dtype=np.float32)
+    sd_s = sd_star(px, py, 32, 32, 26.0, 11.5, 5)
+    c = blend_over(c, (0.58, 0.36, 0.04), alpha_from_sd(sd_s - 2.0, 1.0) * 0.9)
+    grad = np.clip((58.0 - py) / 52.0, 0.0, 1.0)[..., None]
+    col = np.asarray((1.0, 0.92, 0.34))[None, None, :] * grad + np.asarray((0.96, 0.64, 0.10))[None, None, :] * (1.0 - grad)
+    c = blend_over(c, col, alpha_from_sd(sd_s, 1.0))
+    save_png_rgba(os.path.join(icons_dir, "star_filled.png"), c)
+
+    # 5. star_empty.png
+    c = np.zeros((h, w, 4), dtype=np.float32)
+    sd_s = sd_star(px, py, 32, 32, 24.0, 10.5, 5)
+    c = blend_over(c, (0.28, 0.34, 0.44), alpha_from_sd(sd_s, 1.0) * 0.65)
+    c = blend_over(c, (0.14, 0.18, 0.26), alpha_from_sd(sd_s + 3.0, 1.0) * 0.85)
+    save_png_rgba(os.path.join(icons_dir, "star_empty.png"), c)
+
+    # 6. shield_break.png (cracked amber-red shield!)
+    c = np.zeros((h, w, 4), dtype=np.float32)
+    sd_sh = np.minimum(
+        sd_rounded_box(px, py, 32, 24, 18, 13, 5.0),
+        sd_triangle(px, py, 14, 30, 50, 30, 32, 56),
+    )
+    c = blend_over(c, (0.98, 0.26, 0.22), alpha_from_sd(sd_sh, 1.0))
+    c = blend_over(c, (1.0, 0.72, 0.18), alpha_from_sd(sd_sh + 4.5, 1.0))
+    # Jagged crack line through center
+    crack = np.minimum(
+        sd_segment(px, py, 34, 10, 27, 27, 2.8),
+        np.minimum(sd_segment(px, py, 27, 27, 37, 34, 2.8), sd_segment(px, py, 37, 34, 29, 54, 2.8)),
+    )
+    c = blend_over(c, (0.08, 0.04, 0.06), alpha_from_sd(crack, 0.9))
+    save_png_rgba(os.path.join(icons_dir, "shield_break.png"), c)
+
+    # 7. icon_hp.png (clean emerald heart)
+    c = np.zeros((h, w, 4), dtype=np.float32)
+    sd_h = np.minimum(
+        np.minimum(sd_circle(px, py, 22, 24, 12.5), sd_circle(px, py, 42, 24, 12.5)),
+        sd_triangle(px, py, 10, 27, 54, 27, 32, 54),
+    )
+    c = blend_over(c, (0.24, 0.92, 0.56), alpha_from_sd(sd_h, 1.0))
+    save_png_rgba(os.path.join(icons_dir, "icon_hp.png"), c)
+
+    # 8. icon_atk.png (crisp crimson-orange blade)
+    c = np.zeros((h, w, 4), dtype=np.float32)
+    blade = np.minimum(
+        sd_segment(px, py, 16, 48, 46, 18, 5.2),
+        sd_triangle(px, py, 40, 14, 52, 12, 50, 24),
+    )
+    guard = sd_segment(px, py, 16, 36, 28, 48, 3.6)
+    c = blend_over(c, (1.0, 0.42, 0.28), alpha_from_sd(blade, 1.0))
+    c = blend_over(c, (1.0, 0.84, 0.30), alpha_from_sd(guard, 1.0))
+    save_png_rgba(os.path.join(icons_dir, "icon_atk.png"), c)
+
+    # 9. icon_spd.png (cyan double speed chevron)
+    c = np.zeros((h, w, 4), dtype=np.float32)
+    s1 = np.minimum(sd_segment(px, py, 14, 16, 28, 32, 4.2), sd_segment(px, py, 28, 32, 14, 48, 4.2))
+    s2 = np.minimum(sd_segment(px, py, 32, 16, 46, 32, 4.2), sd_segment(px, py, 46, 32, 32, 48, 4.2))
+    c = blend_over(c, (0.28, 0.88, 1.0), alpha_from_sd(np.minimum(s1, s2), 1.0))
+    save_png_rgba(os.path.join(icons_dir, "icon_spd.png"), c)
+
 
 def main():
     generate_all_chrome()
     generate_all_medallions()
     generate_portraits()
-    print("Generated painted 9-slice UI chrome, trophy medallions, and 3D-shaded portraits.")
+    generate_icons()
+    print("Generated painted 9-slice UI chrome, trophy medallions, 27 portraits, and 9 crisp icons.")
 
 
 if __name__ == "__main__":

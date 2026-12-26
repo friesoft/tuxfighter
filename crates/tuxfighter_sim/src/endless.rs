@@ -18,29 +18,47 @@ pub enum ArenaBiome {
     NeonWayland,
     ContainerDock,
     MainframeCitadel,
+    QuantumBus,
 }
 
 impl ArenaBiome {
-    pub const ALL: [ArenaBiome; 5] = [
+    pub const ALL: [ArenaBiome; 6] = [
         ArenaBiome::KernelForge,
         ArenaBiome::ArcticGlacier,
         ArenaBiome::NeonWayland,
         ArenaBiome::ContainerDock,
         ArenaBiome::MainframeCitadel,
+        ArenaBiome::QuantumBus,
     ];
 
     pub fn for_stage(stage_1based: usize) -> Self {
-        if stage_1based <= 10 {
+        if stage_1based <= 15 {
             match stage_1based {
                 1..=2 => ArenaBiome::KernelForge,
                 3..=4 => ArenaBiome::ArcticGlacier,
                 5..=6 => ArenaBiome::NeonWayland,
                 7..=8 => ArenaBiome::ContainerDock,
-                _ => ArenaBiome::MainframeCitadel,
+                9..=10 => ArenaBiome::MainframeCitadel,
+                11..=12 => ArenaBiome::QuantumBus,
+                13..=14 => ArenaBiome::MainframeCitadel,
+                _ => ArenaBiome::QuantumBus,
             }
         } else {
-            let endless_idx = (stage_1based - 11) / 2;
+            let endless_idx = (stage_1based - 16) / 2;
             Self::ALL[endless_idx % Self::ALL.len()]
+        }
+    }
+
+    pub fn default_obstacle_kind(self) -> crate::components::ObstacleKind {
+        use crate::components::ObstacleKind;
+        match self {
+            ArenaBiome::KernelForge => ObstacleKind::FirewallBarricade,
+            ArenaBiome::ArcticGlacier => ObstacleKind::CryoCoolerRack,
+            ArenaBiome::NeonWayland => ObstacleKind::LaserPrismWall,
+            ArenaBiome::ContainerDock => ObstacleKind::ContainerBulkhead,
+            ArenaBiome::MainframeCitadel | ArenaBiome::QuantumBus => {
+                ObstacleKind::QuantumCipherPylon
+            }
         }
     }
 
@@ -51,6 +69,7 @@ impl ArenaBiome {
             ArenaBiome::NeonWayland => "Neon Wayland",
             ArenaBiome::ContainerDock => "Container Dock",
             ArenaBiome::MainframeCitadel => "Mainframe Citadel",
+            ArenaBiome::QuantumBus => "Quantum Bus",
         }
     }
 }
@@ -171,7 +190,7 @@ pub struct EndlessRunState {
     pub active: bool,
     pub daily_mode: bool,
     pub seed: u64,
-    /// 1-based depth inside Endless (1 == Stage 11, 5 == Stage 15 Mega-Boss, ...).
+    /// 1-based depth inside Endless (1 == Stage 16, 5 == Stage 20 Mega-Boss, ...).
     pub depth: u32,
     pub biome: ArenaBiome,
     pub mutators: Vec<StageMutator>,
@@ -335,7 +354,7 @@ pub fn generate_endless_stage(
     daily_mode: bool,
     season: SeasonId,
 ) -> GeneratedEndlessStage {
-    let depth = stage_1based.saturating_sub(10).max(1);
+    let depth = stage_1based.saturating_sub(15).max(1);
     let stage_seed = seed
         ^ (depth as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
         ^ if daily_mode { 0xD411_0000_2026 } else { 0 };
@@ -492,6 +511,7 @@ pub fn generate_endless_stage(
         let z = if i == 0 { 3.6 } else { -3.8 };
         let x = if i == 0 { 0.0 } else { -1.4 };
         obstacles.push(ObstacleSpec {
+            kind: biome.default_obstacle_kind(),
             pos: [x, z],
             half_extents: [1.35, 0.42],
             sway_amplitude: 2.4,

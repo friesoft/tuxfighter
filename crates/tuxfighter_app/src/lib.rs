@@ -586,7 +586,7 @@ fn handle_stage_and_menu_actions(
         for entity in &cleanup_q {
             commands.entity(entity).despawn();
         }
-        let stage_1based = 10 + endless.depth as usize;
+        let stage_1based = 15 + endless.depth as usize;
         let generated = generate_endless_stage(
             stage_1based,
             endless.seed,

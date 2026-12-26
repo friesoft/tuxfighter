@@ -14,7 +14,7 @@ LevelDef(
         GateSpec(id: 4, kind: Livepatch, pos: (3.8, -6.5), half_width: 1.8, sway_amplitude: 0.0, sway_speed: 0.0, phase: 0.0),
     ],
     obstacles: [
-        ObstacleSpec(pos: (0.0, 3.5), half_extents: (1.6, 0.45), sway_amplitude: 2.6, sway_speed: 1.25, phase: 0.0),
+        ObstacleSpec(kind: LaserPrismWall, pos: (0.0, 3.5), half_extents: (1.6, 0.45), sway_amplitude: 2.6, sway_speed: 1.25, phase: 0.0),
     ],
     crates: [
         PowerUpCrateSpec(kind: LivepatchDrop, pos: (0.0, 5.2), hp: 42.0),

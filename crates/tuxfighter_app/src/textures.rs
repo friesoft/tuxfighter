@@ -3,8 +3,8 @@ use bevy::image::{ImageAddressMode, ImageSampler, ImageSamplerDescriptor};
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
-/// Creates a seamlessly tileable vertical-scrolling cyber-highway PBR albedo texture (512x512) with
-/// beveled steel tiles, corner bolts, edge hazard chevrons, lane dividers, and glowing guide tracks.
+/// Creates a seamlessly tileable anodized PCB / system-bus conduit albedo texture (512x512)
+/// with glowing data bus traces, gold IC pad vias, cooling grilles, and pulse chevrons.
 pub fn make_arena_deck_texture() -> Image {
     let w = 512_u32;
     let h = 512_u32;
@@ -13,95 +13,115 @@ pub fn make_arena_deck_texture() -> Image {
     for y in 0..h {
         for x in 0..w {
             let u = x as f32 / w as f32;
+            let edge_dist = (u - 0.5).abs() * 2.0;
 
-            // Crisp tileable slate deck panels with beveled seams & subtle brushed grain.
-            let tile_x = x % 64;
-            let tile_y = y % 64;
-            let is_seam = tile_x < 2 || tile_y < 2 || tile_x >= 63 || tile_y >= 63;
-            let is_bevel = !is_seam && (tile_x == 2 || tile_y == 2 || tile_x == 62 || tile_y == 62);
+            // Anodized dark silicon-slate PCB sub-tiles (64x64) with crisp milled seams.
+            let tx = x % 64;
+            let ty = y % 64;
+            let is_seam = tx < 2 || ty < 2 || tx >= 63 || ty >= 63;
+            let is_bevel = !is_seam && (tx == 2 || ty == 2 || tx == 62 || ty == 62);
             let grain =
-                (((x.wrapping_mul(374_761) ^ y.wrapping_mul(668_265)) % 13) as f32 - 6.0) * 0.9;
+                (((x.wrapping_mul(374_761) ^ y.wrapping_mul(668_265)) % 11) as f32 - 5.0) * 0.7;
 
             let checker = ((x / 64) + (y / 64)) % 2 == 0;
-            let mut r = (if checker { 188.0_f32 } else { 166.0 }) + grain;
-            let mut g = (if checker { 202.0_f32 } else { 182.0 }) + grain;
-            let mut b = (if checker { 224.0_f32 } else { 206.0 }) + grain;
+            let mut r = (if checker { 104.0_f32 } else { 92.0 }) + grain;
+            let mut g = (if checker { 120.0_f32 } else { 108.0 }) + grain;
+            let mut b = (if checker { 142.0_f32 } else { 130.0 }) + grain;
 
-            // Corner bolts inside each deck plate.
-            let bx = (tile_x as i32 - 8).abs().min((tile_x as i32 - 56).abs());
-            let by = (tile_y as i32 - 8).abs().min((tile_y as i32 - 56).abs());
-            let bolt_d2 = bx * bx + by * by;
-            if bolt_d2 <= 6 {
-                r *= 0.68;
-                g *= 0.72;
-                b *= 0.78;
-            } else if bolt_d2 <= 10 {
-                r = (r * 1.12).min(255.0);
-                g = (g * 1.12).min(255.0);
-                b = (b * 1.12).min(255.0);
+            // Subtle micro-bus horizontal copper/silver traces inside each tile.
+            if !is_seam && (ty == 16 || ty == 32 || ty == 48) && (tx > 6 && tx < 58) {
+                r += 16.0;
+                g += 28.0;
+                b += 38.0;
+            }
+            // Gold-plated IC pad vias at tile corners.
+            let vx = (tx as i32 - 8).abs().min((tx as i32 - 56).abs());
+            let vy = (ty as i32 - 8).abs().min((ty as i32 - 56).abs());
+            let via_d2 = vx * vx + vy * vy;
+            if via_d2 <= 5 {
+                r = 38.0;
+                g = 46.0;
+                b = 58.0;
+            } else if via_d2 <= 12 {
+                r = 216.0;
+                g = 178.0;
+                b = 76.0;
             }
 
             if is_seam {
-                r *= 0.42;
-                g *= 0.48;
-                b *= 0.58;
+                r *= 0.36;
+                g *= 0.44;
+                b *= 0.54;
             } else if is_bevel {
-                r = (r * 1.16).min(255.0);
-                g = (g * 1.16).min(255.0);
-                b = (b * 1.16).min(255.0);
+                r = (r * 1.18).min(255.0);
+                g = (g * 1.18).min(255.0);
+                b = (b * 1.18).min(255.0);
             }
 
-            // Subtle grating ribs down the outer shoulders.
-            let edge_dist = (u - 0.5).abs() * 2.0;
-            if edge_dist > 0.80 && (y % 8) < 3 {
-                r *= 0.78;
-                g *= 0.82;
-                b *= 0.88;
+            // Side heatsink cooling fins running along the outer conduit rails.
+            if edge_dist > 0.80 {
+                if (y % 8) < 3 {
+                    r *= 0.54;
+                    g *= 0.60;
+                    b *= 0.70;
+                } else {
+                    r *= 1.06;
+                    g *= 1.08;
+                    b *= 1.12;
+                }
             }
 
-            // Soft vignette darkening toward lane edges for strong corridor depth.
-            let vignette = 1.0 - (edge_dist * edge_dist) * 0.34;
+            // Outer armored chassis clamp strip (no road hazard stripes!).
+            if edge_dist > 0.94 {
+                r *= 0.46;
+                g *= 0.52;
+                b *= 0.62;
+                if (y % 32) < 6 {
+                    r = 198.0;
+                    g = 166.0;
+                    b = 74.0;
+                }
+            }
+
+            // Corridor vignette darkening toward flanks for clean bolt contrast.
+            let vignette = 1.0 - (edge_dist * edge_dist) * 0.28;
             r *= vignette;
             g *= vignette;
             b *= vignette;
 
-            // Crisp metallic edge hazard striping on the outermost curb strip.
-            if edge_dist > 0.935 {
-                let diag = ((x + y) / 16) % 2 == 0;
-                if diag {
-                    r = (r * 0.4 + 145.0).min(255.0);
-                    g = (g * 0.4 + 122.0).min(255.0);
-                    b = (b * 0.4 + 48.0).min(255.0);
+            // Parallel glowing primary bus traces flanking the center lane.
+            let on_bus_rail = (u - 0.14).abs() < 0.011
+                || (u - 0.18).abs() < 0.005
+                || (u - 0.82).abs() < 0.005
+                || (u - 0.86).abs() < 0.011;
+            if on_bus_rail {
+                let pulse = ((y + 12) % 64) < 44;
+                if pulse {
+                    r = 88.0;
+                    g = 232.0;
+                    b = 255.0;
                 } else {
-                    r *= 0.48;
-                    g *= 0.52;
-                    b *= 0.60;
+                    r = 52.0;
+                    g = 148.0;
+                    b = 188.0;
                 }
             }
 
-            // Dashed center-outer lane dividers.
-            let near_div = (u - 0.32).abs() < 0.005 || (u - 0.68).abs() < 0.005;
-            if near_div && (y % 64) < 28 {
-                r = (r * 0.55 + 90.0).min(255.0);
-                g = (g * 0.55 + 115.0).min(255.0);
-                b = (b * 0.55 + 135.0).min(255.0);
+            // Subtle inner address-bus twin rails.
+            let on_inner = (u - 0.34).abs() < 0.004 || (u - 0.66).abs() < 0.004;
+            if on_inner && ((y + 8) % 64) < 38 {
+                r = (r * 0.35 + 68.0).min(255.0);
+                g = (g * 0.35 + 165.0).min(255.0);
+                b = (b * 0.35 + 205.0).min(255.0);
             }
 
-            // Dual dashed glowing cyan highway tracks along left & right edges.
-            let near_track = (u - 0.14).abs() < 0.013 || (u - 0.86).abs() < 0.013;
-            if near_track && (y % 64) < 42 {
-                r = 122.0;
-                g = 240.0;
-                b = 255.0;
-            }
-
-            // Crisp repeating forward-pointing highway chevrons (seamlessly tileable every 128px).
+            // Directional data-packet pulse chevrons along the central spine.
             let cx = (u - 0.5).abs();
             let chev_y = ((y + 24) % 128) as f32 / 128.0;
-            let chev_band = (chev_y - (0.28 + cx * 2.1)).abs();
-            if cx < 0.16 && chev_band < 0.038 {
-                r = (r * 0.25 + 140.0).min(255.0);
-                g = (g * 0.25 + 230.0).min(255.0);
+            let chev_band = (chev_y - (0.30 + cx * 2.1)).abs();
+            if cx < 0.14 && chev_band < 0.028 {
+                r = (r * 0.25 + 115.0).min(255.0);
+                g = (g * 0.25 + 225.0).min(255.0);
                 b = (b * 0.25 + 255.0).min(255.0);
             }
 
@@ -113,6 +133,146 @@ pub fn make_arena_deck_texture() -> Image {
         }
     }
 
+    make_repeating_srgb_image(w, h, data)
+}
+
+/// Frost-blue coolant-channel deck texture for the Cryo Cache biome.
+pub fn make_cryo_deck_texture() -> Image {
+    let w = 512_u32;
+    let h = 512_u32;
+    let mut data = vec![0_u8; (w * h * 4) as usize];
+
+    for y in 0..h {
+        for x in 0..w {
+            let u = x as f32 / w as f32;
+            let edge_dist = (u - 0.5).abs() * 2.0;
+            let tx = x % 64;
+            let ty = y % 64;
+            let is_seam = tx < 2 || ty < 2 || tx >= 63 || ty >= 63;
+            let grain =
+                (((x.wrapping_mul(224_737) ^ y.wrapping_mul(613_353)) % 13) as f32 - 6.0) * 0.8;
+
+            let checker = ((x / 64) + (y / 64)) % 2 == 0;
+            let mut r = (if checker { 118.0_f32 } else { 100.0 }) + grain;
+            let mut g = (if checker { 154.0_f32 } else { 138.0 }) + grain;
+            let mut b = (if checker { 188.0_f32 } else { 172.0 }) + grain;
+
+            // Frost-blue recessed coolant pipes along flanks.
+            let on_pipe = (u - 0.16).abs() < 0.022 || (u - 0.84).abs() < 0.022;
+            if on_pipe {
+                let flow = ((y as f32 * 0.08).sin() * 0.5 + 0.5) * 32.0;
+                r = 128.0 + flow * 0.4;
+                g = 224.0 + flow * 0.5;
+                b = 255.0;
+            }
+            if (u - 0.34).abs() < 0.005 || (u - 0.66).abs() < 0.005 {
+                r = 185.0;
+                g = 238.0;
+                b = 255.0;
+            }
+            // Radiator louver grilles in middle tiles.
+            if (0.40..0.60).contains(&u) && (y % 16) < 4 {
+                r *= 0.68;
+                g *= 0.78;
+                b *= 0.88;
+            }
+            if is_seam {
+                r *= 0.52;
+                g *= 0.64;
+                b *= 0.76;
+            }
+            let cx = (u - 0.5).abs();
+            let chev_y = ((y + 18) % 128) as f32 / 128.0;
+            if cx < 0.13 && (chev_y - (0.32 + cx * 2.0)).abs() < 0.024 {
+                r = 175.0;
+                g = 245.0;
+                b = 255.0;
+            }
+            let vig = 1.0 - edge_dist * edge_dist * 0.24;
+            let idx = ((y * w + x) * 4) as usize;
+            data[idx] = (r * vig).clamp(0.0, 255.0) as u8;
+            data[idx + 1] = (g * vig).clamp(0.0, 255.0) as u8;
+            data[idx + 2] = (b * vig).clamp(0.0, 255.0) as u8;
+            data[idx + 3] = 255;
+        }
+    }
+
+    make_repeating_srgb_image(w, h, data)
+}
+
+/// Obsidian fiber-optic waveguide deck texture for Optic Spine & Quantum Bus biomes.
+pub fn make_optical_deck_texture() -> Image {
+    let w = 512_u32;
+    let h = 512_u32;
+    let mut data = vec![0_u8; (w * h * 4) as usize];
+
+    for y in 0..h {
+        for x in 0..w {
+            let u = x as f32 / w as f32;
+            let edge_dist = (u - 0.5).abs() * 2.0;
+            let tx = x % 64;
+            let ty = y % 64;
+            let is_seam = tx < 2 || ty < 2 || tx >= 63 || ty >= 63;
+
+            let checker = ((x / 64) + (y / 64)) % 2 == 0;
+            let mut r = if checker { 82.0_f32 } else { 70.0 };
+            let mut g = if checker { 88.0_f32 } else { 78.0 };
+            let mut b = if checker { 116.0_f32 } else { 104.0 };
+
+            // Diagonal optical prism lattice facets.
+            let diag = ((x as i32 - y as i32).rem_euclid(64)) < 2
+                || ((x as i32 + y as i32).rem_euclid(64)) < 2;
+            if diag {
+                r += 18.0;
+                g += 24.0;
+                b += 42.0;
+            }
+            // Twin cyan / magenta-emerald fiber waveguide bundles.
+            if (u - 0.14).abs() < 0.009 || (u - 0.86).abs() < 0.009 {
+                r = 90.0;
+                g = 246.0;
+                b = 255.0;
+            } else if (u - 0.18).abs() < 0.006 || (u - 0.82).abs() < 0.006 {
+                r = 242.0;
+                g = 112.0;
+                b = 255.0;
+            } else if ((u - 0.34).abs() < 0.004 || (u - 0.66).abs() < 0.004) && (y % 48) < 32 {
+                r = 128.0;
+                g = 248.0;
+                b = 210.0;
+            }
+            // Gold optical repeater nodes every 128px along the rails.
+            let ny = (y % 128) as i32 - 64;
+            if ((u - 0.24).abs() < 0.018 || (u - 0.76).abs() < 0.018) && ny.abs() < 8 {
+                r = 232.0;
+                g = 194.0;
+                b = 88.0;
+            }
+            if is_seam {
+                r *= 0.42;
+                g *= 0.42;
+                b *= 0.56;
+            }
+            let cx = (u - 0.5).abs();
+            let chev_y = ((y + 30) % 128) as f32 / 128.0;
+            if cx < 0.14 && (chev_y - (0.30 + cx * 2.1)).abs() < 0.024 {
+                r = 195.0;
+                g = 248.0;
+                b = 255.0;
+            }
+            let vig = 1.0 - edge_dist * edge_dist * 0.28;
+            let idx = ((y * w + x) * 4) as usize;
+            data[idx] = (r * vig).clamp(0.0, 255.0) as u8;
+            data[idx + 1] = (g * vig).clamp(0.0, 255.0) as u8;
+            data[idx + 2] = (b * vig).clamp(0.0, 255.0) as u8;
+            data[idx + 3] = 255;
+        }
+    }
+
+    make_repeating_srgb_image(w, h, data)
+}
+
+fn make_repeating_srgb_image(w: u32, h: u32, data: Vec<u8>) -> Image {
     let mut image = Image::new(
         Extent3d {
             width: w,
@@ -132,7 +292,7 @@ pub fn make_arena_deck_texture() -> Image {
     image
 }
 
-/// Companion tangent-space normal map (512x512 linear) matching `make_arena_deck_texture()`.
+/// Companion tangent-space normal map (512x512 linear) matching the PCB system-bus conduit deck.
 pub fn make_arena_deck_normal_map() -> Image {
     let w = 512_u32;
     let h = 512_u32;
@@ -141,40 +301,41 @@ pub fn make_arena_deck_normal_map() -> Image {
     for y in 0..h {
         for x in 0..w {
             let u = x as f32 / w as f32;
-            let tile_x = x % 64;
-            let tile_y = y % 64;
-            let mut hv = 0.62_f32;
-            if tile_x < 2 || tile_y < 2 || tile_x >= 63 || tile_y >= 63 {
-                hv = 0.14;
-            } else if tile_x == 2 || tile_y == 2 || tile_x == 62 || tile_y == 62 {
+            let tx = x % 64;
+            let ty = y % 64;
+            let mut hv = 0.60_f32;
+            if tx < 2 || ty < 2 || tx >= 63 || ty >= 63 {
+                hv = 0.12;
+            } else if tx == 2 || ty == 2 || tx == 62 || ty == 62 {
                 hv = 0.44;
+            } else if (ty == 16 || ty == 32 || ty == 48) && (tx > 6 && tx < 58) {
+                hv = 0.72;
             }
-            let bx = (tile_x as i32 - 8).abs().min((tile_x as i32 - 56).abs());
-            let by = (tile_y as i32 - 8).abs().min((tile_y as i32 - 56).abs());
-            let bolt_d2 = bx * bx + by * by;
-            if bolt_d2 <= 6 {
-                hv = 0.88;
-            } else if bolt_d2 <= 10 {
-                hv = 0.36;
+            let vx = (tx as i32 - 8).abs().min((tx as i32 - 56).abs());
+            let vy = (ty as i32 - 8).abs().min((ty as i32 - 56).abs());
+            let via_d2 = vx * vx + vy * vy;
+            if via_d2 <= 5 {
+                hv = 0.08;
+            } else if via_d2 <= 12 {
+                hv = 0.86;
             }
             let edge_dist = (u - 0.5).abs() * 2.0;
             if edge_dist > 0.80 && (y % 8) < 3 {
-                hv -= 0.18;
+                hv -= 0.22;
             }
             let cx = (u - 0.5).abs();
             let chev_y = ((y + 24) % 128) as f32 / 128.0;
-            let chev_band = (chev_y - (0.28 + cx * 2.1)).abs();
-            if cx < 0.16 && chev_band < 0.038 {
-                hv = 0.82;
+            if cx < 0.14 && (chev_y - (0.30 + cx * 2.1)).abs() < 0.028 {
+                hv = 0.84;
             }
             height[(y * w + x) as usize] = hv;
         }
     }
 
-    heightfield_to_normal_image(w, h, &height, 3.4)
+    heightfield_to_normal_image(w, h, &height, 3.6)
 }
 
-/// Companion metallic-roughness map (512x512 linear: G=roughness, B=metallic) for the arena deck.
+/// Companion metallic-roughness map (512x512 linear: G=roughness, B=metallic) for the PCB bus deck.
 pub fn make_arena_deck_mr_map() -> Image {
     let w = 512_u32;
     let h = 512_u32;
@@ -183,23 +344,31 @@ pub fn make_arena_deck_mr_map() -> Image {
     for y in 0..h {
         for x in 0..w {
             let u = x as f32 / w as f32;
-            let tile_x = x % 64;
-            let tile_y = y % 64;
-            let is_seam = tile_x < 2 || tile_y < 2 || tile_x >= 63 || tile_y >= 63;
+            let tx = x % 64;
+            let ty = y % 64;
+            let is_seam = tx < 2 || ty < 2 || tx >= 63 || ty >= 63;
             let checker = ((x / 64) + (y / 64)) % 2 == 0;
-            let near_track = (u - 0.14).abs() < 0.013 || (u - 0.86).abs() < 0.013;
+            let vx = (tx as i32 - 8).abs().min((tx as i32 - 56).abs());
+            let vy = (ty as i32 - 8).abs().min((ty as i32 - 56).abs());
+            let on_via_ring = vx * vx + vy * vy > 5 && vx * vx + vy * vy <= 12;
+            let on_rail = (u - 0.14).abs() < 0.011
+                || (u - 0.18).abs() < 0.005
+                || (u - 0.82).abs() < 0.005
+                || (u - 0.86).abs() < 0.011;
             let cx = (u - 0.5).abs();
             let chev_y = ((y + 24) % 128) as f32 / 128.0;
-            let on_chev = cx < 0.16 && (chev_y - (0.28 + cx * 2.1)).abs() < 0.038;
+            let on_chev = cx < 0.14 && (chev_y - (0.30 + cx * 2.1)).abs() < 0.028;
 
             let (rough, metal) = if is_seam {
-                (0.86_f32, 0.12_f32)
-            } else if (near_track && (y % 64) < 42) || on_chev {
-                (0.14, 0.65)
+                (0.88_f32, 0.10_f32)
+            } else if on_via_ring {
+                (0.18, 0.92)
+            } else if on_rail || on_chev {
+                (0.12, 0.72)
             } else if checker {
-                (0.36, 0.42)
+                (0.32, 0.48)
             } else {
-                (0.46, 0.30)
+                (0.42, 0.36)
             };
 
             let idx = ((y * w + x) * 4) as usize;

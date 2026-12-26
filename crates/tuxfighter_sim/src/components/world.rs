@@ -148,10 +148,22 @@ impl WaveDirector {
     }
 }
 
-/// Solid armored `iptables` barricade inside the lane: BLOCKS player shots (unlike translucent
+/// Biome- and stage-specific destructible obstacle archetypes with unique breach effects.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum ObstacleKind {
+    #[default]
+    FirewallBarricade,
+    CryoCoolerRack,
+    LaserPrismWall,
+    ContainerBulkhead,
+    QuantumCipherPylon,
+}
+
+/// Solid armored barricade inside the lane: BLOCKS player shots (unlike translucent
 /// pass-through Gates) and can be destroyed by focused fire with a live 3D HP bar & shatter VFX!
 #[derive(Component, Debug, Clone)]
 pub struct LaneObstacle {
+    pub kind: ObstacleKind,
     pub half_extents: Vec2,
     pub origin_x: f32,
     pub sway_amplitude: f32,

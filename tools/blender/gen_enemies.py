@@ -751,8 +751,445 @@ def build_boss_root2shell_overlord():
     export_glb(os.path.join(OUT_DIR, "boss_root2shell_overlord.glb"), [arm, mesh])
 
 
+def build_fork_bomb_imp():
+    """Hunched orange-crimson gremlin with forked horns holding a pulsing fuse bomb."""
+    reset_scene()
+    m_skin = make_pbr_mat(
+        "ImpOrange", (0.94, 0.28, 0.12, 1.0), metallic=0.18, roughness=0.40, coat=0.35,
+        surface="chitin_scale", normal_strength=0.55, uv_scale=2.2,
+    )
+    m_dark = make_pbr_mat(
+        "ImpChar", (0.14, 0.11, 0.13, 1.0), metallic=0.68, roughness=0.34,
+        surface="armor_panel", normal_strength=0.50, uv_scale=2.2,
+    )
+    m_horn = make_pbr_mat("ImpHorn", (0.96, 0.88, 0.68, 1.0), roughness=0.36)
+    m_glow = make_pbr_mat(
+        "ImpFuse", (1.0, 0.66, 0.10, 1.0),
+        emission_rgba=(1.0, 0.58, 0.08, 1.0), emission_strength=3.6,
+    )
+    arm = create_armature("ForkBombImp", [
+        ("body", (0, 0, 0.28), (0, -0.06, 0.82), None),
+        ("leg_l", (-0.18, 0, 0.30), (-0.20, 0, 0.04), "body"),
+        ("leg_r", (0.18, 0, 0.30), (0.20, 0, 0.04), "body"),
+        ("arm_l", (-0.30, -0.04, 0.62), (-0.36, -0.32, 0.56), "body"),
+        ("arm_r", (0.30, -0.04, 0.62), (0.36, -0.32, 0.56), "body"),
+    ])
+    parts = [
+        (add_sphere("Torso", (0, 0.04, 0.52), (0.32, 0.28, 0.30), m_skin, 16, 12, rot=(0.24, 0, 0)), "body"),
+        (add_beveled_box("Vest", (0, 0.08, 0.56), (0.50, 0.34, 0.24), m_dark, rot=(0.22, 0, 0), bevel_width=0.04), "body"),
+        (add_sphere("Head", (0, -0.14, 0.86), (0.27, 0.24, 0.24), m_skin, 16, 12), "body"),
+        (add_sphere("EyeL", (-0.11, -0.34, 0.89), (0.068, 0.045, 0.055), m_glow, 10, 8), "body"),
+        (add_sphere("EyeR", (0.11, -0.34, 0.89), (0.068, 0.045, 0.055), m_glow, 10, 8), "body"),
+        # Forked horns (signature silhouette!)
+        (add_curved_tube("HornL", [(-0.18, -0.10, 1.00), (-0.34, -0.06, 1.24), (-0.42, -0.14, 1.44)], [0.065, 0.042, 0.012], m_horn, verts=8), "body"),
+        (add_curved_tube("HornLProng", [(-0.28, -0.08, 1.18), (-0.22, -0.18, 1.38)], [0.036, 0.010], m_horn, verts=7), "body"),
+        (add_curved_tube("HornR", [(0.18, -0.10, 1.00), (0.34, -0.06, 1.24), (0.42, -0.14, 1.44)], [0.065, 0.042, 0.012], m_horn, verts=8), "body"),
+        (add_curved_tube("HornRProng", [(0.28, -0.08, 1.18), (0.22, -0.18, 1.38)], [0.036, 0.010], m_horn, verts=7), "body"),
+        # Pulsing fuse bomb held in front by both arms
+        (add_sphere("Bomb", (0, -0.38, 0.56), (0.21, 0.21, 0.21), m_dark, 14, 10), "body"),
+        (add_torus("BombBand", (0, -0.38, 0.56), 0.215, 0.025, m_glow, major_seg=18, minor_seg=6), "body"),
+        (add_cylinder("BombCap", (0, -0.38, 0.77), 0.065, 0.06, m_dark, verts=10), "body"),
+        (add_sphere("Spark", (0, -0.44, 0.89), (0.075, 0.075, 0.075), m_glow, 10, 8), "body"),
+        (add_capsule("LegL", (-0.18, 0.0, 0.17), 0.095, 0.22, m_dark, verts=10), "leg_l"),
+        (add_capsule("LegR", (0.18, 0.0, 0.17), 0.095, 0.22, m_dark, verts=10), "leg_r"),
+        (add_capsule("ArmL", (-0.28, -0.22, 0.58), 0.075, 0.28, m_skin, verts=10, rot=(1.25, 0, -0.38)), "arm_l"),
+        (add_capsule("ArmR", (0.28, -0.22, 0.58), 0.075, 0.28, m_skin, verts=10, rot=(1.25, 0, 0.38)), "arm_r"),
+    ]
+    mesh = bind_parts_to_bones(arm, parts)
+    add_walk_anims(arm, stride_amp=0.68, bob_amp=0.12)
+    export_glb(os.path.join(OUT_DIR, "fork_bomb_imp.glb"), [arm, mesh])
+
+
+def build_crypto_miner_rig():
+    """Quadrupedal industrial GPU-rack walker with spinning amber fans, copper pipes & twin cannons."""
+    reset_scene()
+    m_frame = make_pbr_mat(
+        "MinerSteel", (0.16, 0.18, 0.23, 1.0), metallic=0.84, roughness=0.32,
+        surface="armor_panel", normal_strength=0.65, uv_scale=2.2,
+    )
+    m_copper = make_pbr_mat(
+        "MinerCopper", (0.86, 0.48, 0.20, 1.0), metallic=0.88, roughness=0.24,
+        surface="brushed_metal", normal_strength=0.45, uv_scale=2.0,
+    )
+    m_amber = make_pbr_mat(
+        "MinerAmber", (1.0, 0.72, 0.10, 1.0),
+        emission_rgba=(1.0, 0.68, 0.08, 1.0), emission_strength=3.0,
+    )
+    m_dark = make_pbr_mat("MinerDark", (0.09, 0.10, 0.14, 1.0), metallic=0.78, roughness=0.38)
+    arm = create_armature("CryptoMinerRig", [
+        ("body", (0, 0, 0.48), (0, 0, 1.10), None),
+        ("leg_l", (-0.48, -0.32, 0.48), (-0.64, -0.44, 0.04), "body"),
+        ("leg_r", (0.48, -0.32, 0.48), (0.64, -0.44, 0.04), "body"),
+        ("leg_bl", (-0.48, 0.34, 0.48), (-0.64, 0.46, 0.04), "body"),
+        ("leg_br", (0.48, 0.34, 0.48), (0.64, 0.46, 0.04), "body"),
+        ("arm_l", (-0.54, -0.10, 0.96), (-0.54, -0.68, 0.96), "body"),
+        ("arm_r", (0.54, -0.10, 0.96), (0.54, -0.68, 0.96), "body"),
+        ("spin", (0, -0.50, 0.74), (0, -0.58, 0.74), "body"),
+    ])
+    parts = [
+        (add_beveled_box("Chassis", (0, 0, 0.72), (0.98, 0.88, 0.56), m_frame, bevel_width=0.06), "body"),
+        (add_beveled_box("TopRack", (0, 0.08, 1.06), (0.86, 0.62, 0.24), m_dark, bevel_width=0.04), "body"),
+        # 3 front GPU intake housings + spinning fan hub
+        (add_torus("FanRingC", (0, -0.46, 0.74), 0.16, 0.032, m_amber, major_seg=16, minor_seg=6, rot=(math.pi * 0.5, 0, 0)), "body"),
+        (add_torus("FanRingL", (-0.34, -0.46, 0.74), 0.13, 0.028, m_copper, major_seg=14, minor_seg=6, rot=(math.pi * 0.5, 0, 0)), "body"),
+        (add_torus("FanRingR", (0.34, -0.46, 0.74), 0.13, 0.028, m_copper, major_seg=14, minor_seg=6, rot=(math.pi * 0.5, 0, 0)), "body"),
+        (add_gear("FanBladeC", (0, -0.49, 0.74), 0.135, 0.055, 6, 0.06, m_amber, rot=(math.pi * 0.5, 0, 0)), "spin"),
+        # Copper heatpipes arching over chassis
+        (add_curved_tube("PipeL", [(-0.28, -0.24, 1.18), (-0.28, 0.08, 1.38), (-0.28, 0.42, 1.02)], [0.055, 0.055, 0.055], m_copper, verts=8), "body"),
+        (add_curved_tube("PipeR", [(0.28, -0.24, 1.18), (0.28, 0.08, 1.38), (0.28, 0.42, 1.02)], [0.055, 0.055, 0.055], m_copper, verts=8), "body"),
+        # Twin dorsal breaker cannons
+        (add_cylinder("CanL", (-0.54, -0.42, 0.96), 0.085, 0.62, m_copper, verts=12, rot=(math.pi * 0.5, 0, 0)), "arm_l"),
+        (add_sphere("MuzL", (-0.54, -0.74, 0.96), (0.065, 0.065, 0.065), m_amber, 8, 6), "arm_l"),
+        (add_cylinder("CanR", (0.54, -0.42, 0.96), 0.085, 0.62, m_copper, verts=12, rot=(math.pi * 0.5, 0, 0)), "arm_r"),
+        (add_sphere("MuzR", (0.54, -0.74, 0.96), (0.065, 0.065, 0.065), m_amber, 8, 6), "arm_r"),
+        # 4 heavy mechanical legs
+        (add_capsule("LegFL", (-0.56, -0.36, 0.28), 0.11, 0.36, m_dark, verts=10, rot=(0.24, -0.28, 0)), "leg_l"),
+        (add_capsule("LegFR", (0.56, -0.36, 0.28), 0.11, 0.36, m_dark, verts=10, rot=(0.24, 0.28, 0)), "leg_r"),
+        (add_capsule("LegBL", (-0.56, 0.38, 0.28), 0.11, 0.36, m_dark, verts=10, rot=(-0.24, -0.28, 0)), "leg_bl"),
+        (add_capsule("LegBR", (0.56, 0.38, 0.28), 0.11, 0.36, m_dark, verts=10, rot=(-0.24, 0.28, 0)), "leg_br"),
+    ]
+    mesh = bind_parts_to_bones(arm, parts)
+    add_walk_anims(arm, stride_amp=0.45, bob_amp=0.07, four_leg=True, spinner=True)
+    export_glb(os.path.join(OUT_DIR, "crypto_miner_rig.glb"), [arm, mesh])
+
+
+def build_ransomware_warden():
+    """Tall obsidian-gold cloaked warden with rotating cipher-wheel halo and key-halberd."""
+    reset_scene()
+    m_obs = make_pbr_mat(
+        "WardenObs", (0.10, 0.09, 0.16, 1.0), metallic=0.76, roughness=0.26, coat=0.55,
+        surface="armor_panel", normal_strength=0.65, uv_scale=2.2,
+    )
+    m_gold = make_pbr_mat(
+        "WardenGold", (0.98, 0.78, 0.18, 1.0), metallic=0.92, roughness=0.18,
+        surface="brushed_metal", normal_strength=0.40, uv_scale=2.0,
+    )
+    m_glow = make_pbr_mat(
+        "WardenGlow", (1.0, 0.62, 0.12, 1.0),
+        emission_rgba=(1.0, 0.62, 0.12, 1.0), emission_strength=3.2,
+    )
+    arm = create_armature("RansomwareWarden", [
+        ("body", (0, 0, 0.40), (0, 0, 1.55), None),
+        ("leg_l", (-0.18, 0, 0.42), (-0.18, 0, 0.02), "body"),
+        ("leg_r", (0.18, 0, 0.42), (0.18, 0, 0.02), "body"),
+        ("arm_l", (-0.42, 0, 1.18), (-0.52, -0.34, 0.90), "body"),
+        ("arm_r", (0.42, 0, 1.18), (0.54, -0.36, 0.92), "body"),
+        ("spin", (0, 0.28, 1.38), (0, 0.36, 1.38), "body"),
+    ])
+    cloak_profile = [(0.52, 0.06), (0.44, 0.46), (0.36, 0.92), (0.42, 1.18), (0.22, 1.34)]
+    parts = [
+        (add_lathe("Cloak", (0, 0, 0.0), cloak_profile, m_obs, verts=16), "body"),
+        (add_beveled_box("PauldronL", (-0.42, 0, 1.24), (0.32, 0.36, 0.22), m_gold, rot=(0, -0.32, 0), bevel_width=0.04), "body"),
+        (add_beveled_box("PauldronR", (0.42, 0, 1.24), (0.32, 0.36, 0.22), m_gold, rot=(0, 0.32, 0), bevel_width=0.04), "body"),
+        (add_faceted_crystal("LockCore", (0, -0.38, 0.94), 0.14, 0.32, m_glow, sides=6), "body"),
+        (add_sphere("Hood", (0, -0.02, 1.50), (0.28, 0.30, 0.28), m_obs, 16, 12), "body"),
+        (add_beveled_box("Visor", (0, -0.26, 1.50), (0.36, 0.08, 0.09), m_glow, bevel_width=0.02), "body"),
+        # Rotating cipher-wheel halo behind shoulders
+        (add_gear("CipherWheel", (0, 0.32, 1.38), 0.72, 0.50, 10, 0.09, m_gold, rot=(math.pi * 0.5, 0, 0)), "spin"),
+        (add_torus("CipherGlow", (0, 0.32, 1.38), 0.58, 0.032, m_glow, major_seg=22, minor_seg=6, rot=(math.pi * 0.5, 0, 0)), "spin"),
+        # Key-halberd carried in right arm
+        (add_cylinder("Staff", (0.56, -0.28, 1.02), 0.042, 1.72, m_gold, verts=10), "arm_r"),
+        (add_torus("KeyBow", (0.56, -0.28, 1.94), 0.16, 0.036, m_glow, major_seg=16, minor_seg=6, rot=(math.pi * 0.5, 0, 0)), "arm_r"),
+        (add_beveled_box("KeyBlade", (0.56, -0.44, 1.62), (0.06, 0.28, 0.26), m_gold, bevel_width=0.015), "arm_r"),
+        (add_capsule("ArmL", (-0.44, -0.14, 0.96), 0.095, 0.38, m_obs, verts=10, rot=(0.65, 0, -0.20)), "arm_l"),
+        (add_capsule("LegL", (-0.18, 0, 0.20), 0.10, 0.28, m_obs, verts=8), "leg_l"),
+        (add_capsule("LegR", (0.18, 0, 0.20), 0.10, 0.28, m_obs, verts=8), "leg_r"),
+    ]
+    mesh = bind_parts_to_bones(arm, parts)
+    add_walk_anims(arm, stride_amp=0.38, bob_amp=0.05, spinner=True)
+    export_glb(os.path.join(OUT_DIR, "ransomware_warden.glb"), [arm, mesh])
+
+
+def build_packet_siphon():
+    """Hovering cobalt-violet manta-leech with articulated fiber-optic wings & siphon mouth."""
+    reset_scene()
+    m_body = make_pbr_mat(
+        "SiphonCobalt", (0.18, 0.20, 0.62, 1.0), metallic=0.58, roughness=0.22, coat=0.65,
+        surface="chitin_scale", normal_strength=0.55, uv_scale=2.2,
+    )
+    m_violet = make_pbr_mat(
+        "SiphonViolet", (0.64, 0.22, 0.98, 1.0),
+        emission_rgba=(0.64, 0.22, 0.98, 1.0), emission_strength=2.8,
+    )
+    m_cyan = make_pbr_mat(
+        "SiphonCyan", (0.18, 0.92, 1.0, 1.0),
+        emission_rgba=(0.18, 0.92, 1.0, 1.0), emission_strength=2.6,
+    )
+    arm = create_armature("PacketSiphon", [
+        ("body", (0, 0, 0.20), (0, -0.45, 0.25), None),
+        ("wing_l", (-0.28, 0.0, 0.22), (-1.05, 0.18, 0.28), "body"),
+        ("wing_r", (0.28, 0.0, 0.22), (1.05, 0.18, 0.28), "body"),
+    ])
+    wing_pts = [(0.0, 0.28), (0.58, 0.16), (0.96, -0.22), (0.44, -0.34), (0.0, -0.22)]
+    parts = [
+        (add_sphere("Mantle", (0, 0.0, 0.20), (0.36, 0.62, 0.20), m_body, 18, 12), "body"),
+        (add_cone("Mouth", (0, -0.62, 0.18), 0.16, 0.08, 0.28, m_cyan, verts=12, rot=(math.pi * 0.5, 0, 0)), "body"),
+        (add_sphere("Core", (0, 0.02, 0.34), (0.16, 0.28, 0.10), m_violet, 12, 8), "body"),
+        (add_curved_tube("Tail1", [(0, 0.52, 0.18), (-0.10, 0.92, 0.14), (0.04, 1.28, 0.20)], [0.07, 0.042, 0.014], m_body, verts=8), "body"),
+        (add_curved_tube("Tail2", [(0, 0.52, 0.18), (0.12, 0.88, 0.22), (-0.06, 1.20, 0.14)], [0.055, 0.032, 0.012], m_violet, verts=8), "body"),
+        (add_extruded_plate("WingL", (-0.28, 0.02, 0.22), wing_pts, 0.06, m_body, rot=(0, 0, math.pi), bevel_width=0.016), "wing_l"),
+        (add_beveled_box("VeinL", (-0.62, -0.02, 0.26), (0.64, 0.06, 0.04), m_cyan, rot=(0, 0, 0.22), bevel_width=0.01), "wing_l"),
+        (add_extruded_plate("WingR", (0.28, 0.02, 0.22), wing_pts, 0.06, m_body, bevel_width=0.016), "wing_r"),
+        (add_beveled_box("VeinR", (0.62, -0.02, 0.26), (0.64, 0.06, 0.04), m_cyan, rot=(0, 0, -0.22), bevel_width=0.01), "wing_r"),
+    ]
+    mesh = bind_parts_to_bones(arm, parts)
+    add_fly_anims(arm, flap_amp=0.46)
+    export_glb(os.path.join(OUT_DIR, "packet_siphon.glb"), [arm, mesh])
+
+
+def build_zero_day_specter():
+    """Hovering fractured chrome-cyan phantom assassin with split visor & dagger wings."""
+    reset_scene()
+    m_chrome = make_pbr_mat(
+        "SpecChrome", (0.72, 0.84, 0.94, 1.0), metallic=0.94, roughness=0.14,
+        surface="crystal_facet", normal_strength=0.65, uv_scale=2.2,
+    )
+    m_dark = make_pbr_mat("SpecObs", (0.08, 0.12, 0.18, 1.0), metallic=0.80, roughness=0.28)
+    m_cyan = make_pbr_mat(
+        "SpecCyan", (0.14, 0.96, 1.0, 1.0),
+        emission_rgba=(0.14, 0.96, 1.0, 1.0), emission_strength=3.8,
+    )
+    arm = create_armature("ZeroDaySpecter", [
+        ("body", (0, 0, 0.18), (0, 0, 1.25), None),
+        ("wing_l", (-0.28, 0.10, 0.86), (-0.98, 0.22, 1.02), "body"),
+        ("wing_r", (0.28, 0.10, 0.86), (0.98, 0.22, 1.02), "body"),
+    ])
+    parts = [
+        (add_faceted_crystal("Torso", (0, 0, 0.72), 0.34, 0.96, m_dark, sides=6), "body"),
+        (add_faceted_crystal("ChestShard", (0, -0.26, 0.82), 0.14, 0.36, m_cyan, sides=4), "body"),
+        (add_faceted_crystal("Mask", (0, -0.10, 1.28), 0.24, 0.44, m_chrome, sides=5), "body"),
+        # Split cyan visor blades
+        (add_beveled_box("VisorL", (-0.11, -0.28, 1.29), (0.16, 0.05, 0.055), m_cyan, rot=(0, 0.24, 0), bevel_width=0.01), "body"),
+        (add_beveled_box("VisorR", (0.11, -0.28, 1.25), (0.16, 0.05, 0.055), m_cyan, rot=(0, -0.24, 0), bevel_width=0.01), "body"),
+        # Floating dagger-wing shards
+        (add_faceted_crystal("DagL1", (-0.58, 0.14, 1.00), 0.11, 0.78, m_chrome, sides=4, rot=(0.25, -0.85, 0)), "wing_l"),
+        (add_faceted_crystal("DagL2", (-0.82, 0.18, 0.70), 0.08, 0.60, m_cyan, sides=4, rot=(0.15, -1.05, 0)), "wing_l"),
+        (add_faceted_crystal("DagR1", (0.58, 0.14, 1.00), 0.11, 0.78, m_chrome, sides=4, rot=(0.25, 0.85, 0)), "wing_r"),
+        (add_faceted_crystal("DagR2", (0.82, 0.18, 0.70), 0.08, 0.60, m_cyan, sides=4, rot=(0.15, 1.05, 0)), "wing_r"),
+    ]
+    mesh = bind_parts_to_bones(arm, parts)
+    add_fly_anims(arm, flap_amp=0.38)
+    export_glb(os.path.join(OUT_DIR, "zero_day_specter.glb"), [arm, mesh])
+
+
+def build_botnet_hive_node():
+    """Hovering hexagonal C2 saucer with spinning antenna array & 3 underslung drone pods."""
+    reset_scene()
+    m_hull = make_pbr_mat(
+        "HiveSteel", (0.18, 0.22, 0.29, 1.0), metallic=0.84, roughness=0.28,
+        surface="armor_panel", normal_strength=0.65, uv_scale=2.0,
+    )
+    m_mag = make_pbr_mat(
+        "HiveGlow", (1.0, 0.28, 0.42, 1.0),
+        emission_rgba=(1.0, 0.28, 0.42, 1.0), emission_strength=3.0,
+    )
+    m_trim = make_pbr_mat("HiveTrim", (0.64, 0.74, 0.88, 1.0), metallic=0.90, roughness=0.20)
+    arm = create_armature("BotnetHiveNode", [
+        ("body", (0, 0, 0.18), (0, 0, 0.90), None),
+        ("wing_l", (-0.55, 0, 0.50), (-1.05, 0, 0.52), "body"),
+        ("wing_r", (0.55, 0, 0.50), (1.05, 0, 0.52), "body"),
+        ("spin", (0, 0, 0.82), (0, 0, 1.38), "body"),
+    ])
+    parts = [
+        (add_cylinder("Saucer", (0, 0, 0.54), 0.78, 0.30, m_hull, verts=6, bevel_width=0.05), "body"),
+        (add_cylinder("Dome", (0, 0, 0.76), 0.42, 0.22, m_trim, verts=12, bevel_width=0.03), "body"),
+        (add_torus("RimGlow", (0, 0, 0.54), 0.78, 0.048, m_mag, major_seg=24, minor_seg=6), "body"),
+        (add_beveled_box("FinL", (-0.86, 0, 0.54), (0.42, 0.28, 0.10), m_hull, bevel_width=0.02), "wing_l"),
+        (add_beveled_box("FinR", (0.86, 0, 0.54), (0.42, 0.28, 0.10), m_hull, bevel_width=0.02), "wing_r"),
+        # Spinning C2 antenna mast & 3 broadcast arms
+        (add_cylinder("Mast", (0, 0, 1.08), 0.065, 0.58, m_trim, verts=10), "spin"),
+        (add_sphere("MastOrb", (0, 0, 1.40), (0.13, 0.13, 0.13), m_mag, 10, 8), "spin"),
+    ]
+    for i in range(3):
+        a = i * math.tau / 3.0
+        ca, sa = math.cos(a), math.sin(a)
+        parts.append((add_sphere(f"Pod{i}", (ca * 0.46, sa * 0.46, 0.28), (0.17, 0.17, 0.15), m_hull, 10, 8), "body"))
+        parts.append((add_sphere(f"PodEye{i}", (ca * 0.46, sa * 0.46 - 0.13, 0.26), (0.06, 0.06, 0.06), m_mag, 8, 6), "body"))
+        parts.append((add_beveled_box(f"Dish{i}", (ca * 0.36, sa * 0.36, 1.02), (0.58, 0.06, 0.06), m_trim, rot=(0, 0, a), bevel_width=0.01), "spin"))
+    mesh = bind_parts_to_bones(arm, parts)
+    add_fly_anims(arm, flap_amp=0.14, has_rotor=True)
+    export_glb(os.path.join(OUT_DIR, "botnet_hive_node.glb"), [arm, mesh])
+
+
+def build_buffer_overflow_ram():
+    """Massive armored crimson-steel battering bull-ram with wedge-horns & twin rear thrusters."""
+    reset_scene()
+    m_armor = make_pbr_mat(
+        "RamCrimson", (0.76, 0.12, 0.16, 1.0), metallic=0.68, roughness=0.26, coat=0.50,
+        surface="armor_panel", normal_strength=0.72, uv_scale=2.0,
+    )
+    m_dark = make_pbr_mat(
+        "RamSteel", (0.14, 0.15, 0.20, 1.0), metallic=0.86, roughness=0.30,
+        surface="brushed_metal", normal_strength=0.55, uv_scale=2.2,
+    )
+    m_horn = make_pbr_mat("RamChrome", (0.84, 0.88, 0.94, 1.0), metallic=0.92, roughness=0.18)
+    m_glow = make_pbr_mat(
+        "RamHeat", (1.0, 0.46, 0.08, 1.0),
+        emission_rgba=(1.0, 0.46, 0.08, 1.0), emission_strength=3.6,
+    )
+    arm = create_armature("BufferOverflowRam", [
+        ("body", (0, 0, 0.44), (0, -0.35, 0.90), None),
+        ("leg_l", (-0.48, -0.36, 0.46), (-0.52, -0.40, 0.04), "body"),
+        ("leg_r", (0.48, -0.36, 0.46), (0.52, -0.40, 0.04), "body"),
+        ("leg_bl", (-0.46, 0.42, 0.46), (-0.50, 0.44, 0.04), "body"),
+        ("leg_br", (0.46, 0.42, 0.46), (0.50, 0.44, 0.04), "body"),
+        ("arm_l", (-0.56, -0.62, 0.72), (-0.64, -1.04, 0.76), "body"),
+        ("arm_r", (0.56, -0.62, 0.72), (0.64, -1.04, 0.76), "body"),
+    ])
+    parts = [
+        (add_beveled_box("Hull", (0, 0.04, 0.72), (0.98, 1.18, 0.66), m_armor, bevel_width=0.08), "body"),
+        (add_beveled_box("Wedge", (0, -0.66, 0.68), (0.86, 0.44, 0.50), m_dark, rot=(0.35, 0, 0), bevel_width=0.06), "body"),
+        (add_beveled_box("Grille", (0, -0.84, 0.70), (0.54, 0.12, 0.16), m_glow, bevel_width=0.02), "body"),
+        (add_beveled_box("Hump", (0, -0.14, 1.10), (0.82, 0.64, 0.28), m_dark, bevel_width=0.06), "body"),
+        # Twin rear thrusters
+        (add_cylinder("ThrustL", (-0.30, 0.74, 0.74), 0.17, 0.36, m_dark, verts=12, rot=(math.pi * 0.5, 0, 0)), "body"),
+        (add_sphere("FlameL", (-0.30, 0.94, 0.74), (0.14, 0.16, 0.14), m_glow, 10, 8), "body"),
+        (add_cylinder("ThrustR", (0.30, 0.74, 0.74), 0.17, 0.36, m_dark, verts=12, rot=(math.pi * 0.5, 0, 0)), "body"),
+        (add_sphere("FlameR", (0.30, 0.94, 0.74), (0.14, 0.16, 0.14), m_glow, 10, 8), "body"),
+        # Swept forward battering wedge-horns
+        (add_curved_tube("HornL", [(-0.46, -0.58, 0.78), (-0.68, -0.92, 0.80), (-0.42, -1.24, 0.88)], [0.13, 0.095, 0.024], m_horn, verts=8), "arm_l"),
+        (add_curved_tube("HornR", [(0.46, -0.58, 0.78), (0.68, -0.92, 0.80), (0.42, -1.24, 0.88)], [0.13, 0.095, 0.024], m_horn, verts=8), "arm_r"),
+        # 4 armored bull legs
+        (add_beveled_box("LegFL", (-0.50, -0.38, 0.24), (0.26, 0.30, 0.48), m_dark, bevel_width=0.04), "leg_l"),
+        (add_beveled_box("LegFR", (0.50, -0.38, 0.24), (0.26, 0.30, 0.48), m_dark, bevel_width=0.04), "leg_r"),
+        (add_beveled_box("LegBL", (-0.48, 0.42, 0.24), (0.24, 0.28, 0.48), m_dark, bevel_width=0.04), "leg_bl"),
+        (add_beveled_box("LegBR", (0.48, 0.42, 0.24), (0.24, 0.28, 0.48), m_dark, bevel_width=0.04), "leg_br"),
+    ]
+    mesh = bind_parts_to_bones(arm, parts)
+    add_walk_anims(arm, stride_amp=0.52, bob_amp=0.08, four_leg=True)
+    export_glb(os.path.join(OUT_DIR, "buffer_overflow_ram.glb"), [arm, mesh])
+
+
+def build_dns_poison_spore():
+    """Hovering toxic-lime and dark-indigo fungal satellite orb with dangling root cables."""
+    reset_scene()
+    m_cap = make_pbr_mat(
+        "SporeIndigo", (0.16, 0.12, 0.36, 1.0), metallic=0.35, roughness=0.36, coat=0.45,
+        surface="chitin_scale", normal_strength=0.60, uv_scale=2.2,
+    )
+    m_lime = make_pbr_mat(
+        "SporeLime", (0.42, 1.0, 0.18, 1.0),
+        emission_rgba=(0.42, 1.0, 0.18, 1.0), emission_strength=3.2,
+    )
+    m_dark = make_pbr_mat("SporeDark", (0.09, 0.10, 0.18, 1.0), metallic=0.72, roughness=0.32)
+    arm = create_armature("DnsPoisonSpore", [
+        ("body", (0, 0, 0.30), (0, 0, 1.05), None),
+        ("wing_l", (-0.42, 0, 0.68), (-0.88, 0, 0.72), "body"),
+        ("wing_r", (0.42, 0, 0.68), (0.88, 0, 0.72), "body"),
+    ])
+    parts = [
+        (add_organic_blob("Cap", (0, 0, 0.78), (0.56, 0.56, 0.42), m_cap, bumps=8, seed=17, amp=0.14), "body"),
+        (add_torus("Ring", (0, 0, 0.66), 0.54, 0.045, m_lime, major_seg=22, minor_seg=6), "body"),
+        (add_sphere("CoreEye", (0, -0.44, 0.64), (0.16, 0.12, 0.14), m_lime, 12, 8), "body"),
+        (add_beveled_box("DishL", (-0.72, 0, 0.78), (0.38, 0.24, 0.08), m_dark, rot=(0, 0.32, 0), bevel_width=0.015), "wing_l"),
+        (add_beveled_box("DishR", (0.72, 0, 0.78), (0.38, 0.24, 0.08), m_dark, rot=(0, -0.32, 0), bevel_width=0.015), "wing_r"),
+    ]
+    for i in range(5):
+        a = i * math.tau / 5.0
+        ca, sa = math.cos(a), math.sin(a)
+        parts.append((add_sphere(f"Pustule{i}", (ca * 0.42, sa * 0.42, 0.96), (0.10, 0.10, 0.09), m_lime, 8, 6), "body"))
+        parts.append((add_curved_tube(
+            f"Root{i}",
+            [(ca * 0.24, sa * 0.24, 0.52), (ca * 0.30, sa * 0.30, 0.24), (ca * 0.18, sa * 0.18, -0.02)],
+            [0.055, 0.036, 0.016], m_dark, verts=7,
+        ), "body"))
+    mesh = bind_parts_to_bones(arm, parts)
+    add_fly_anims(arm, flap_amp=0.22)
+    export_glb(os.path.join(OUT_DIR, "dns_poison_spore.glb"), [arm, mesh])
+
+
+def build_boss_kernel_vortex():
+    """Towering biomechanical gyroscopic singularity boss with 3 angled razor rings & crimson core."""
+    reset_scene()
+    m_obs = make_pbr_mat(
+        "VortexObs", (0.09, 0.08, 0.15, 1.0), metallic=0.86, roughness=0.22, coat=0.60,
+        surface="armor_panel", normal_strength=0.72, uv_scale=1.8,
+    )
+    m_gold = make_pbr_mat(
+        "VortexGold", (0.98, 0.78, 0.22, 1.0), metallic=0.92, roughness=0.18,
+        surface="brushed_metal", normal_strength=0.45, uv_scale=2.0,
+    )
+    m_core = make_pbr_mat(
+        "VortexRed", (1.0, 0.16, 0.34, 1.0),
+        emission_rgba=(1.0, 0.16, 0.34, 1.0), emission_strength=4.2,
+    )
+    arm = create_armature("KernelVortex", [
+        ("body", (0, 0, 0.55), (0, 0, 1.65), None),
+        ("wing_l", (-0.85, 0, 1.25), (-1.75, 0.15, 1.45), "body"),
+        ("wing_r", (0.85, 0, 1.25), (1.75, 0.15, 1.45), "body"),
+        ("spin", (0, 0, 1.25), (0, 0, 2.05), "body"),
+    ])
+    parts = [
+        (add_sphere("Singularity", (0, 0, 1.25), (0.56, 0.56, 0.56), m_core, 20, 14), "body"),
+        (add_torus("Ring1", (0, 0, 1.25), 0.96, 0.10, m_obs, major_seg=28, minor_seg=8, rot=(0.45, 0.25, 0)), "spin"),
+        (add_torus("Ring2", (0, 0, 1.25), 1.24, 0.085, m_gold, major_seg=28, minor_seg=8, rot=(-0.55, 0.65, 0)), "spin"),
+        (add_torus("Ring3", (0, 0, 1.25), 1.48, 0.07, m_core, major_seg=28, minor_seg=6, rot=(1.15, -0.30, 0)), "body"),
+        (add_faceted_crystal("CrownL", (-1.18, 0.0, 1.38), 0.22, 1.05, m_obs, sides=5, rot=(0.2, -0.55, 0)), "wing_l"),
+        (add_faceted_crystal("CrownR", (1.18, 0.0, 1.38), 0.22, 1.05, m_obs, sides=5, rot=(0.2, 0.55, 0)), "wing_r"),
+        (add_beveled_box("BladeL", (-1.52, -0.06, 1.22), (0.62, 0.14, 0.28), m_gold, rot=(0, -0.35, 0), bevel_width=0.03), "wing_l"),
+        (add_beveled_box("BladeR", (1.52, -0.06, 1.22), (0.62, 0.14, 0.28), m_gold, rot=(0, 0.35, 0), bevel_width=0.03), "wing_r"),
+        (add_faceted_crystal("Apex", (0, 0, 2.28), 0.20, 0.56, m_core, sides=6), "body"),
+        (add_faceted_crystal("BaseSpire", (0, 0, 0.28), 0.24, 0.56, m_obs, sides=6), "body"),
+    ]
+    mesh = bind_parts_to_bones(arm, parts)
+    add_fly_anims(arm, flap_amp=0.28, has_rotor=True)
+    export_glb(os.path.join(OUT_DIR, "boss_kernel_vortex.glb"), [arm, mesh])
+
+
+def build_boss_cloud_hydra():
+    """Massive 3-headed cyber-hydra mech rising from an armored server-cluster chassis."""
+    reset_scene()
+    m_hull = make_pbr_mat(
+        "HydraTeal", (0.12, 0.30, 0.44, 1.0), metallic=0.80, roughness=0.26, coat=0.55,
+        surface="circuit_glass", normal_strength=0.72, uv_scale=1.8,
+    )
+    m_dark = make_pbr_mat(
+        "HydraSteel", (0.10, 0.13, 0.20, 1.0), metallic=0.86, roughness=0.30,
+        surface="armor_panel", normal_strength=0.65, uv_scale=2.0,
+    )
+    m_gold = make_pbr_mat("HydraGold", (0.98, 0.78, 0.22, 1.0), metallic=0.90, roughness=0.20)
+    m_glow = make_pbr_mat(
+        "HydraGlow", (0.20, 0.96, 1.0, 1.0),
+        emission_rgba=(0.20, 0.96, 1.0, 1.0), emission_strength=3.6,
+    )
+    arm = create_armature("CloudHydra", [
+        ("body", (0, 0, 0.42), (0, 0, 1.30), None),
+        ("leg_l", (-0.72, -0.45, 0.48), (-0.98, -0.62, 0.04), "body"),
+        ("leg_r", (0.72, -0.45, 0.48), (0.98, -0.62, 0.04), "body"),
+        ("leg_bl", (-0.72, 0.50, 0.48), (-0.98, 0.66, 0.04), "body"),
+        ("leg_br", (0.72, 0.50, 0.48), (0.98, 0.66, 0.04), "body"),
+        ("arm_l", (-0.64, -0.30, 1.15), (-0.92, -0.95, 1.65), "body"),
+        ("arm_r", (0.64, -0.30, 1.15), (0.92, -0.95, 1.65), "body"),
+    ])
+    parts = [
+        (add_beveled_box("Chassis", (0, 0.06, 0.74), (1.38, 1.24, 0.68), m_hull, bevel_width=0.10), "body"),
+        (add_beveled_box("BackFin", (0, 0.54, 1.18), (0.24, 0.62, 0.72), m_gold, rot=(-0.25, 0, 0), bevel_width=0.04), "body"),
+        (add_torus("CoreRing", (0, -0.58, 0.74), 0.28, 0.055, m_glow, major_seg=20, minor_seg=6, rot=(math.pi * 0.5, 0, 0)), "body"),
+        # Center Hydra Neck + Head
+        (add_curved_tube("NeckC", [(0, -0.22, 1.05), (0, -0.36, 1.65), (0, -0.78, 1.98)], [0.24, 0.18, 0.14], m_dark, verts=10), "body"),
+        (add_beveled_box("HeadC", (0, -0.94, 1.98), (0.44, 0.56, 0.34), m_hull, bevel_width=0.06), "body"),
+        (add_beveled_box("VisorC", (0, -1.20, 2.02), (0.34, 0.08, 0.10), m_glow, bevel_width=0.02), "body"),
+        # Left Hydra Neck + Head (rigged to arm_l for lunging attack!)
+        (add_curved_tube("NeckL", [(-0.48, -0.18, 1.00), (-0.82, -0.44, 1.46), (-0.88, -0.82, 1.66)], [0.20, 0.15, 0.12], m_dark, verts=10), "arm_l"),
+        (add_beveled_box("HeadL", (-0.88, -0.98, 1.66), (0.38, 0.48, 0.28), m_hull, bevel_width=0.05), "arm_l"),
+        (add_beveled_box("VisorL", (-0.88, -1.20, 1.69), (0.28, 0.08, 0.09), m_glow, bevel_width=0.02), "arm_l"),
+        # Right Hydra Neck + Head (rigged to arm_r for lunging attack!)
+        (add_curved_tube("NeckR", [(0.48, -0.18, 1.00), (0.82, -0.44, 1.46), (0.88, -0.82, 1.66)], [0.20, 0.15, 0.12], m_dark, verts=10), "arm_r"),
+        (add_beveled_box("HeadR", (0.88, -0.98, 1.66), (0.38, 0.48, 0.28), m_hull, bevel_width=0.05), "arm_r"),
+        (add_beveled_box("VisorR", (0.88, -1.20, 1.69), (0.28, 0.08, 0.09), m_glow, bevel_width=0.02), "arm_r"),
+        # 4 heavy stabilizer legs
+        (add_capsule("LegFL", (-0.84, -0.52, 0.28), 0.16, 0.40, m_dark, verts=10, rot=(0.24, -0.32, 0)), "leg_l"),
+        (add_capsule("LegFR", (0.84, -0.52, 0.28), 0.16, 0.40, m_dark, verts=10, rot=(0.24, 0.32, 0)), "leg_r"),
+        (add_capsule("LegBL", (-0.84, 0.56, 0.28), 0.16, 0.40, m_dark, verts=10, rot=(-0.24, -0.32, 0)), "leg_bl"),
+        (add_capsule("LegBR", (0.84, 0.56, 0.28), 0.16, 0.40, m_dark, verts=10, rot=(-0.24, 0.32, 0)), "leg_br"),
+    ]
+    mesh = bind_parts_to_bones(arm, parts)
+    add_walk_anims(arm, stride_amp=0.38, bob_amp=0.08, four_leg=True)
+    export_glb(os.path.join(OUT_DIR, "boss_cloud_hydra.glb"), [arm, mesh])
+
+
 if __name__ == "__main__":
-    print("==> Generating 11 high-detail rigged & animated Enemy/Boss .glb models...")
+    print("==> Generating 21 high-detail rigged & animated Enemy/Boss .glb models...")
     build_telemetry_drone()
     build_drm_lock()
     build_bloatware_cube()
@@ -764,3 +1201,13 @@ if __name__ == "__main__":
     build_boss_spider_mech()
     build_boss_drm_titan()
     build_boss_root2shell_overlord()
+    build_fork_bomb_imp()
+    build_crypto_miner_rig()
+    build_ransomware_warden()
+    build_packet_siphon()
+    build_zero_day_specter()
+    build_botnet_hive_node()
+    build_buffer_overflow_ram()
+    build_dns_poison_spore()
+    build_boss_kernel_vortex()
+    build_boss_cloud_hydra()

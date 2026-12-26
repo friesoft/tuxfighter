@@ -68,19 +68,19 @@ fn endless_generator_scales_deterministically_and_drafts_kernel_modules() {
     use crate::endless::{ArenaBiome, EndlessRunState, KernelModule, generate_endless_stage};
     use crate::seasons::SeasonId;
 
-    let s11_a = generate_endless_stage(11, 20261222, true, SeasonId::None);
-    let s11_b = generate_endless_stage(11, 20261222, true, SeasonId::None);
-    assert_eq!(s11_a.level.name, s11_b.level.name);
-    assert_eq!(s11_a.mutators, s11_b.mutators);
-    assert!(!s11_a.is_milestone_boss);
-    assert_eq!(s11_a.biome, ArenaBiome::KernelForge);
+    let s16_a = generate_endless_stage(16, 20261222, true, SeasonId::None);
+    let s16_b = generate_endless_stage(16, 20261222, true, SeasonId::None);
+    assert_eq!(s16_a.level.name, s16_b.level.name);
+    assert_eq!(s16_a.mutators, s16_b.mutators);
+    assert!(!s16_a.is_milestone_boss);
+    assert_eq!(s16_a.biome, ArenaBiome::for_stage(16));
 
-    let s15 = generate_endless_stage(15, 20261222, false, SeasonId::Easter);
-    assert!(s15.is_milestone_boss);
-    assert_eq!(s15.level.boss_modifier, BossModifier::MultiCveCitadel);
-    assert!(s15.level.base_hp > s11_a.level.base_hp);
+    let s20 = generate_endless_stage(20, 20261222, false, SeasonId::Easter);
+    assert!(s20.is_milestone_boss);
+    assert_eq!(s20.level.boss_modifier, BossModifier::MultiCveCitadel);
+    assert!(s20.level.base_hp > s16_a.level.base_hp);
     // Easter spawns an extra Golden Egg Power-Up crate!
-    assert_eq!(s15.level.crates.len(), 3);
+    assert_eq!(s20.level.crates.len(), 3);
 
     let mut run = EndlessRunState::default();
     run.start_run(42, false);
@@ -197,6 +197,7 @@ fn stage1_onboarding_editor_distro_and_firewall_breach_work() {
         .world_mut()
         .spawn((
             LaneObstacle {
+                kind: crate::components::ObstacleKind::FirewallBarricade,
                 half_extents: Vec2::new(1.5, 0.5),
                 origin_x: 0.0,
                 sway_amplitude: 0.0,

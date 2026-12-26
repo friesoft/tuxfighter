@@ -631,6 +631,7 @@ pub enum SimFeedback {
     ObstacleDestroyed {
         pos: Vec2,
         half_extents: Vec2,
+        kind: super::world::ObstacleKind,
     },
     BossDefeatedSlowMo {
         pos: Vec2,

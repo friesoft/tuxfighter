@@ -379,7 +379,11 @@ pub fn spawn_feedback_vfx(
                         UnitKind::KernelOgre
                         | UnitKind::Root2ShellElite
                         | UnitKind::DirtyWrapRoot
-                        | UnitKind::CompiledTank => 1.35,
+                        | UnitKind::CompiledTank
+                        | UnitKind::BufferOverflowRam
+                        | UnitKind::RansomwareWarden
+                        | UnitKind::BotnetHiveNode
+                        | UnitKind::CryptoMinerRig => 1.35,
                         _ => 1.0,
                     };
                     let is_heavy = tier_scale > 1.2;
@@ -388,7 +392,10 @@ pub fn spawn_feedback_vfx(
                     // 1. Enemy-type signature destroy animation!
                     match kind {
                         // Mechanical Breakdown: bouncing dark metal plates + fire sparks + rising smoke
-                        UnitKind::TelemetryDrone | UnitKind::Boss(BossKind::SpiderMech) => {
+                        UnitKind::TelemetryDrone
+                        | UnitKind::CryptoMinerRig
+                        | UnitKind::BotnetHiveNode
+                        | UnitKind::Boss(BossKind::SpiderMech) => {
                             spawn_particles(
                                 &mut commands,
                                 &assets.plate_mesh,
@@ -446,7 +453,9 @@ pub fn spawn_feedback_vfx(
                         UnitKind::DrmLock
                         | UnitKind::BloatwareCube
                         | UnitKind::CompiledTank
-                        | UnitKind::Boss(BossKind::DrmTitan) => {
+                        | UnitKind::RansomwareWarden
+                        | UnitKind::BufferOverflowRam
+                        | UnitKind::Boss(BossKind::DrmTitan | BossKind::CloudHydra) => {
                             spawn_particles(
                                 &mut commands,
                                 &assets.shard_mesh,
@@ -496,7 +505,9 @@ pub fn spawn_feedback_vfx(
                         // Toxic Slime Splat: acid-green bouncing droplets + vapor puff + puddle ring
                         UnitKind::KernelOgre
                         | UnitKind::DirtyWrapRoot
-                        | UnitKind::DirtyWrapUnpriv => {
+                        | UnitKind::DirtyWrapUnpriv
+                        | UnitKind::ForkBombImp
+                        | UnitKind::DnsPoisonSpore => {
                             spawn_particles(
                                 &mut commands,
                                 &assets.splat_mesh,
@@ -543,7 +554,7 @@ pub fn spawn_feedback_vfx(
                             );
                         }
                         // Digital Glitch Dissolve: drifting violet/magenta stretched voxel shards
-                        // (Root2ShellElite, UafEcho, Root2ShellOverlord, and fallback enemy kinds)
+                        // (Root2ShellElite, UafEcho, ZeroDaySpecter, PacketSiphonLeech, KernelVortex, Root2ShellOverlord)
                         _ => {
                             spawn_particles(
                                 &mut commands,
@@ -844,21 +855,56 @@ pub fn spawn_feedback_vfx(
                     0.6,
                 );
             }
-            SimFeedback::ObstacleDestroyed { pos, half_extents } => {
-                // Dramatic armored wall shatter explosion + punchy 30ms hitstop + BREACH! popup!
+            SimFeedback::ObstacleDestroyed {
+                pos,
+                half_extents,
+                kind,
+            } => {
+                use tuxfighter_sim::components::ObstacleKind;
                 shake.add_trauma(0.52 * shake_mult);
                 juice.hitstop_timer = juice.hitstop_timer.max(0.030);
-                spawn_floating_popup(
-                    &mut commands,
-                    *pos,
-                    "BREACH! +1 TUX",
-                    Color::srgb(1.0, 0.88, 0.28),
-                    &mut popup_budget,
-                );
+                let (label, pop_col, outer_mat, inner_mat, shard_mat) = match kind {
+                    ObstacleKind::FirewallBarricade => (
+                        "BREACH! +1 TUX",
+                        Color::srgb(1.0, 0.88, 0.28),
+                        assets.mat_gold.clone(),
+                        assets.mat_red.clone(),
+                        assets.mat_gold.clone(),
+                    ),
+                    ObstacleKind::CryoCoolerRack => (
+                        "CRYO RUPTURE!",
+                        Color::srgb(0.45, 0.96, 1.0),
+                        assets.mat_cyan.clone(),
+                        assets.mat_snow.clone(),
+                        assets.mat_cyan.clone(),
+                    ),
+                    ObstacleKind::LaserPrismWall => (
+                        "PRISM CHAIN!",
+                        Color::srgb(1.0, 0.45, 0.96),
+                        assets.mat_magenta.clone(),
+                        assets.mat_violet.clone(),
+                        assets.mat_magenta.clone(),
+                    ),
+                    ObstacleKind::ContainerBulkhead => (
+                        "CRACKED! +2 TUX",
+                        Color::srgb(1.0, 0.84, 0.24),
+                        assets.mat_gold.clone(),
+                        assets.mat_orange_fire.clone(),
+                        assets.mat_gold.clone(),
+                    ),
+                    ObstacleKind::QuantumCipherPylon => (
+                        "CIPHER SHIELD!",
+                        Color::srgb(0.45, 1.0, 0.82),
+                        assets.mat_violet.clone(),
+                        assets.mat_cyan.clone(),
+                        assets.mat_cyan.clone(),
+                    ),
+                };
+                spawn_floating_popup(&mut commands, *pos, label, pop_col, &mut popup_budget);
                 spawn_ring(
                     &mut commands,
                     &assets.ring_mesh,
-                    assets.mat_gold.clone(),
+                    outer_mat,
                     *pos,
                     0.58,
                     (half_extents.x * 2.8).max(3.8),
@@ -867,7 +913,7 @@ pub fn spawn_feedback_vfx(
                 spawn_ring(
                     &mut commands,
                     &assets.ring_mesh,
-                    assets.mat_red.clone(),
+                    inner_mat.clone(),
                     *pos,
                     0.42,
                     (half_extents.x * 2.0).max(2.6),
@@ -876,7 +922,7 @@ pub fn spawn_feedback_vfx(
                 spawn_burst(
                     &mut commands,
                     &assets.shard_mesh,
-                    assets.mat_gold.clone(),
+                    shard_mat,
                     *pos,
                     16,
                     8.8,
@@ -885,7 +931,7 @@ pub fn spawn_feedback_vfx(
                 spawn_burst(
                     &mut commands,
                     &assets.spark_mesh,
-                    assets.mat_red.clone(),
+                    inner_mat,
                     *pos,
                     8,
                     6.4,
@@ -968,6 +1014,7 @@ pub fn spawn_feedback_vfx(
                     EnemyAttackKind::DroneLaser => (assets.mat_orange_fire.clone(), 0.68),
                     EnemyAttackKind::GlitchSpear => (assets.mat_magenta.clone(), 0.74),
                     EnemyAttackKind::BossPlasma => (assets.mat_red.clone(), 1.15),
+                    EnemyAttackKind::ShieldBreaker => (assets.mat_gold.clone(), 0.92),
                 };
                 spawn_flash_orb(
                     &mut commands,

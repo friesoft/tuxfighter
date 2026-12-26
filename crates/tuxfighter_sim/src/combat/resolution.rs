@@ -129,7 +129,8 @@ pub fn resolve_combat_and_victory(
     // 1. Swept Plasma Munition Bolt collisions -> Solid Destructible Walls, Enemies (Boss Shield,
     //    Cryo, Chain Lightning, Ricochet, Pierce & Splash), Relays, Gates, & Legacy Base!
     let mut memory_safe_killed: Vec<Entity> = Vec::new();
-    let mut destroyed_walls: Vec<(Entity, Vec2, Vec2)> = Vec::new();
+    let mut destroyed_walls: Vec<(Entity, Vec2, Vec2, crate::components::ObstacleKind)> =
+        Vec::new();
     let mut damaged_base = false;
 
     for (bolt_ent, mut bolt, bolt_pos, mut bolt_vel) in &mut projectiles_q {
@@ -150,7 +151,7 @@ pub fn resolve_combat_and_victory(
                     positive: false,
                 });
                 if obs.hp <= 0.0 {
-                    destroyed_walls.push((obs_ent, opos.current, obs.half_extents));
+                    destroyed_walls.push((obs_ent, opos.current, obs.half_extents, obs.kind));
                 }
                 consumed = true;
                 break;
@@ -177,7 +178,12 @@ pub fn resolve_combat_and_victory(
             }
             if let Some((enemy_ent, _, hit_pos)) = best_enemy {
                 if let Ok((_, mut unit, _)) = units_q.get_mut(enemy_ent) {
-                    let mut effective_dmg = bolt.damage;
+                    let trait_mult = unit.kind.weapon_damage_multiplier(
+                        bolt.weapon,
+                        bolt.memory_safe,
+                        bolt.cryo,
+                    );
+                    let mut effective_dmg = bolt.damage * trait_mult;
                     if matches!(unit.kind, UnitKind::Boss(_)) && director.boss_shield_hp > 0.0 {
                         let shield_hit = bolt.damage * 0.65;
                         director.boss_shield_hp = (director.boss_shield_hp - shield_hit).max(0.0);
@@ -437,25 +443,110 @@ pub fn resolve_combat_and_victory(
         }
     }
 
-    for (obs_ent, pos, half_extents) in destroyed_walls {
-        stats.commits_earned += 35;
-        if garrison.active_count > 0 && garrison.active_count < garrison.max_slots {
-            garrison.active_count += 1;
-            feedback.write(SimFeedback::DefenderDeployed { pos });
-        }
-        // Tactical Firewall Breach shockwave blasts enemies hiding behind the solid wall!
-        for (_, mut unit, upos) in &mut units_q {
-            if unit.team == Team::Enemy
-                && unit.hp > 0.0
-                && upos.current.distance_squared(pos) <= 3.6 * 3.6
-            {
-                unit.hp -= 95.0;
+    for (obs_ent, pos, half_extents, kind) in destroyed_walls {
+        use crate::components::ObstacleKind;
+        match kind {
+            ObstacleKind::FirewallBarricade => {
+                stats.commits_earned += 35;
+                if garrison.active_count > 0 && garrison.active_count < garrison.max_slots {
+                    garrison.active_count += 1;
+                    feedback.write(SimFeedback::DefenderDeployed { pos });
+                }
+                for (_, mut unit, upos) in &mut units_q {
+                    if unit.team == Team::Enemy
+                        && unit.hp > 0.0
+                        && upos.current.distance_squared(pos) <= 3.6 * 3.6
+                    {
+                        unit.hp -= 95.0;
+                    }
+                }
+                stats.last_advisory =
+                    Some("FIREWALL BREACHED! Shockwave +1 Tux & +35 Commits!".to_string());
+            }
+            ObstacleKind::CryoCoolerRack => {
+                stats.commits_earned += 40;
+                if garrison.active_count > 0 && garrison.active_count < garrison.max_slots {
+                    garrison.active_count += 1;
+                    feedback.write(SimFeedback::DefenderDeployed { pos });
+                }
+                for (_, mut unit, upos) in &mut units_q {
+                    if unit.team == Team::Enemy
+                        && unit.hp > 0.0
+                        && upos.current.distance_squared(pos) <= 5.2 * 5.2
+                    {
+                        unit.hp -= 75.0;
+                        unit.chill_timer = unit.chill_timer.max(4.5);
+                    }
+                }
+                stats.last_advisory =
+                    Some("CRYO RACK RUPTURED! Enemies chilled 4.5s & +1 Tux!".to_string());
+            }
+            ObstacleKind::LaserPrismWall => {
+                stats.commits_earned += 45;
+                if garrison.active_count > 0 && garrison.active_count < garrison.max_slots {
+                    garrison.active_count += 1;
+                    feedback.write(SimFeedback::DefenderDeployed { pos });
+                }
+                let mut targets: Vec<(Entity, f32)> = units_q
+                    .iter()
+                    .filter(|(_, u, p)| {
+                        u.team == Team::Enemy
+                            && u.hp > 0.0
+                            && p.current.distance_squared(pos) <= 6.5 * 6.5
+                    })
+                    .map(|(e, _, p)| (e, p.current.distance_squared(pos)))
+                    .collect();
+                targets.sort_by(|a, b| a.1.total_cmp(&b.1));
+                for (te, _) in targets.into_iter().take(4) {
+                    if let Ok((_, mut unit, _)) = units_q.get_mut(te) {
+                        unit.hp -= 110.0;
+                    }
+                }
+                stats.last_advisory =
+                    Some("LASER PRISM SHATTERED! Chain arc hits 4 foes!".to_string());
+            }
+            ObstacleKind::ContainerBulkhead => {
+                stats.commits_earned += 65;
+                let add = 2.min(garrison.max_slots.saturating_sub(garrison.active_count));
+                if garrison.active_count > 0 && add > 0 {
+                    garrison.active_count += add;
+                    feedback.write(SimFeedback::DefenderDeployed { pos });
+                }
+                for (_, mut unit, upos) in &mut units_q {
+                    if unit.team == Team::Enemy
+                        && unit.hp > 0.0
+                        && upos.current.distance_squared(pos) <= 3.8 * 3.8
+                    {
+                        unit.hp -= 85.0;
+                    }
+                }
+                stats.last_advisory = Some("CONTAINER CRACKED! +2 Tux & +65 Commits!".to_string());
+            }
+            ObstacleKind::QuantumCipherPylon => {
+                stats.commits_earned += 50;
+                garrison.hardened_timer = garrison.hardened_timer.max(2.5);
+                if garrison.active_count > 0 && garrison.active_count < garrison.max_slots {
+                    garrison.active_count += 1;
+                    feedback.write(SimFeedback::DefenderDeployed { pos });
+                }
+                for (_, mut unit, upos) in &mut units_q {
+                    if unit.team == Team::Enemy
+                        && unit.hp > 0.0
+                        && upos.current.distance_squared(pos) <= 4.0 * 4.0
+                    {
+                        unit.hp -= 85.0;
+                    }
+                }
+                stats.last_advisory =
+                    Some("QUANTUM PYLON UNLOCKED! +2.5s Hardened Shield!".to_string());
             }
         }
-        stats.last_advisory =
-            Some("FIREWALL BREACHED! Shockwave +1 Tux & +35 Commits!".to_string());
         stats.advisory_timer = 2.4;
-        feedback.write(SimFeedback::ObstacleDestroyed { pos, half_extents });
+        feedback.write(SimFeedback::ObstacleDestroyed {
+            pos,
+            half_extents,
+            kind,
+        });
         commands.entity(obs_ent).despawn();
     }
 
@@ -689,12 +780,24 @@ pub fn resolve_combat_and_victory(
                     let is_boss = matches!(unit.kind, UnitKind::Boss(_));
                     let raw_loss: usize = match unit.kind {
                         UnitKind::Boss(_) => 4,
-                        UnitKind::KernelOgre => 3,
+                        UnitKind::KernelOgre | UnitKind::BufferOverflowRam => 3,
                         UnitKind::BloatwareCube
                         | UnitKind::Root2ShellElite
-                        | UnitKind::DirtyWrapRoot => 2,
+                        | UnitKind::DirtyWrapRoot
+                        | UnitKind::RansomwareWarden
+                        | UnitKind::CryptoMinerRig
+                        | UnitKind::BotnetHiveNode => 2,
                         _ => 1,
                     };
+                    if unit.kind.is_shield_breaker()
+                        && (garrison.shield_active_timer > 0.0 || garrison.hardened_timer > 0.0)
+                    {
+                        garrison.shield_active_timer =
+                            (garrison.shield_active_timer - 2.5).max(0.0);
+                        garrison.hardened_timer = (garrison.hardened_timer - 2.5).max(0.0);
+                        stats.last_advisory = Some("SHIELD BREAKER HIT!".to_string());
+                        stats.advisory_timer = 1.6;
+                    }
                     let loss = if garrison.is_shield_active() {
                         0
                     } else if garrison.hardened_timer > 0.0 {
@@ -805,7 +908,14 @@ pub fn resolve_combat_and_victory(
                     stats.advisory_timer = 3.0;
                     feedback.write(SimFeedback::CveNeutralized { pos: pos.current });
                     feedback.write(SimFeedback::BossDefeatedSlowMo { pos: pos.current });
-                } else if matches!(unit.kind, UnitKind::KernelOgre) {
+                } else if matches!(
+                    unit.kind,
+                    UnitKind::KernelOgre
+                        | UnitKind::BufferOverflowRam
+                        | UnitKind::RansomwareWarden
+                        | UnitKind::BotnetHiveNode
+                        | UnitKind::CryptoMinerRig
+                ) {
                     stats.commits_earned += 14;
                     garrison.reinforce_progress = garrison.reinforce_progress.saturating_add(3);
                 } else if matches!(
@@ -816,6 +926,13 @@ pub fn resolve_combat_and_victory(
                     stats.commits_earned += 25 * cve_commit_mult;
                     garrison.reinforce_progress = garrison.reinforce_progress.saturating_add(3);
                     feedback.write(SimFeedback::CveNeutralized { pos: pos.current });
+                }
+                if unit.kind == UnitKind::ForkBombImp
+                    && unit.last_hit_weapon != Some(crate::components::WeaponKind::RmRfPlasma)
+                    && unit.chill_timer <= 0.0
+                {
+                    uaf_echo_spawns.push(Vec2::new(pos.current.x - 0.75, pos.current.y));
+                    uaf_echo_spawns.push(Vec2::new(pos.current.x + 0.75, pos.current.y));
                 }
                 if matches!(unit.kind, UnitKind::DrmLock | UnitKind::BloatwareCube)
                     && !memory_safe_killed.contains(&entity)
@@ -847,7 +964,11 @@ pub fn resolve_combat_and_victory(
         }
     }
 
+    let max_enemies = config.max_units_per_team;
     for echo_pos in uaf_echo_spawns {
+        if alive_enemies >= max_enemies {
+            break;
+        }
         alive_enemies += 1;
         let echo = SwarmUnit::spawn_stats(
             Team::Enemy,
@@ -855,9 +976,12 @@ pub fn resolve_combat_and_victory(
             false,
             rng.0.random_range(0.0..std::f32::consts::TAU),
         );
+        let clamped_x = echo_pos
+            .x
+            .clamp(-config.lane_half_width + 0.6, config.lane_half_width - 0.6);
         commands.spawn((
             echo,
-            SimPosition::new(echo_pos),
+            SimPosition::new(Vec2::new(clamped_x, echo_pos.y)),
             SimVelocity(Vec2::new(0.0, 5.6)),
         ));
     }

@@ -1,11 +1,14 @@
+use bevy::ecs::system::SystemParam;
 use bevy::picking::events::{PointerClick, PointerDrag, PointerDragEnd, PointerDragStart};
 use bevy::prelude::*;
 use bevy::text::FontSize;
 
 use super::{
-    LocalizedLabel, ShowroomChip, ShowroomChipText, ShowroomCountText, ShowroomDescText,
-    ShowroomDragHintText, ShowroomDragZone, ShowroomModal, ShowroomNameText, ShowroomOverlay,
-    ShowroomRoleText, ShowroomStatFill, ShowroomTipText, UiAssets,
+    LocalizedLabel, ShowroomAttackText, ShowroomChip, ShowroomChipText, ShowroomCountText,
+    ShowroomDragHintText, ShowroomDragZone, ShowroomFieldLabel, ShowroomLoreText, ShowroomModal,
+    ShowroomNameText, ShowroomOverlay, ShowroomRolePill, ShowroomRoleText,
+    ShowroomShieldBreakerBadge, ShowroomStatFill, ShowroomStatValText, ShowroomStrengthText,
+    ShowroomTipText, ShowroomWeaknessText, UiAssets,
 };
 use crate::i18n::{ActiveLanguage, UiKey};
 use crate::save::SaveProfile;
@@ -21,19 +24,20 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
                 flex_direction: FlexDirection::Column,
                 justify_content: JustifyContent::SpaceBetween,
                 align_items: AlignItems::Center,
-                padding: UiRect::all(Val::Px(14.0)),
+                padding: UiRect::all(Val::Px(12.0)),
+                row_gap: Val::Px(6.0),
                 display: Display::None,
                 ..default()
             },
         ))
         .with_children(|root| {
-            // Top floating Showroom Header Bar (transparent center below keeps 3D pedestal clear!)
+            // Top floating Showroom Header Bar (transparent center keeps 3D pedestal clear!)
             root.spawn((
                 super::sliced_chrome(ui_assets.chrome_panel_accent.clone(), 20.0),
                 Node {
                     width: Val::Percent(100.0),
-                    max_width: Val::Px(760.0),
-                    padding: UiRect::axes(Val::Px(16.0), Val::Px(11.0)),
+                    max_width: Val::Px(820.0),
+                    padding: UiRect::axes(Val::Px(16.0), Val::Px(10.0)),
                     justify_content: JustifyContent::SpaceBetween,
                     align_items: AlignItems::Center,
                     flex_wrap: FlexWrap::Wrap,
@@ -58,22 +62,31 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
                         },
                     ));
                     left.spawn((
-                        Text::new("3D ENEMY SHOWROOM"),
+                        Text::new("ENEMY BESTIARY"),
                         TextFont {
                             font_size: FontSize::Px(16.5),
                             ..default()
                         },
-                        TextColor(Color::srgb(1.0, 0.86, 0.92)),
+                        TextColor(Color::srgb(1.0, 0.90, 0.94)),
                     ));
                     left.spawn((
-                        ShowroomCountText,
-                        Text::new("0 / 11"),
-                        TextFont {
-                            font_size: FontSize::Px(13.0),
+                        super::sliced_chrome(ui_assets.chrome_pill_badge.clone(), 12.0),
+                        Node {
+                            padding: UiRect::axes(Val::Px(10.0), Val::Px(3.0)),
                             ..default()
                         },
-                        TextColor(Color::srgb(0.45, 0.94, 1.0)),
-                    ));
+                    ))
+                    .with_children(|pill| {
+                        pill.spawn((
+                            ShowroomCountText,
+                            Text::new("0 / 21"),
+                            TextFont {
+                                font_size: FontSize::Px(12.0),
+                                ..default()
+                            },
+                            TextColor(Color::srgb(0.45, 0.96, 1.0)),
+                        ));
+                    });
                 });
 
                 top.spawn(Node {
@@ -134,30 +147,31 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
                 });
             });
 
-            // Transparent full-middle interactive drag viewport with minimal floating edge chevrons
+            // Transparent interactive drag viewport with crisp painted PNG edge chevrons
             root.spawn(Node {
                 width: Val::Percent(100.0),
                 flex_grow: 1.0,
+                min_height: Val::Px(120.0),
                 flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::SpaceBetween,
                 ..default()
             })
             .with_children(|mid| {
-                // Floating left edge chevron
+                // Floating left edge icon chevron
                 mid.spawn((
                     Node {
-                        width: Val::Px(42.0),
-                        height: Val::Px(42.0),
+                        width: Val::Px(44.0),
+                        height: Val::Px(44.0),
                         justify_content: JustifyContent::Center,
                         align_items: AlignItems::Center,
-                        border_radius: BorderRadius::all(Val::Px(21.0)),
+                        border_radius: BorderRadius::all(Val::Px(22.0)),
                         border: UiRect::all(Val::Px(1.5)),
                         margin: UiRect::left(Val::Px(4.0)),
                         ..default()
                     },
-                    BackgroundColor(Color::srgba(0.06, 0.09, 0.14, 0.72)),
-                    BorderColor::all(Color::srgba(0.45, 0.62, 0.80, 0.55)),
+                    BackgroundColor(Color::srgba(0.06, 0.10, 0.16, 0.78)),
+                    BorderColor::all(Color::srgba(0.45, 0.65, 0.85, 0.55)),
                 ))
                 .observe(
                     |_click: On<PointerClick>, mut showroom: ResMut<ShowroomModal>| {
@@ -168,12 +182,12 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
                 )
                 .with_children(|b| {
                     b.spawn((
-                        Text::new("<"),
-                        TextFont {
-                            font_size: FontSize::Px(20.0),
+                        ImageNode::new(ui_assets.icon_chevron_left.clone()),
+                        Node {
+                            width: Val::Px(20.0),
+                            height: Val::Px(20.0),
                             ..default()
                         },
-                        TextColor(Color::WHITE),
                     ));
                 });
 
@@ -184,7 +198,7 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
                         height: Val::Percent(100.0),
                         justify_content: JustifyContent::Center,
                         align_items: AlignItems::FlexEnd,
-                        padding: UiRect::bottom(Val::Px(8.0)),
+                        padding: UiRect::bottom(Val::Px(6.0)),
                         ..default()
                     },
                 ))
@@ -216,7 +230,7 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
                             border_radius: BorderRadius::all(Val::Px(999.0)),
                             ..default()
                         },
-                        BackgroundColor(Color::srgba(0.05, 0.08, 0.13, 0.68)),
+                        BackgroundColor(Color::srgba(0.05, 0.08, 0.13, 0.72)),
                     ))
                     .with_children(|pill| {
                         pill.spawn((
@@ -226,25 +240,25 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
                                 font_size: FontSize::Px(11.0),
                                 ..default()
                             },
-                            TextColor(Color::srgba(0.84, 0.92, 1.0, 0.88)),
+                            TextColor(Color::srgba(0.84, 0.92, 1.0, 0.90)),
                         ));
                     });
                 });
 
-                // Floating right edge chevron
+                // Floating right edge icon chevron
                 mid.spawn((
                     Node {
-                        width: Val::Px(42.0),
-                        height: Val::Px(42.0),
+                        width: Val::Px(44.0),
+                        height: Val::Px(44.0),
                         justify_content: JustifyContent::Center,
                         align_items: AlignItems::Center,
-                        border_radius: BorderRadius::all(Val::Px(21.0)),
+                        border_radius: BorderRadius::all(Val::Px(22.0)),
                         border: UiRect::all(Val::Px(1.5)),
                         margin: UiRect::right(Val::Px(4.0)),
                         ..default()
                     },
-                    BackgroundColor(Color::srgba(0.06, 0.09, 0.14, 0.72)),
-                    BorderColor::all(Color::srgba(0.45, 0.62, 0.80, 0.55)),
+                    BackgroundColor(Color::srgba(0.06, 0.10, 0.16, 0.78)),
+                    BorderColor::all(Color::srgba(0.45, 0.65, 0.85, 0.55)),
                 ))
                 .observe(
                     |_click: On<PointerClick>, mut showroom: ResMut<ShowroomModal>| {
@@ -255,25 +269,27 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
                 )
                 .with_children(|b| {
                     b.spawn((
-                        Text::new(">"),
-                        TextFont {
-                            font_size: FontSize::Px(20.0),
+                        ImageNode::new(ui_assets.icon_chevron_right.clone()),
+                        Node {
+                            width: Val::Px(20.0),
+                            height: Val::Px(20.0),
                             ..default()
                         },
-                        TextColor(Color::WHITE),
                     ));
                 });
             });
 
-            // Bottom Inspector Card (Swipe left/right to browse enemies!)
+            // Bottom Tactical Bestiary Card (Swipe left/right to browse all 21 enemies!)
             root.spawn((
                 super::sliced_chrome(ui_assets.chrome_panel_dark.clone(), 22.0),
                 Node {
                     width: Val::Percent(100.0),
-                    max_width: Val::Px(760.0),
-                    padding: UiRect::all(Val::Px(16.0)),
+                    max_width: Val::Px(820.0),
+                    max_height: Val::Percent(52.0),
+                    padding: UiRect::all(Val::Px(14.0)),
                     flex_direction: FlexDirection::Column,
-                    row_gap: Val::Px(9.0),
+                    row_gap: Val::Px(8.0),
+                    overflow: Overflow::scroll_y(),
                     ..default()
                 },
             ))
@@ -303,14 +319,14 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
                 },
             )
             .with_children(|card| {
-                // Row 1: Name + Threat Role Badge
+                // Header: Enemy Name + Styled Role Pill + Conditional Shield Breaker Badge
                 card.spawn(Node {
                     width: Val::Percent(100.0),
                     justify_content: JustifyContent::SpaceBetween,
                     align_items: AlignItems::Center,
                     flex_wrap: FlexWrap::Wrap,
                     column_gap: Val::Px(8.0),
-                    row_gap: Val::Px(6.0),
+                    row_gap: Val::Px(5.0),
                     ..default()
                 })
                 .with_children(|hdr| {
@@ -318,6 +334,7 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
                         align_items: AlignItems::Center,
                         flex_wrap: FlexWrap::Wrap,
                         column_gap: Val::Px(8.0),
+                        row_gap: Val::Px(4.0),
                         ..default()
                     })
                     .with_children(|title_grp| {
@@ -330,48 +347,125 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
                             },
                             TextColor(Color::WHITE),
                         ));
-                        title_grp.spawn((
-                            ShowroomRoleText,
-                            Text::new("[FAST SCOUT]"),
-                            TextFont {
-                                font_size: FontSize::Px(12.5),
+                        title_grp
+                            .spawn((
+                                ShowroomRolePill,
+                                super::sliced_chrome(ui_assets.chrome_pill_badge.clone(), 12.0),
+                                Node {
+                                    padding: UiRect::axes(Val::Px(10.0), Val::Px(3.0)),
+                                    border: UiRect::all(Val::Px(1.0)),
+                                    border_radius: BorderRadius::all(Val::Px(999.0)),
+                                    ..default()
+                                },
+                                BorderColor::all(Color::srgba(0.98, 0.72, 0.24, 0.65)),
+                            ))
+                            .with_children(|pill| {
+                                pill.spawn((
+                                    ShowroomRoleText,
+                                    Text::new("FAST SCOUT"),
+                                    TextFont {
+                                        font_size: FontSize::Px(11.0),
+                                        ..default()
+                                    },
+                                    TextColor(Color::srgb(1.0, 0.86, 0.36)),
+                                ));
+                            });
+                    });
+
+                    hdr.spawn((
+                        ShowroomShieldBreakerBadge,
+                        Node {
+                            padding: UiRect::axes(Val::Px(9.0), Val::Px(4.0)),
+                            column_gap: Val::Px(5.0),
+                            align_items: AlignItems::Center,
+                            border_radius: BorderRadius::all(Val::Px(999.0)),
+                            border: UiRect::all(Val::Px(1.2)),
+                            display: Display::None,
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgba(0.46, 0.12, 0.10, 0.92)),
+                        BorderColor::all(Color::srgb(1.0, 0.74, 0.24)),
+                    ))
+                    .with_children(|sb| {
+                        sb.spawn((
+                            ImageNode::new(ui_assets.icon_shield_break.clone()),
+                            Node {
+                                width: Val::Px(14.0),
+                                height: Val::Px(14.0),
                                 ..default()
                             },
-                            TextColor(Color::srgb(1.0, 0.82, 0.34)),
+                        ));
+                        sb.spawn((
+                            ShowroomFieldLabel(4),
+                            Text::new("SHIELD BREAKER"),
+                            TextFont {
+                                font_size: FontSize::Px(10.5),
+                                ..default()
+                            },
+                            TextColor(Color::srgb(1.0, 0.88, 0.42)),
                         ));
                     });
                 });
 
-                // Row 2: 3 Visual Stat Bars (HP, POWER, SPEED)
+                // 3 Stat Bars with painted PNG icons AND exact numeric values
                 card.spawn(Node {
                     width: Val::Percent(100.0),
                     flex_wrap: FlexWrap::Wrap,
                     column_gap: Val::Px(12.0),
-                    row_gap: Val::Px(6.0),
+                    row_gap: Val::Px(5.0),
                     ..default()
                 })
                 .with_children(|stats_row| {
-                    for (slot, label, col) in [
-                        (0_u8, "HP", Color::srgb(0.28, 0.92, 0.54)),
-                        (1_u8, "POWER", Color::srgb(0.98, 0.42, 0.34)),
-                        (2_u8, "SPEED", Color::srgb(0.30, 0.84, 1.0)),
+                    for (slot, icon, col, def_val) in [
+                        (
+                            0_u8,
+                            ui_assets.icon_hp.clone(),
+                            Color::srgb(0.28, 0.92, 0.56),
+                            "HP 0",
+                        ),
+                        (
+                            1_u8,
+                            ui_assets.icon_atk.clone(),
+                            Color::srgb(1.0, 0.42, 0.34),
+                            "ATK 0",
+                        ),
+                        (
+                            2_u8,
+                            ui_assets.icon_spd.clone(),
+                            Color::srgb(0.32, 0.86, 1.0),
+                            "SPD 0.0",
+                        ),
                     ] {
                         stats_row
                             .spawn(Node {
                                 flex_grow: 1.0,
-                                flex_basis: Val::Px(160.0),
+                                flex_basis: Val::Px(168.0),
                                 align_items: AlignItems::Center,
                                 column_gap: Val::Px(6.0),
                                 ..default()
                             })
                             .with_children(|item| {
                                 item.spawn((
-                                    Text::new(label),
+                                    ImageNode::new(icon),
+                                    Node {
+                                        width: Val::Px(16.0),
+                                        height: Val::Px(16.0),
+                                        flex_shrink: 0.0,
+                                        ..default()
+                                    },
+                                ));
+                                item.spawn((
+                                    ShowroomStatValText(slot),
+                                    Text::new(def_val),
                                     TextFont {
                                         font_size: FontSize::Px(11.5),
                                         ..default()
                                     },
-                                    TextColor(Color::srgb(0.76, 0.86, 0.98)),
+                                    TextColor(Color::srgb(0.92, 0.96, 1.0)),
+                                    Node {
+                                        min_width: Val::Px(54.0),
+                                        ..default()
+                                    },
                                 ));
                                 item.spawn((
                                     Node {
@@ -399,32 +493,87 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
                     }
                 });
 
-                // Row 3: Description + Tactical Tip
-                card.spawn((
-                    ShowroomDescText,
-                    Text::new(""),
-                    TextFont {
-                        font_size: FontSize::Px(13.0),
-                        ..default()
-                    },
-                    TextColor(Color::srgb(0.92, 0.96, 1.0)),
-                ));
-                card.spawn((
-                    ShowroomTipText,
-                    Text::new(""),
-                    TextFont {
-                        font_size: FontSize::Px(12.0),
-                        ..default()
-                    },
-                    TextColor(Color::srgb(0.54, 0.96, 0.74)),
-                ));
-
-                // Row 4: 11 Enemy Selector Chips with rendered portrait thumbnails!
+                // 2x2 Tactical Skill Grid: UNIQUE ATTACK | WEAKNESS | STRENGTH | COUNTERPLAY
                 card.spawn(Node {
                     width: Val::Percent(100.0),
                     flex_wrap: FlexWrap::Wrap,
+                    column_gap: Val::Px(7.0),
+                    row_gap: Val::Px(6.0),
+                    ..default()
+                })
+                .with_children(|grid| {
+                    spawn_intel_box(
+                        grid,
+                        0,
+                        "UNIQUE ATTACK",
+                        Color::srgb(1.0, 0.62, 0.26),
+                        ShowroomAttackText,
+                    );
+                    spawn_intel_box(
+                        grid,
+                        1,
+                        "WEAKNESS",
+                        Color::srgb(0.36, 0.96, 0.64),
+                        ShowroomWeaknessText,
+                    );
+                    spawn_intel_box(
+                        grid,
+                        2,
+                        "STRENGTH",
+                        Color::srgb(1.0, 0.36, 0.44),
+                        ShowroomStrengthText,
+                    );
+                    spawn_intel_box(
+                        grid,
+                        3,
+                        "COUNTERPLAY",
+                        Color::srgb(0.42, 0.88, 1.0),
+                        ShowroomTipText,
+                    );
+                });
+
+                // Dedicated LORE panel
+                card.spawn((
+                    Node {
+                        width: Val::Percent(100.0),
+                        padding: UiRect::axes(Val::Px(10.0), Val::Px(7.0)),
+                        flex_direction: FlexDirection::Column,
+                        row_gap: Val::Px(2.0),
+                        border_radius: BorderRadius::all(Val::Px(9.0)),
+                        border: UiRect::all(Val::Px(1.0)),
+                        ..default()
+                    },
+                    BackgroundColor(Color::srgba(0.05, 0.08, 0.14, 0.84)),
+                    BorderColor::all(Color::srgba(0.42, 0.56, 0.78, 0.38)),
+                ))
+                .with_children(|lore| {
+                    lore.spawn((
+                        ShowroomFieldLabel(5),
+                        Text::new("LORE"),
+                        TextFont {
+                            font_size: FontSize::Px(10.0),
+                            ..default()
+                        },
+                        TextColor(Color::srgb(0.66, 0.78, 0.96)),
+                    ));
+                    lore.spawn((
+                        ShowroomLoreText,
+                        Text::new(""),
+                        TextFont {
+                            font_size: FontSize::Px(11.8),
+                            ..default()
+                        },
+                        TextColor(Color::srgb(0.88, 0.93, 1.0)),
+                    ));
+                });
+
+                // Compact scrollable 21-enemy selector strip with portraits
+                card.spawn(Node {
+                    width: Val::Percent(100.0),
+                    flex_direction: FlexDirection::Row,
+                    overflow: Overflow::scroll_x(),
                     column_gap: Val::Px(5.0),
-                    row_gap: Val::Px(5.0),
+                    padding: UiRect::bottom(Val::Px(3.0)),
                     ..default()
                 })
                 .with_children(|chips| {
@@ -437,7 +586,8 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
                                     border: UiRect::all(Val::Px(1.5)),
                                     border_radius: BorderRadius::all(Val::Px(9.0)),
                                     align_items: AlignItems::Center,
-                                    column_gap: Val::Px(5.0),
+                                    flex_shrink: 0.0,
+                                    column_gap: Val::Px(4.0),
                                     ..default()
                                 },
                                 BorderColor::all(Color::srgba(0.36, 0.50, 0.72, 0.50)),
@@ -461,9 +611,9 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
                                 ));
                                 c.spawn((
                                     ShowroomChipText(idx),
-                                    Text::new(format!("#{:02}", idx + 1)),
+                                    Text::new(format!("{:02}", idx + 1)),
                                     TextFont {
-                                        font_size: FontSize::Px(11.0),
+                                        font_size: FontSize::Px(10.5),
                                         ..default()
                                     },
                                     TextColor(Color::WHITE),
@@ -475,94 +625,244 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
         });
 }
 
-/// Synchronizes the 3D Enemy Showroom overlay, selector chips, visual stat bars, and EN/DE
-/// descriptions (showing locked `???` intel for enemies not yet fought in battle).
-#[allow(clippy::too_many_arguments, clippy::type_complexity)]
-pub fn update_showroom_ui(
-    profile: Res<SaveProfile>,
-    active_lang: Res<ActiveLanguage>,
-    showroom: Res<ShowroomModal>,
-    mut overlay_q: Query<&mut Node, (With<ShowroomOverlay>, Without<ShowroomStatFill>)>,
-    mut count_q: Query<
-        &mut Text,
-        (
-            With<ShowroomCountText>,
-            Without<ShowroomNameText>,
-            Without<ShowroomRoleText>,
-            Without<ShowroomDescText>,
-            Without<ShowroomTipText>,
-            Without<ShowroomChipText>,
-        ),
-    >,
-    mut name_q: Query<
-        &mut Text,
-        (
-            With<ShowroomNameText>,
-            Without<ShowroomCountText>,
-            Without<ShowroomRoleText>,
-            Without<ShowroomDescText>,
-            Without<ShowroomTipText>,
-            Without<ShowroomChipText>,
-        ),
-    >,
-    mut role_q: Query<
-        (&mut Text, &mut TextColor),
+fn spawn_intel_box<M: Component>(
+    parent: &mut ChildSpawnerCommands,
+    label_slot: u8,
+    heading: &str,
+    accent: Color,
+    marker: M,
+) {
+    parent
+        .spawn((
+            Node {
+                flex_grow: 1.0,
+                flex_basis: Val::Px(210.0),
+                min_width: Val::Px(150.0),
+                padding: UiRect::axes(Val::Px(9.0), Val::Px(6.0)),
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::Px(2.0),
+                border_radius: BorderRadius::all(Val::Px(9.0)),
+                border: UiRect::all(Val::Px(1.0)),
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.06, 0.10, 0.18, 0.86)),
+            BorderColor::all(accent.with_alpha(0.45)),
+        ))
+        .with_children(|bx| {
+            bx.spawn((
+                ShowroomFieldLabel(label_slot),
+                Text::new(heading),
+                TextFont {
+                    font_size: FontSize::Px(9.8),
+                    ..default()
+                },
+                TextColor(accent),
+            ));
+            bx.spawn((
+                marker,
+                Text::new(""),
+                TextFont {
+                    font_size: FontSize::Px(11.4),
+                    ..default()
+                },
+                TextColor(Color::srgb(0.92, 0.96, 1.0)),
+            ));
+        });
+}
+
+#[derive(SystemParam)]
+#[allow(clippy::type_complexity)]
+pub struct ShowroomTextQueries<'w, 's> {
+    pub count: Query<'w, 's, &'static mut Text, With<ShowroomCountText>>,
+    pub name:
+        Query<'w, 's, &'static mut Text, (With<ShowroomNameText>, Without<ShowroomCountText>)>,
+    pub role: Query<
+        'w,
+        's,
+        (&'static mut Text, &'static mut TextColor),
         (
             With<ShowroomRoleText>,
             Without<ShowroomCountText>,
             Without<ShowroomNameText>,
-            Without<ShowroomDescText>,
-            Without<ShowroomTipText>,
-            Without<ShowroomChipText>,
         ),
     >,
-    mut desc_q: Query<
-        &mut Text,
+    pub attack: Query<
+        'w,
+        's,
+        &'static mut Text,
         (
-            With<ShowroomDescText>,
+            With<ShowroomAttackText>,
             Without<ShowroomCountText>,
             Without<ShowroomNameText>,
             Without<ShowroomRoleText>,
-            Without<ShowroomTipText>,
-            Without<ShowroomChipText>,
         ),
     >,
-    mut tip_q: Query<
-        &mut Text,
+    pub weakness: Query<
+        'w,
+        's,
+        &'static mut Text,
+        (
+            With<ShowroomWeaknessText>,
+            Without<ShowroomCountText>,
+            Without<ShowroomNameText>,
+            Without<ShowroomRoleText>,
+            Without<ShowroomAttackText>,
+        ),
+    >,
+    pub strength: Query<
+        'w,
+        's,
+        &'static mut Text,
+        (
+            With<ShowroomStrengthText>,
+            Without<ShowroomCountText>,
+            Without<ShowroomNameText>,
+            Without<ShowroomRoleText>,
+            Without<ShowroomAttackText>,
+            Without<ShowroomWeaknessText>,
+        ),
+    >,
+    pub tip: Query<
+        'w,
+        's,
+        &'static mut Text,
         (
             With<ShowroomTipText>,
             Without<ShowroomCountText>,
             Without<ShowroomNameText>,
             Without<ShowroomRoleText>,
-            Without<ShowroomDescText>,
-            Without<ShowroomChipText>,
+            Without<ShowroomAttackText>,
+            Without<ShowroomWeaknessText>,
+            Without<ShowroomStrengthText>,
         ),
     >,
-    mut stat_bar_q: Query<(&ShowroomStatFill, &mut Node), Without<ShowroomOverlay>>,
-    mut chip_q: Query<(&ShowroomChip, &mut BackgroundColor, &mut BorderColor)>,
-    mut hint_q: Query<
-        &mut Text,
+    pub lore: Query<
+        'w,
+        's,
+        &'static mut Text,
+        (
+            With<ShowroomLoreText>,
+            Without<ShowroomCountText>,
+            Without<ShowroomNameText>,
+            Without<ShowroomRoleText>,
+            Without<ShowroomAttackText>,
+            Without<ShowroomWeaknessText>,
+            Without<ShowroomStrengthText>,
+            Without<ShowroomTipText>,
+        ),
+    >,
+}
+
+#[derive(SystemParam)]
+#[allow(clippy::type_complexity)]
+pub struct ShowroomAuxQueries<'w, 's> {
+    pub hint: Query<
+        'w,
+        's,
+        &'static mut Text,
         (
             With<ShowroomDragHintText>,
             Without<ShowroomCountText>,
             Without<ShowroomNameText>,
             Without<ShowroomRoleText>,
-            Without<ShowroomDescText>,
+            Without<ShowroomAttackText>,
+            Without<ShowroomWeaknessText>,
+            Without<ShowroomStrengthText>,
             Without<ShowroomTipText>,
+            Without<ShowroomLoreText>,
             Without<ShowroomChipText>,
+            Without<ShowroomStatValText>,
+            Without<ShowroomFieldLabel>,
         ),
     >,
-    mut chip_text_q: Query<
-        (&ShowroomChipText, &mut Text, &mut TextColor),
+    pub field_labels: Query<
+        'w,
+        's,
+        (&'static ShowroomFieldLabel, &'static mut Text),
         (
             Without<ShowroomCountText>,
             Without<ShowroomNameText>,
             Without<ShowroomRoleText>,
-            Without<ShowroomDescText>,
+            Without<ShowroomAttackText>,
+            Without<ShowroomWeaknessText>,
+            Without<ShowroomStrengthText>,
             Without<ShowroomTipText>,
-            Without<ShowroomDragHintText>,
+            Without<ShowroomLoreText>,
+            Without<ShowroomChipText>,
+            Without<ShowroomStatValText>,
         ),
     >,
+    pub stat_vals: Query<
+        'w,
+        's,
+        (&'static ShowroomStatValText, &'static mut Text),
+        (
+            Without<ShowroomCountText>,
+            Without<ShowroomNameText>,
+            Without<ShowroomRoleText>,
+            Without<ShowroomAttackText>,
+            Without<ShowroomWeaknessText>,
+            Without<ShowroomStrengthText>,
+            Without<ShowroomTipText>,
+            Without<ShowroomLoreText>,
+            Without<ShowroomChipText>,
+        ),
+    >,
+    pub chip_text: Query<
+        'w,
+        's,
+        (
+            &'static ShowroomChipText,
+            &'static mut Text,
+            &'static mut TextColor,
+        ),
+        (
+            Without<ShowroomCountText>,
+            Without<ShowroomNameText>,
+            Without<ShowroomRoleText>,
+            Without<ShowroomAttackText>,
+            Without<ShowroomWeaknessText>,
+            Without<ShowroomStrengthText>,
+            Without<ShowroomTipText>,
+            Without<ShowroomLoreText>,
+        ),
+    >,
+}
+
+/// Synchronizes the 3D Enemy Bestiary Showroom overlay, tactical 2x2 skill card, Lore block,
+/// Shield Breaker badge, exact stat readouts, and all 21 selector chips.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn update_showroom_ui(
+    profile: Res<SaveProfile>,
+    active_lang: Res<ActiveLanguage>,
+    showroom: Res<ShowroomModal>,
+    mut overlay_q: Query<
+        &mut Node,
+        (
+            With<ShowroomOverlay>,
+            Without<ShowroomStatFill>,
+            Without<ShowroomShieldBreakerBadge>,
+        ),
+    >,
+    mut sb_badge_q: Query<
+        &mut Node,
+        (
+            With<ShowroomShieldBreakerBadge>,
+            Without<ShowroomOverlay>,
+            Without<ShowroomStatFill>,
+        ),
+    >,
+    mut role_pill_q: Query<&mut BorderColor, (With<ShowroomRolePill>, Without<ShowroomChip>)>,
+    mut stat_bar_q: Query<
+        (&ShowroomStatFill, &mut Node),
+        (
+            Without<ShowroomOverlay>,
+            Without<ShowroomShieldBreakerBadge>,
+        ),
+    >,
+    mut chip_q: Query<(&ShowroomChip, &mut BackgroundColor, &mut BorderColor)>,
+    mut texts: ShowroomTextQueries,
+    mut aux: ShowroomAuxQueries,
 ) {
     if let Ok(mut node) = overlay_q.single_mut() {
         node.display = if showroom.open {
@@ -576,13 +876,31 @@ pub fn update_showroom_ui(
     }
 
     let is_de = active_lang.is_de();
-    if let Ok(mut hint) = hint_q.single_mut() {
+    if let Ok(mut hint) = aux.hint.single_mut() {
         **hint = if is_de {
             "Ziehen: Drehen · Pinch: Zoom · Karte wischen".to_string()
         } else {
             "Drag to rotate · Pinch to zoom · Swipe card".to_string()
         };
     }
+    for (lbl, mut text) in &mut aux.field_labels {
+        **text = match (lbl.0, is_de) {
+            (0, false) => "UNIQUE ATTACK",
+            (0, true) => "SPEZIALANGRIFF",
+            (1, false) => "WEAKNESS",
+            (1, true) => "SCHWÄCHE",
+            (2, false) => "STRENGTH",
+            (2, true) => "STÄRKE",
+            (3, false) => "COUNTERPLAY",
+            (3, true) => "GEGENMITTEL",
+            (4, false) => "SHIELD BREAKER",
+            (4, true) => "SCHILDBRECHER",
+            (_, false) => "LORE",
+            (_, true) => "HINTERGRUND",
+        }
+        .to_string();
+    }
+
     let total = crate::save::SHOWROOM_ENEMIES.len();
     let discovered = profile.discovered_enemy_count();
     let idx = showroom.selected_index.min(total.saturating_sub(1));
@@ -590,7 +908,7 @@ pub fn update_showroom_ui(
     let unlocked = profile.has_encountered_enemy(kind);
     let info = crate::save::enemy_showroom_info(kind);
 
-    if let Ok(mut t) = count_q.single_mut() {
+    if let Ok(mut t) = texts.count.single_mut() {
         **t = if is_de {
             format!("{discovered} / {total} ENTDECKT")
         } else {
@@ -598,7 +916,7 @@ pub fn update_showroom_ui(
         };
     }
 
-    if let Ok(mut t) = name_q.single_mut() {
+    if let Ok(mut t) = texts.name.single_mut() {
         **t = if unlocked {
             info.name(is_de).to_string()
         } else if is_de {
@@ -608,45 +926,77 @@ pub fn update_showroom_ui(
         };
     }
 
-    if let Ok((mut t, mut col)) = role_q.single_mut() {
+    if let Ok((mut t, mut col)) = texts.role.single_mut() {
         if unlocked {
-            **t = format!("[{}]", info.role(is_de));
+            **t = info.role(is_de).to_string();
             col.0 = info.accent;
         } else {
             **t = if is_de {
-                "[NOCH NICHT BEKÄMPFT]".to_string()
+                "NOCH UNBEKANNT".to_string()
             } else {
-                "[NOT YET ENCOUNTERED]".to_string()
+                "UNDISCOVERED".to_string()
             };
             col.0 = Color::srgb(0.62, 0.68, 0.80);
         }
     }
+    if let Ok(mut border) = role_pill_q.single_mut() {
+        *border = BorderColor::all(if unlocked {
+            info.accent.with_alpha(0.70)
+        } else {
+            Color::srgba(0.45, 0.52, 0.66, 0.45)
+        });
+    }
 
-    if let Ok(mut t) = desc_q.single_mut() {
+    if let Ok(mut sb_node) = sb_badge_q.single_mut() {
+        sb_node.display = if unlocked && info.shield_breaker {
+            Display::Flex
+        } else {
+            Display::None
+        };
+    }
+
+    if let Ok(mut t) = texts.attack.single_mut() {
         **t = if unlocked {
-            info.desc(is_de).to_string()
+            info.attack(is_de).to_string()
+        } else {
+            "???".to_string()
+        };
+    }
+    if let Ok(mut t) = texts.weakness.single_mut() {
+        **t = if unlocked {
+            info.weakness(is_de).to_string()
+        } else {
+            "???".to_string()
+        };
+    }
+    if let Ok(mut t) = texts.strength.single_mut() {
+        **t = if unlocked {
+            info.strength(is_de).to_string()
+        } else {
+            "???".to_string()
+        };
+    }
+    if let Ok(mut t) = texts.tip.single_mut() {
+        **t = if unlocked {
+            info.tip(is_de).to_string()
         } else if is_de {
-            "Begegne diesem Gegner im Kampf, um sein 3D-Modell, seine Werte und Tipps im Showroom freizuschalten!"
-                .to_string()
+            "Begegne diesem Gegner im Kampf!".to_string()
         } else {
-            "Fight this enemy in battle to unlock its 3D model, stats, and tactical intel in the Showroom!"
-                .to_string()
+            "Fight this enemy in battle to unlock intel!".to_string()
         };
     }
-
-    if let Ok(mut t) = tip_q.single_mut() {
+    if let Ok(mut t) = texts.lore.single_mut() {
         **t = if unlocked {
-            if is_de {
-                format!("TIPP: {}", info.tip(true))
-            } else {
-                format!("HOW TO BEAT: {}", info.tip(false))
-            }
+            info.lore(is_de).to_string()
+        } else if is_de {
+            "Daten verschlüsselt. Triff diesen Gegner im Kampf, um seine Akte und 3D-Ansicht freizuschalten."
+                .to_string()
         } else {
-            String::new()
+            "Intel encrypted. Encounter this threat in battle to unlock its dossier and 3D model."
+                .to_string()
         };
     }
 
-    // Visual stat bars normalized from SwarmUnit::spawn_stats
     let stats = tuxfighter_sim::components::SwarmUnit::spawn_stats(
         tuxfighter_sim::components::Team::Enemy,
         kind,
@@ -654,12 +1004,12 @@ pub fn update_showroom_ui(
         0.0,
     );
     let hp_pct = if unlocked {
-        ((stats.max_hp.ln() / 1650.0_f32.ln()) * 100.0).clamp(14.0, 100.0)
+        ((stats.max_hp.ln() / 2200.0_f32.ln()) * 100.0).clamp(14.0, 100.0)
     } else {
         6.0
     };
     let pow_pct = if unlocked {
-        ((stats.dps / 70.0) * 100.0).clamp(16.0, 100.0)
+        ((stats.dps / 72.0) * 100.0).clamp(16.0, 100.0)
     } else {
         6.0
     };
@@ -674,6 +1024,21 @@ pub fn update_showroom_ui(
             1 => pow_pct,
             _ => spd_pct,
         });
+    }
+    for (sv, mut t) in &mut aux.stat_vals {
+        **t = if unlocked {
+            match sv.0 {
+                0 => format!("HP {:.0}", stats.max_hp),
+                1 => format!("ATK {:.0}", stats.dps),
+                _ => format!("SPD {:.1}", stats.speed),
+            }
+        } else {
+            match sv.0 {
+                0 => "HP ???".to_string(),
+                1 => "ATK ???".to_string(),
+                _ => "SPD ???".to_string(),
+            }
+        };
     }
 
     for (chip, mut bg, mut border) in &mut chip_q {
@@ -692,7 +1057,7 @@ pub fn update_showroom_ui(
         }
     }
 
-    for (chip, mut text, mut color) in &mut chip_text_q {
+    for (chip, mut text, mut color) in &mut aux.chip_text {
         let c_kind = crate::save::SHOWROOM_ENEMIES[chip.0];
         let c_open = profile.has_encountered_enemy(c_kind);
         if c_open {
@@ -700,7 +1065,7 @@ pub fn update_showroom_ui(
                 .name(is_de)
                 .split_whitespace()
                 .next()
-                .unwrap_or("Enemy");
+                .unwrap_or("Foe");
             **text = format!("{:02} {short}", chip.0 + 1);
             color.0 = Color::WHITE;
         } else {

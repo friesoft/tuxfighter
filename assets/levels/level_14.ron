@@ -1,0 +1,26 @@
+LevelDef(
+    name: "Stage 14: Overflow Bastion",
+    base_name: "Botnet Command Vault",
+    base_hp: 2900.0,
+    wave_interval: 2.15,
+    wave_size: 7,
+    cve_interval: 10.0,
+    regresshion_interval: 19.0,
+    boss_modifier: Log4ShellShockwave,
+    gates: [
+        GateSpec(id: 0, kind: Multiply(2), pos: (-3.4, 6.5), half_width: 2.1, sway_amplitude: 1.5, sway_speed: 1.35, phase: 0.0),
+        GateSpec(id: 1, kind: Add(6), pos: (3.4, 6.5), half_width: 2.1, sway_amplitude: 1.5, sway_speed: 1.35, phase: 2.5),
+        GateSpec(id: 2, kind: Multiply(3), pos: (-2.8, -6.5), half_width: 2.1, sway_amplitude: 2.0, sway_speed: 1.4, phase: 1.1),
+    ],
+    obstacles: [
+        ObstacleSpec(kind: ContainerBulkhead, pos: (-2.5, 2.4), half_extents: (1.5, 0.45), sway_amplitude: 1.9, sway_speed: 1.25, phase: 0.0),
+        ObstacleSpec(kind: LaserPrismWall, pos: (2.5, -1.8), half_extents: (1.5, 0.45), sway_amplitude: 1.9, sway_speed: 1.25, phase: 3.14),
+    ],
+    crates: [
+        PowerUpCrateSpec(kind: LivepatchDrop, pos: (0.0, 4.0), hp: 56.0),
+        PowerUpCrateSpec(kind: TeeTwinStream, pos: (4.8, -2.5), hp: 60.0),
+    ],
+    speed_pads: [
+        SpeedPadSpec(pos: (-3.0, 3.0), half_extents: (1.4, 1.8), boost_mult: 1.55),
+    ],
+)

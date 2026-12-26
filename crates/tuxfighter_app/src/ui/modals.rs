@@ -270,7 +270,7 @@ pub(crate) fn spawn_showcase_overlay(commands: &mut Commands, ui_assets: &UiAsse
         });
 }
 
-pub(crate) fn spawn_match_overlay(commands: &mut Commands) {
+pub(crate) fn spawn_match_overlay(commands: &mut Commands, ui_assets: &UiAssets) {
     // Victory / Kernel Panic / Pause overlay (with Endless Kernel Module draft cards).
     commands
         .spawn((
@@ -383,6 +383,8 @@ pub(crate) fn spawn_match_overlay(commands: &mut Commands) {
                         Node {
                             padding: UiRect::axes(Val::Px(20.0), Val::Px(12.0)),
                             border_radius: BorderRadius::all(Val::Px(12.0)),
+                            align_items: AlignItems::Center,
+                            column_gap: Val::Px(7.0),
                             ..default()
                         },
                         BackgroundColor(Color::srgb(0.16, 0.78, 0.44)),
@@ -394,7 +396,7 @@ pub(crate) fn spawn_match_overlay(commands: &mut Commands) {
                          mut queue: ResMut<StageActionQueue>| {
                             if endless.active {
                                 queue.pick_draft_module = Some(0);
-                            } else if profile.current_stage >= 9 {
+                            } else if profile.current_stage >= 14 {
                                 queue.start_endless = true;
                             } else {
                                 queue.load_stage = Some(profile.current_stage + 1);
@@ -404,12 +406,20 @@ pub(crate) fn spawn_match_overlay(commands: &mut Commands) {
                     .with_children(|btn| {
                         btn.spawn((
                             NextStageButtonText,
-                            Text::new("NEXT STAGE ->"),
+                            Text::new("NEXT STAGE"),
                             TextFont {
                                 font_size: FontSize::Px(16.0),
                                 ..default()
                             },
                             TextColor(Color::WHITE),
+                        ));
+                        btn.spawn((
+                            ImageNode::new(ui_assets.icon_arrow_forward.clone()),
+                            Node {
+                                width: Val::Px(16.0),
+                                height: Val::Px(16.0),
+                                ..default()
+                            },
                         ));
                     });
 
@@ -977,7 +987,7 @@ pub fn update_overlay_and_toasts(
             };
         }
         if let Ok(mut next_text) = next_btn_text_q.single_mut() {
-            **next_text = if !endless.active && profile.current_stage >= 9 {
+            **next_text = if !endless.active && profile.current_stage >= 14 {
                 tr(lang, UiKey::EnterEndless).to_string()
             } else {
                 tr(lang, UiKey::NextStage).to_string()
@@ -1298,17 +1308,15 @@ pub fn update_victory_debrief(
     }
     if show && let Ok(mut text) = text_q.single_mut() {
         let stars = stats.stars_earned.clamp(1, 3);
-        let filled = "*".repeat(stars as usize);
-        let empty = "-".repeat((3 - stars) as usize);
         let teamup_dmg = stats.teamup_damage_dealt.round() as u32;
         let teamup_line = format!(
             "TEAM-UP STATS: {teamup_dmg} DMG · {} KILLS ({}x)\n\n",
             stats.teamup_kills, stats.teamup_activations
         );
         let star_line = if active_lang.is_de() {
-            format!("BEWERTUNG: [{filled}{empty}] ({stars}/3 STERNE)\n")
+            format!("BEWERTUNG: {stars} / 3 STERNE\n")
         } else {
-            format!("STAGE RATING: [{filled}{empty}] ({stars}/3 STARS)\n")
+            format!("STAGE RATING: {stars} / 3 STARS\n")
         };
         **text = format!(
             "{star_line}{teamup_line}{}",
@@ -1597,9 +1605,9 @@ pub fn update_perk_draft_and_fun_ui(
         let kind = draft.choices[slot.0];
         let stacks = perks.count(kind);
         **title = if stacks > 0 {
-            format!("[{}] {} (Lv.{})", slot.0 + 1, kind.title(is_de), stacks + 1)
+            format!("{}. {} (Lv.{})", slot.0 + 1, kind.title(is_de), stacks + 1)
         } else {
-            format!("[{}] {}", slot.0 + 1, kind.title(is_de))
+            format!("{}. {}", slot.0 + 1, kind.title(is_de))
         };
     }
     for (slot, mut desc) in &mut card_desc_q {

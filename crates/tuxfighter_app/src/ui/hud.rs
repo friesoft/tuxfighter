@@ -51,6 +51,16 @@ pub fn spawn_hud(
         chrome_btn_danger: asset_server.load("ui/chrome/btn_danger.png"),
         chrome_stage_badge: asset_server.load("ui/chrome/stage_badge.png"),
         chrome_card_frame: asset_server.load("ui/chrome/card_frame.png"),
+        chrome_pill_badge: asset_server.load("ui/chrome/pill_badge.png"),
+        icon_chevron_left: asset_server.load("ui/icons/chevron_left.png"),
+        icon_chevron_right: asset_server.load("ui/icons/chevron_right.png"),
+        icon_arrow_forward: asset_server.load("ui/icons/arrow_forward.png"),
+        icon_star_filled: asset_server.load("ui/icons/star_filled.png"),
+        icon_star_empty: asset_server.load("ui/icons/star_empty.png"),
+        icon_shield_break: asset_server.load("ui/icons/shield_break.png"),
+        icon_hp: asset_server.load("ui/icons/icon_hp.png"),
+        icon_atk: asset_server.load("ui/icons/icon_atk.png"),
+        icon_spd: asset_server.load("ui/icons/icon_spd.png"),
         medal_locked: asset_server.load("ui/medallions/medal_locked.png"),
         medal_bronze: asset_server.load("ui/medallions/medal_bronze.png"),
         medal_silver: asset_server.load("ui/medallions/medal_silver.png"),
@@ -70,9 +80,19 @@ pub fn spawn_hud(
         portrait_dirty_root: asset_server.load("ui/portraits/enemy_dirty_root.png"),
         portrait_root2shell: asset_server.load("ui/portraits/enemy_root2shell.png"),
         portrait_uaf_echo: asset_server.load("ui/portraits/enemy_uaf_echo.png"),
+        portrait_fork_bomb: asset_server.load("ui/portraits/enemy_fork_bomb.png"),
+        portrait_crypto_miner: asset_server.load("ui/portraits/enemy_crypto_miner.png"),
+        portrait_ransomware: asset_server.load("ui/portraits/enemy_ransomware.png"),
+        portrait_packet_siphon: asset_server.load("ui/portraits/enemy_packet_siphon.png"),
+        portrait_zero_day: asset_server.load("ui/portraits/enemy_zero_day.png"),
+        portrait_botnet_hive: asset_server.load("ui/portraits/enemy_botnet_hive.png"),
+        portrait_buffer_ram: asset_server.load("ui/portraits/enemy_buffer_ram.png"),
+        portrait_dns_spore: asset_server.load("ui/portraits/enemy_dns_spore.png"),
         portrait_boss_spider: asset_server.load("ui/portraits/boss_spider_mech.png"),
         portrait_boss_drm: asset_server.load("ui/portraits/boss_drm_titan.png"),
         portrait_boss_root2shell: asset_server.load("ui/portraits/boss_root2shell.png"),
+        portrait_boss_kernel_vortex: asset_server.load("ui/portraits/boss_kernel_vortex.png"),
+        portrait_boss_cloud_hydra: asset_server.load("ui/portraits/boss_cloud_hydra.png"),
     };
 
     // Minimal, uncluttered top HUD bar with crisp procedural icons:
@@ -477,7 +497,7 @@ pub fn spawn_hud(
                     ));
                     btn.spawn((
                         super::ShieldButtonText,
-                        Text::new("SHIELD [Q]"),
+                        Text::new("SHIELD"),
                         TextFont {
                             font_size: FontSize::Px(14.0),
                             ..default()
@@ -527,7 +547,7 @@ pub fn spawn_hud(
     title::spawn_title_overlay(&mut commands, &ui_assets);
     modals::spawn_perk_draft_overlay(&mut commands);
     modals::spawn_showcase_overlay(&mut commands, &ui_assets);
-    modals::spawn_match_overlay(&mut commands);
+    modals::spawn_match_overlay(&mut commands, &ui_assets);
     repository::spawn_repository_drawer(&mut commands, &ui_assets);
     modals::spawn_intro_modal(&mut commands);
     modals::spawn_distro_wheel_modal(&mut commands, &ui_assets);
@@ -826,9 +846,9 @@ pub fn update_weapon_and_title_ui(
             TerminologyMode::Hacker => garrison.weapon.hud_label(),
         };
         if powerups.memory_leak_secs > 0.0 {
-            **text = format!("{base_label} [SLOW FIRE!]");
+            **text = format!("{base_label} · SLOW FIRE");
         } else if powerups.kernel_lag_secs > 0.0 {
-            **text = format!("{base_label} [SLOW!]");
+            **text = format!("{base_label} · SLOW");
         } else {
             **text = base_label.to_string();
         }
@@ -884,7 +904,7 @@ pub fn update_shield_button(
         } else if garrison.shield_cooldown > 0.0 {
             format!("{}s", garrison.shield_cooldown.ceil() as u32)
         } else {
-            format!("{label} [Q]")
+            label.to_string()
         };
     }
     if let Ok(mut bg) = btn_q.single_mut() {

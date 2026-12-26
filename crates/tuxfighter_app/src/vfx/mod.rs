@@ -417,6 +417,9 @@ pub fn emit_projectile_trails(
                 (assets.mat_magenta.clone(), Vec3::new(0.42, 0.42, 0.9))
             }
             EnemyAttackKind::BossPlasma => (assets.mat_red.clone(), Vec3::splat(0.82)),
+            EnemyAttackKind::ShieldBreaker => {
+                (assets.mat_gold.clone(), Vec3::new(0.56, 0.56, 1.05))
+            }
         };
         budget -= 1;
         commands.spawn((

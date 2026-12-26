@@ -3,8 +3,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::components::{
     BossKind, BossModifier, CaptureRelay, CronGear, DefenderSentinel, DefenseGarrison, Gate,
-    GateKind, HeroId, LaneObstacle, MatchStats, PlayerLauncher, PowerUpKind, RepositoryUpgrades,
-    SimConfig, SimPosition, SpeedPad, Team, WaveDirector,
+    GateKind, HeroId, LaneObstacle, MatchStats, ObstacleKind, PlayerLauncher, PowerUpKind,
+    RepositoryUpgrades, SimConfig, SimPosition, SpeedPad, Team, WaveDirector,
 };
 use crate::heroes::TeamUpKind;
 use crate::powerups::ActivePowerUps;
@@ -22,6 +22,8 @@ pub struct GateSpec {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ObstacleSpec {
+    #[serde(default)]
+    pub kind: ObstacleKind,
     pub pos: [f32; 2],
     pub half_extents: [f32; 2],
     pub sway_amplitude: f32,
@@ -106,9 +108,9 @@ pub struct CveMeta {
     pub counterplay: String,
 }
 
-/// Embedded RON campaign & registries so all 10 stages and metadata load identically on
+/// Embedded RON campaign & registries so all 15 stages and metadata load identically on
 /// Linux, Windows, WebGPU WASM, and Android APK/AAB with zero filesystem path issues.
-const CAMPAIGN_RON: [&str; 10] = [
+const CAMPAIGN_RON: [&str; 15] = [
     include_str!("../../../assets/levels/level_01.ron"),
     include_str!("../../../assets/levels/level_02.ron"),
     include_str!("../../../assets/levels/level_03.ron"),
@@ -119,6 +121,11 @@ const CAMPAIGN_RON: [&str; 10] = [
     include_str!("../../../assets/levels/level_08.ron"),
     include_str!("../../../assets/levels/level_09.ron"),
     include_str!("../../../assets/levels/level_10.ron"),
+    include_str!("../../../assets/levels/level_11.ron"),
+    include_str!("../../../assets/levels/level_12.ron"),
+    include_str!("../../../assets/levels/level_13.ron"),
+    include_str!("../../../assets/levels/level_14.ron"),
+    include_str!("../../../assets/levels/level_15.ron"),
 ];
 
 const HEROES_RON: &str = include_str!("../../../assets/heroes.ron");
@@ -295,6 +302,7 @@ pub fn spawn_level(
         let wall_hp = (180.0 * enemy_hp_scale).round();
         commands.spawn((
             LaneObstacle {
+                kind: obs.kind,
                 half_extents: Vec2::new(
                     obs.half_extents[0].min(1.45),
                     obs.half_extents[1].min(0.55),

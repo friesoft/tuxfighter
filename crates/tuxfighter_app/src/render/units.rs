@@ -169,8 +169,16 @@ pub fn attach_sim_visuals(
                 UnitKind::Boss(_) => 2.55,
                 UnitKind::Champion(_) => 2.25,
                 UnitKind::KernelOgre => 1.92,
+                UnitKind::BufferOverflowRam => 1.78,
                 UnitKind::Root2ShellElite | UnitKind::DirtyWrapRoot => 1.65,
+                UnitKind::RansomwareWarden => 1.62,
+                UnitKind::BotnetHiveNode => 1.56,
+                UnitKind::CryptoMinerRig => 1.48,
                 UnitKind::CompiledTank | UnitKind::BloatwareCube => 1.38,
+                UnitKind::PacketSiphonLeech
+                | UnitKind::ZeroDaySpecter
+                | UnitKind::DnsPoisonSpore => 1.15,
+                UnitKind::ForkBombImp => 0.92,
                 UnitKind::DirtyWrapUnpriv | UnitKind::UafEcho => 0.82,
                 _ => 1.06,
             };
@@ -191,7 +199,14 @@ pub fn attach_sim_visuals(
                 ));
             }
 
-            if unit.kind == UnitKind::KernelOgre {
+            if matches!(
+                unit.kind,
+                UnitKind::KernelOgre
+                    | UnitKind::BufferOverflowRam
+                    | UnitKind::BotnetHiveNode
+                    | UnitKind::RansomwareWarden
+                    | UnitKind::CryptoMinerRig
+            ) {
                 parent.spawn((
                     NotShadowCaster,
                     Mesh3d(assets.unit_hp_bg_mesh.clone()),
@@ -309,7 +324,7 @@ pub fn attach_sim_visuals(
             .insert((
                 ObstacleVisualAttached,
                 GltfScenePending {
-                    gltf: gltf_lib.prop_firewall.clone(),
+                    gltf: gltf_lib.obstacle_handle(obs.kind),
                     scale: Vec3::new((w / 2.6).max(0.65), 1.15, (d / 0.72).max(0.95)),
                     offset: Vec3::ZERO,
                     initial_clip: "",
@@ -637,6 +652,34 @@ pub fn attach_projectile_visuals(
                         ));
                     }
                 }
+                tuxfighter_sim::components::EnemyAttackKind::ShieldBreaker => {
+                    // Gold-crimson barbed armor-piercing lance + spinning amber breaker halo ring
+                    parent.spawn((
+                        NotShadowCaster,
+                        Mesh3d(assets.hat_cone_mesh.clone()),
+                        MeshMaterial3d(assets.mat_bolt_gold.clone()),
+                        Transform::from_xyz(0.0, 0.0, -0.44)
+                            .with_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2))
+                            .with_scale(Vec3::new(0.68, 1.55, 0.68)),
+                    ));
+                    parent.spawn((
+                        NotShadowCaster,
+                        Mesh3d(assets.bolt_mesh.clone()),
+                        MeshMaterial3d(assets.mat_enemy_visor.clone()),
+                        Transform::from_xyz(0.0, 0.0, 0.16)
+                            .with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2))
+                            .with_scale(Vec3::new(0.95, 1.45, 0.95)),
+                    ));
+                    parent.spawn((
+                        NotShadowCaster,
+                        RotatingOrnament { speed: 15.0 },
+                        Mesh3d(assets.halo_torus_mesh.clone()),
+                        MeshMaterial3d(assets.mat_hardened_halo.clone()),
+                        Transform::from_xyz(0.0, 0.0, 0.04)
+                            .with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2))
+                            .with_scale(Vec3::splat(0.76)),
+                    ));
+                }
             });
     }
 
@@ -932,7 +975,15 @@ pub fn sync_unit_hp_bars(
 ) {
     let t = time.elapsed_secs();
     for (unit, children) in &units_q {
-        if !matches!(unit.kind, UnitKind::KernelOgre | UnitKind::Boss(_)) {
+        if !matches!(
+            unit.kind,
+            UnitKind::KernelOgre
+                | UnitKind::BufferOverflowRam
+                | UnitKind::BotnetHiveNode
+                | UnitKind::RansomwareWarden
+                | UnitKind::CryptoMinerRig
+                | UnitKind::Boss(_)
+        ) {
             continue;
         }
         let frac = (unit.hp / unit.max_hp.max(1.0)).clamp(0.0, 1.0);

@@ -16,8 +16,8 @@ LevelDef(
         GateSpec(id: 5, kind: Multiply(3), pos: (0.0, -8.5), half_width: 2.2, sway_amplitude: 3.0, sway_speed: 1.7, phase: 0.3),
     ],
     obstacles: [
-        ObstacleSpec(pos: (-2.5, 4.8), half_extents: (1.5, 0.45), sway_amplitude: 2.0, sway_speed: 1.35, phase: 0.0),
-        ObstacleSpec(pos: (2.5, -1.0), half_extents: (1.5, 0.45), sway_amplitude: 2.0, sway_speed: 1.35, phase: 3.14),
+        ObstacleSpec(kind: QuantumCipherPylon, pos: (-2.5, 4.8), half_extents: (1.5, 0.45), sway_amplitude: 2.0, sway_speed: 1.35, phase: 0.0),
+        ObstacleSpec(kind: QuantumCipherPylon, pos: (2.5, -1.0), half_extents: (1.5, 0.45), sway_amplitude: 2.0, sway_speed: 1.35, phase: 3.14),
     ],
     crates: [
         PowerUpCrateSpec(kind: TeeTwinStream, pos: (4.8, 4.0), hp: 48.0),
