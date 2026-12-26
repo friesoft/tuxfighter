@@ -400,32 +400,23 @@ jobs:
 
       # ---------------------------------------------------------------
       # Google Play Internal Track Publishing (ENABLED)
-      # Auth options (either one activates upload automatically):
-      #   - Workload Identity Federation (recommended):
-      #       vars.GCP_WORKLOAD_IDENTITY_PROVIDER + vars.GCP_SERVICE_ACCOUNT
-      #   - Service Account JSON key:
-      #       secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON
+      # Uses the same Workload Identity Federation defaults as porturl-android
+      # (override via vars.GCP_WORKLOAD_IDENTITY_PROVIDER / vars.GCP_SERVICE_ACCOUNT).
       # Set repository variable ENABLE_PLAY_STORE_PUBLISH=false to pause.
       # ---------------------------------------------------------------
-      - name: Warn if Google Play credentials are missing
-        if: vars.ENABLE_PLAY_STORE_PUBLISH != 'false' && (vars.GCP_WORKLOAD_IDENTITY_PROVIDER == '' || vars.GCP_SERVICE_ACCOUNT == '') && secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON == ''
-        run: |
-          echo "::warning::Google Play upload is enabled in the workflow, but no credentials are configured yet. Set repository variables GCP_WORKLOAD_IDENTITY_PROVIDER + GCP_SERVICE_ACCOUNT (recommended) or secret PLAY_STORE_SERVICE_ACCOUNT_JSON."
-
       - id: auth-play
         name: Authenticate to Google Cloud (Play Store)
-        if: vars.ENABLE_PLAY_STORE_PUBLISH != 'false' && vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' && vars.GCP_SERVICE_ACCOUNT != ''
+        if: vars.ENABLE_PLAY_STORE_PUBLISH != 'false'
         uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3
         with:
-          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
-          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER || 'projects/434707438982/locations/global/workloadIdentityPools/github/providers/github-provider' }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT || 'github-action-publish@august-apogee-487912-h3.iam.gserviceaccount.com' }}
 
       - name: Upload AAB to Google Play Internal Track
-        if: vars.ENABLE_PLAY_STORE_PUBLISH != 'false' && ((vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' && vars.GCP_SERVICE_ACCOUNT != '') || secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON != '')
+        if: vars.ENABLE_PLAY_STORE_PUBLISH != 'false'
         uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1
         with:
           serviceAccountJson: ${{ steps.auth-play.outputs.credentials_file_path }}
-          serviceAccountJsonPlainText: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
           packageName: org.friesoft.tuxfighter
           releaseFiles: release-files/*.aab
           track: internal
