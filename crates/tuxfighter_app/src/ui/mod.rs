@@ -23,9 +23,9 @@ pub mod tab_upgrades;
 pub mod title;
 
 pub use hud::{
-    spawn_hud, update_defender_badge, update_fork_bomb_button, update_hud_status,
-    update_shield_button, update_tutorial_banner, update_ultimate_button,
-    update_weapon_and_title_ui,
+    apply_predictive_back_visuals, apply_safe_area_insets, spawn_hud, update_defender_badge,
+    update_fork_bomb_button, update_hud_status, update_shield_button, update_tutorial_banner,
+    update_ultimate_button, update_weapon_and_title_ui,
 };
 pub use modals::{
     BuildWheelRes, ShowcaseRes, update_intro_and_distro_wheel, update_overlay_and_toasts,
@@ -53,7 +53,6 @@ pub struct UiAssets {
     pub icon_trophy: Handle<Image>,
     pub icon_star: Handle<Image>,
     pub icon_gear: Handle<Image>,
-    pub countdown_ring: Handle<Image>,
     pub distro_wheel: Handle<Image>,
     // Painted 9-slice UI chrome
     pub chrome_panel_dark: Handle<Image>,
@@ -124,9 +123,27 @@ pub struct UiAssets {
     pub portrait_boss_root2shell: Handle<Image>,
     pub portrait_boss_kernel_vortex: Handle<Image>,
     pub portrait_boss_cloud_hydra: Handle<Image>,
+    // Weapon portraits (6)
+    pub weapon_ping_pistol: Handle<Image>,
+    pub weapon_sh_blaster: Handle<Image>,
+    pub weapon_grep_spread: Handle<Image>,
+    pub weapon_gcc_railgun: Handle<Image>,
+    pub weapon_systemd_minigun: Handle<Image>,
+    pub weapon_rmrf_plasma: Handle<Image>,
 }
 
 impl UiAssets {
+    pub fn weapon_portrait(&self, kind: WeaponKind) -> Handle<Image> {
+        match kind {
+            WeaponKind::PingPistol => self.weapon_ping_pistol.clone(),
+            WeaponKind::ShPeaShooter => self.weapon_sh_blaster.clone(),
+            WeaponKind::GrepTriSpread => self.weapon_grep_spread.clone(),
+            WeaponKind::GccRailgun => self.weapon_gcc_railgun.clone(),
+            WeaponKind::SystemdMinigun => self.weapon_systemd_minigun.clone(),
+            WeaponKind::RmRfPlasma => self.weapon_rmrf_plasma.clone(),
+        }
+    }
+
     pub fn hero_portrait(&self, hero: HeroId) -> Handle<Image> {
         match hero {
             HeroId::CuteTux => self.portrait_tux.clone(),
@@ -345,6 +362,24 @@ pub struct StageMiniEnemyPortrait(pub usize);
 pub struct StageMiniEnemyName(pub usize);
 
 #[derive(Component)]
+pub struct StageMiniWeaponsBox;
+
+#[derive(Component)]
+pub struct StageMiniWeaponsTitle;
+
+#[derive(Component)]
+pub struct StageMiniWeaponsStrip;
+
+#[derive(Component)]
+pub struct StageMiniWeaponCard(pub usize);
+
+#[derive(Component)]
+pub struct StageMiniWeaponPortrait(pub usize);
+
+#[derive(Component)]
+pub struct StageMiniWeaponName(pub usize);
+
+#[derive(Component)]
 pub struct PerkCardIcon(pub usize);
 
 #[derive(Component)]
@@ -363,31 +398,13 @@ pub struct ShowcaseRolePill;
 pub struct ShowcaseRoleText;
 
 #[derive(Component)]
-pub struct ShowcaseSpecialBadge;
+pub struct ShowcasePortraitImage;
 
 #[derive(Component)]
-pub struct ShowcaseSpecialText;
-
-#[derive(Component)]
-pub struct ShowcaseStatFill(pub u8);
-
-#[derive(Component)]
-pub struct ShowcaseStatVal(pub u8);
-
-#[derive(Component)]
-pub struct ShowcaseIntelBox(pub u8);
-
-#[derive(Component)]
-pub struct ShowcaseIntelLabel(pub u8);
-
-#[derive(Component)]
-pub struct ShowcaseIntelText(pub u8);
+pub struct ShowcaseInspectBtnText;
 
 #[derive(Component)]
 pub struct ShowcaseContinueText;
-
-#[derive(Component)]
-pub struct ShowcaseDragHint;
 
 #[derive(Resource)]
 pub struct DistroWheelModal {
@@ -507,6 +524,9 @@ pub struct AchievementToastText;
 pub struct WeaponBadgePill;
 
 #[derive(Component)]
+pub struct WeaponBadgeIcon;
+
+#[derive(Component)]
 pub struct WeaponBadgeText;
 
 #[derive(Component)]
@@ -583,12 +603,6 @@ pub struct ShowcaseTitleText;
 
 #[derive(Component)]
 pub struct ShowcaseDescText;
-
-#[derive(Component)]
-pub struct ShowcaseWaveIntelText;
-
-#[derive(Component)]
-pub struct ShowcaseCountdownText;
 
 #[derive(Component)]
 pub struct MatchOverlay;
@@ -857,7 +871,7 @@ pub fn sync_localized_labels(
 mod tests {
     use std::path::Path;
 
-    const ALL_UI_PNGS: [&str; 63] = [
+    const ALL_UI_PNGS: [&str; 69] = [
         "chrome/panel_dark.png",
         "chrome/panel_accent.png",
         "chrome/btn_primary.png",
@@ -921,6 +935,12 @@ mod tests {
         "portraits/boss_root2shell.png",
         "portraits/boss_kernel_vortex.png",
         "portraits/boss_cloud_hydra.png",
+        "weapons/weapon_ping_pistol.png",
+        "weapons/weapon_sh_blaster.png",
+        "weapons/weapon_grep_spread.png",
+        "weapons/weapon_gcc_railgun.png",
+        "weapons/weapon_systemd_minigun.png",
+        "weapons/weapon_rmrf_plasma.png",
     ];
 
     #[test]

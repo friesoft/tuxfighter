@@ -9,7 +9,7 @@ use crate::camera::MainBattleCamera;
 use crate::settings::AppSettings;
 use crate::ui::{
     DistroWheelModal, IntroModalOpen, RepositoryMenuOpen, ShowroomEnemyStrip, ShowroomInfoCard,
-    ShowroomModal, StageMiniShowroomStrip,
+    ShowroomModal, StageMiniShowroomStrip, StageMiniWeaponsStrip,
 };
 
 #[derive(bevy::ecs::system::SystemParam)]
@@ -53,6 +53,7 @@ pub fn gather_player_input(
     state: Res<State<MatchState>>,
     mut next_state: ResMut<NextState<MatchState>>,
     mut tap_start: Local<Option<(Vec2, f32)>>,
+    mut post_modal_grace: Local<f32>,
 ) {
     // Quick keyboard shortcuts for testing/ergonomics on Desktop & Web.
     if keys.just_pressed(KeyCode::KeyF) {
@@ -133,7 +134,14 @@ pub fn gather_player_input(
     input.move_axis = axis.clamp(-1.0, 1.0);
 
     let is_playing = *state.get() == MatchState::Playing;
-    let active_gameplay = is_playing && !guards.any_open();
+    let modal_open = guards.any_open();
+    if modal_open {
+        *post_modal_grace = 0.28;
+    } else if *post_modal_grace > 0.0 {
+        *post_modal_grace = (*post_modal_grace - guards.time.delta_secs()).max(0.0);
+    }
+    let active_gameplay = is_playing && !modal_open;
+    let bomb_tap_allowed = active_gameplay && *post_modal_grace <= 0.0;
     let now = guards.time.elapsed_secs();
 
     // Helper: project screen pixel onto Y=0 battle plane if outside top/bottom HUD bars.
@@ -165,7 +173,7 @@ pub fn gather_player_input(
     let touch_count = touches.iter().count();
 
     if active_gameplay {
-        if touch_count >= 2 {
+        if touch_count >= 2 || !bomb_tap_allowed {
             *tap_start = None;
         } else if touch_count == 1
             && let Some(touch) = touches.iter().next()
@@ -213,7 +221,8 @@ pub fn gather_player_input(
         }
 
         // Right-click throws a tactical Fork-Bomb directly at the cursor position!
-        if mouse_buttons.just_pressed(MouseButton::Right)
+        if bomb_tap_allowed
+            && mouse_buttons.just_pressed(MouseButton::Right)
             && let Ok(window) = window_q.single()
             && let Some(cursor) = window.cursor_position()
             && let Some(target) = project_bomb_target(cursor)
@@ -286,6 +295,7 @@ pub fn handle_pinch_and_wheel_zoom(
         (
             With<ShowroomEnemyStrip>,
             Without<StageMiniShowroomStrip>,
+            Without<StageMiniWeaponsStrip>,
             Without<ShowroomInfoCard>,
         ),
     >,
@@ -298,6 +308,20 @@ pub fn handle_pinch_and_wheel_zoom(
         (
             With<StageMiniShowroomStrip>,
             Without<ShowroomEnemyStrip>,
+            Without<StageMiniWeaponsStrip>,
+            Without<ShowroomInfoCard>,
+        ),
+    >,
+    mut mini_weapons_strip_q: Query<
+        (
+            &mut ScrollPosition,
+            &ComputedNode,
+            &bevy::picking::hover::Hovered,
+        ),
+        (
+            With<StageMiniWeaponsStrip>,
+            Without<ShowroomEnemyStrip>,
+            Without<StageMiniShowroomStrip>,
             Without<ShowroomInfoCard>,
         ),
     >,
@@ -311,6 +335,7 @@ pub fn handle_pinch_and_wheel_zoom(
             With<ShowroomInfoCard>,
             Without<ShowroomEnemyStrip>,
             Without<StageMiniShowroomStrip>,
+            Without<StageMiniWeaponsStrip>,
         ),
     >,
     mut prev_pinch_dist: Local<Option<f32>>,
@@ -377,6 +402,15 @@ pub fn handle_pinch_and_wheel_zoom(
             return;
         }
         if let Ok((mut sp, computed, hovered)) = mini_strip_q.single_mut()
+            && hovered.get()
+        {
+            let max_x = ((computed.content_size.x - computed.size.x)
+                * computed.inverse_scale_factor)
+                .max(0.0);
+            sp.x = (sp.x + horiz).clamp(0.0, max_x);
+            return;
+        }
+        if let Ok((mut sp, computed, hovered)) = mini_weapons_strip_q.single_mut()
             && hovered.get()
         {
             let max_x = ((computed.content_size.x - computed.size.x)

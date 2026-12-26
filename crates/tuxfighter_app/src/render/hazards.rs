@@ -92,7 +92,7 @@ pub fn attach_and_sync_fun_visuals(
 
     // 1. Explosive Red Barrels (Blender sculpted drum)
     for (ent, _barrel, pos) in &new_barrels {
-        commands.entity(ent).insert((
+        commands.entity(ent).try_insert((
             FunArenaVisualAttached,
             GltfScenePending {
                 gltf: gltf_lib.prop_barrel.clone(),
@@ -115,7 +115,7 @@ pub fn attach_and_sync_fun_visuals(
 
     // 2. Golden Loot Bug (rigged + animated wings & scurrying legs!)
     for (ent, _bug, pos) in &new_bugs {
-        commands.entity(ent).insert((
+        commands.entity(ent).try_insert((
             FunArenaVisualAttached,
             GltfScenePending {
                 gltf: gltf_lib.prop_loot_bug.clone(),
@@ -138,7 +138,7 @@ pub fn attach_and_sync_fun_visuals(
 
     // 3. Boss Rolling Bowling Bombs
     for (ent, _bomb, pos) in &new_bombs {
-        commands.entity(ent).insert((
+        commands.entity(ent).try_insert((
             FunArenaVisualAttached,
             GltfScenePending {
                 gltf: gltf_lib.prop_rolling_bomb.clone(),
@@ -183,7 +183,7 @@ pub fn attach_and_sync_fun_visuals(
     } else if existing > wanted {
         for (ent, d, _) in &drones_q {
             if d.0 >= wanted {
-                commands.entity(ent).despawn();
+                commands.entity(ent).try_despawn();
             }
         }
     }
@@ -225,7 +225,7 @@ pub fn sync_tux_commander_and_hats(
     }
 
     for acc in &accessories_q {
-        commands.entity(acc).despawn();
+        commands.entity(acc).try_despawn();
     }
 
     synced.lead_entity = lead;

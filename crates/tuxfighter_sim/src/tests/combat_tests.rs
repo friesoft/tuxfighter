@@ -1319,3 +1319,121 @@ fn perk_draft_option_count_scales_with_stage() {
     assert_eq!(WavePerkDraft::option_count_for_stage(7, false), 5);
     assert_eq!(WavePerkDraft::option_count_for_stage(1, true), 5);
 }
+
+#[test]
+fn stage_weapons_tracks_dedups_and_resets_and_simultaneous_fork_bombs_do_not_panic() {
+    use crate::components::{
+        EnemyAttackKind, EnemyProjectile, ShowcaseKind, ShowcasePause, ThrownForkBomb, WeaponCrate,
+    };
+    use crate::level::{LevelDef, spawn_level};
+
+    let mut app = test_app();
+    let config = app.world().resource::<SimConfig>().clone();
+    app.world_mut().spawn(PlayerLauncher::default());
+    app.world_mut()
+        .resource_mut::<DefenseGarrison>()
+        .active_count = 4;
+
+    // 1. Picking up two crates of the same weapon records it once; picking up another appends it.
+    app.world_mut().spawn((
+        WeaponCrate {
+            kind: WeaponKind::GrepTriSpread,
+            hp: 1.0,
+            max_hp: 1.0,
+            radius: 1.2,
+        },
+        SimPosition::new(Vec2::new(0.0, config.player_z)),
+    ));
+    app.world_mut().spawn((
+        WeaponCrate {
+            kind: WeaponKind::GrepTriSpread,
+            hp: 1.0,
+            max_hp: 1.0,
+            radius: 1.2,
+        },
+        SimPosition::new(Vec2::new(0.0, config.player_z)),
+    ));
+    app.world_mut().spawn((
+        WeaponCrate {
+            kind: WeaponKind::GccRailgun,
+            hp: 1.0,
+            max_hp: 1.0,
+            radius: 1.2,
+        },
+        SimPosition::new(Vec2::new(0.0, config.player_z)),
+    ));
+    step_fixed(&mut app);
+
+    let gathered = app.world().resource::<MatchStats>().stage_weapons.clone();
+    assert_eq!(
+        gathered,
+        vec![WeaponKind::GrepTriSpread, WeaponKind::GccRailgun],
+        "stage_weapons must track distinct gathered weapons in order without duplicates"
+    );
+
+    // 2. Toggle ShowcasePause open & closed while two fork bombs detonate simultaneously over the
+    //    same EnemyProjectile (verifies spent_enemy_bolts dedup and safe despawns).
+    app.world_mut()
+        .resource_mut::<ShowcasePause>()
+        .trigger(ShowcaseKind::Weapon(WeaponKind::GccRailgun), 5.0);
+    app.world_mut().spawn((
+        EnemyProjectile {
+            radius: 0.4,
+            lifetime: 5.0,
+            is_boss_shot: false,
+            attack_kind: EnemyAttackKind::DroneLaser,
+            shield_breaker: false,
+        },
+        SimPosition::new(Vec2::new(0.0, 0.0)),
+        SimVelocity(Vec2::ZERO),
+    ));
+    for _ in 0..2 {
+        app.world_mut().spawn((
+            ThrownForkBomb {
+                start: Vec2::new(0.0, 4.0),
+                target: Vec2::new(0.0, 0.0),
+                elapsed: 0.49,
+                flight_time: 0.50,
+                radius: 4.0,
+                damage: 40.0,
+                is_secondary: true,
+                split_count: 0,
+            },
+            SimPosition::new(Vec2::new(0.0, 0.0)),
+        ));
+    }
+    step_fixed(&mut app);
+    app.world_mut().resource_mut::<ShowcasePause>().dismiss();
+    for _ in 0..4 {
+        step_fixed(&mut app);
+    }
+
+    // 3. Loading a new stage resets stage_weapons cleanly.
+    let level = LevelDef::stage_one();
+    let mut stats = app.world().resource::<MatchStats>().clone();
+    assert!(!stats.stage_weapons.is_empty());
+    let mut director = app.world().resource::<WaveDirector>().clone();
+    let mut garrison = app.world().resource::<DefenseGarrison>().clone();
+    let mut powerups = app
+        .world()
+        .resource::<crate::powerups::ActivePowerUps>()
+        .clone();
+    let upgrades = app.world().resource::<RepositoryUpgrades>().clone();
+    let mut commands = app.world_mut().commands();
+    spawn_level(
+        &mut commands,
+        1,
+        &level,
+        &config,
+        &upgrades,
+        &mut garrison,
+        &mut director,
+        &mut stats,
+        &mut powerups,
+    );
+    app.world_mut().flush();
+    assert!(
+        stats.stage_weapons.is_empty(),
+        "stage_weapons must start empty on a fresh stage"
+    );
+}

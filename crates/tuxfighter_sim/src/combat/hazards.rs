@@ -108,6 +108,9 @@ pub fn resolve_barrels_bugs_and_bombs(
                                 WeaponKind::RmRfPlasma
                             }
                         };
+                        if !stats.stage_weapons.contains(&garrison.weapon) {
+                            stats.stage_weapons.push(garrison.weapon);
+                        }
                         stats.last_advisory = Some(format!(
                             "GOLDEN BUG CAUGHT! +{bonus}c & {}!",
                             garrison.weapon.hud_label()

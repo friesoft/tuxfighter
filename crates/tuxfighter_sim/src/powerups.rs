@@ -257,6 +257,7 @@ pub fn step_tactical_fork_bombs(
     }
 
     let max_x = (config.lane_half_width - 0.7).max(1.5);
+    let mut spent_enemy_bolts: Vec<Entity> = Vec::new();
     for (ent, center, radius, damage, is_secondary, split_count) in detonated {
         let r_sq = radius * radius;
         for (mut unit, upos) in &mut q.units_q {
@@ -277,8 +278,10 @@ pub fn step_tactical_fork_bombs(
             }
         }
         for (bolt_ent, bpos) in &q.enemy_bolts_q {
-            if bpos.current.distance_squared(center) <= r_sq {
-                commands.entity(bolt_ent).despawn();
+            if bpos.current.distance_squared(center) <= r_sq
+                && !spent_enemy_bolts.contains(&bolt_ent)
+            {
+                spent_enemy_bolts.push(bolt_ent);
             }
         }
         feedback.write(SimFeedback::ForkBombDetonated {
@@ -312,7 +315,10 @@ pub fn step_tactical_fork_bombs(
                 ));
             }
         }
-        commands.entity(ent).despawn();
+        commands.entity(ent).try_despawn();
+    }
+    for bolt_ent in spent_enemy_bolts {
+        commands.entity(bolt_ent).try_despawn();
     }
 }
 
@@ -579,6 +585,9 @@ pub fn resolve_weapon_and_cursed_crates(
 
         if collected {
             garrison.weapon = wc.kind;
+            if !stats.stage_weapons.contains(&wc.kind) {
+                stats.stage_weapons.push(wc.kind);
+            }
             stats.crates_opened += 1;
             stats.last_advisory = Some(format!("WEAPON: {}", wc.kind.hud_label()));
             stats.advisory_timer = 2.6;

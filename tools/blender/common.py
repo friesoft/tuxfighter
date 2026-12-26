@@ -221,9 +221,9 @@ def _get_roughness_img(preset, base_rough, rough_var):
     if key in _MAT_TEX_CACHE:
         return _MAT_TEX_CACHE[key]
     size = rough_var.shape[0]
-    lo = max(0.06, base_rough - 0.12)
-    hi = min(0.95, base_rough + 0.12)
-    g_vals = np.clip(lo + (hi - lo) * rough_var, 0.06, 0.96)
+    lo = max(0.52, base_rough - 0.10)
+    hi = min(0.96, base_rough + 0.10)
+    g_vals = np.clip(lo + (hi - lo) * rough_var, 0.52, 0.96)
     rgba = np.empty((size, size, 4), dtype=np.float32)
     rgba[..., 0] = g_vals
     rgba[..., 1] = g_vals
@@ -241,7 +241,7 @@ def make_pbr_mat(
     name,
     base_rgba,
     metallic=0.0,
-    roughness=0.45,
+    roughness=0.68,
     emission_rgba=None,
     emission_strength=0.0,
     coat=0.0,
@@ -250,7 +250,7 @@ def make_pbr_mat(
     normal_strength=0.65,
     uv_scale=1.0,
 ):
-    """Create a rich Blender 4.0 Principled BSDF material with optional procedural normal/roughness maps."""
+    """Create a rich Blender 4.0 Principled BSDF material with satin-matte tuning and optional procedural maps."""
     mat = bpy.data.materials.get(name)
     if mat is not None:
         return mat
@@ -258,12 +258,17 @@ def make_pbr_mat(
     mat.use_nodes = True
     nt = mat.node_tree
     bsdf = nt.nodes.get("Principled BSDF")
+    eff_roughness = max(0.58, min(0.94, roughness * 0.55 + 0.44))
+    eff_metallic = min(metallic * 0.55, 0.52)
+    eff_coat = 0.0
     if bsdf is not None:
         bsdf.inputs["Base Color"].default_value = base_rgba
-        bsdf.inputs["Metallic"].default_value = metallic
-        bsdf.inputs["Roughness"].default_value = roughness
+        bsdf.inputs["Metallic"].default_value = eff_metallic
+        bsdf.inputs["Roughness"].default_value = eff_roughness
+        if "Specular IOR Level" in bsdf.inputs:
+            bsdf.inputs["Specular IOR Level"].default_value = 0.24
         if "Coat Weight" in bsdf.inputs:
-            bsdf.inputs["Coat Weight"].default_value = coat
+            bsdf.inputs["Coat Weight"].default_value = eff_coat
         if "Alpha" in bsdf.inputs:
             bsdf.inputs["Alpha"].default_value = alpha
         if emission_rgba is not None and emission_strength > 0.0:
@@ -274,7 +279,7 @@ def make_pbr_mat(
 
         if surface is not None and emission_strength <= 0.5:
             n_img, rough_var = get_surface_textures(surface, size=128)
-            r_img = _get_roughness_img(surface, roughness, rough_var)
+            r_img = _get_roughness_img(surface, eff_roughness, rough_var)
 
             tc = nt.nodes.new("ShaderNodeTexCoord")
             mp = nt.nodes.new("ShaderNodeMapping")

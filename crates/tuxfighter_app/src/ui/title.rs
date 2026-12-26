@@ -4,7 +4,7 @@ use bevy::text::FontSize;
 
 use super::{
     IntroModalOpen, LocalizedLabel, RepoTab, RepositoryActiveTab, RepositoryMenuOpen,
-    ShowroomModal, StageActionQueue, TitleNextGoalText, TitleOverlay, TitleStageText,
+    ShowroomModal, ShowroomMode, StageActionQueue, TitleNextGoalText, TitleOverlay, TitleStageText,
     TutorialBannerBox, TutorialBannerText, UiAssets,
 };
 use crate::i18n::UiKey;
@@ -183,6 +183,7 @@ pub(crate) fn spawn_title_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                         ))
                         .observe(
                             |_click: On<PointerClick>, mut showroom: ResMut<ShowroomModal>| {
+                                showroom.mode = ShowroomMode::Bestiary;
                                 showroom.open = true;
                                 showroom.auto_spin = true;
                                 showroom.zoom = 1.0;
@@ -199,7 +200,8 @@ pub(crate) fn spawn_title_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                                 },
                             ));
                             btn.spawn((
-                                Text::new("SHOWROOM"),
+                                LocalizedLabel(UiKey::EnemiesBtn),
+                                Text::new("ENEMIES"),
                                 TextFont {
                                     font_size: FontSize::Px(12.5),
                                     ..default()

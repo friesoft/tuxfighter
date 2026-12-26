@@ -11,18 +11,18 @@ use tuxfighter_sim::powerups::ActivePowerUps;
 use super::{
     AchievementToastBox, AchievementToastText, AdvisoryText, CommitsPillText, DefenderBadgePill,
     DefenderBadgeText, DistroWheelModal, HudHpFill, HudTopBar, IntroModalOpen, LocalizedLabel,
-    OptionalFpsPill, OptionalFpsText, RepositoryMenuOpen, ShowroomModal, StageActionQueue,
-    StageBadgeText, StageNumberText, TitleOverlay, TitleStageText, TransientAdvisoryBox,
-    TutorialBannerBox, TutorialBannerText, UI_FONT_BYTES, UiAssets, UltimateButton,
-    UltimateButtonText, WeaponBadgePill, WeaponBadgeText,
+    OptionalFpsPill, OptionalFpsText, RepositoryMenuOpen, ShowroomModal, ShowroomMode,
+    StageActionQueue, StageBadgeText, StageNumberText, TitleOverlay, TitleStageText,
+    TransientAdvisoryBox, TutorialBannerBox, TutorialBannerText, UI_FONT_BYTES, UiAssets,
+    UltimateButton, UltimateButtonText, WeaponBadgeIcon, WeaponBadgePill, WeaponBadgeText,
 };
 use super::{modals, repository, showroom, title};
 use crate::i18n::{ActiveLanguage, UiKey, tr};
-use crate::settings::{AppSettings, DisplayLayoutInfo, TerminologyMode};
+use crate::settings::{AppSettings, DisplayLayoutInfo};
 use crate::textures::{
-    make_countdown_ring_texture, make_distro_wheel_texture, make_ui_icon_bolt, make_ui_icon_commit,
-    make_ui_icon_fortress, make_ui_icon_gear, make_ui_icon_menu, make_ui_icon_shield,
-    make_ui_icon_star, make_ui_icon_trophy,
+    make_distro_wheel_texture, make_ui_icon_bolt, make_ui_icon_commit, make_ui_icon_fortress,
+    make_ui_icon_gear, make_ui_icon_menu, make_ui_icon_shield, make_ui_icon_star,
+    make_ui_icon_trophy,
 };
 
 pub fn spawn_hud(
@@ -41,7 +41,6 @@ pub fn spawn_hud(
         icon_trophy: images.add(make_ui_icon_trophy()),
         icon_star: images.add(make_ui_icon_star()),
         icon_gear: images.add(make_ui_icon_gear()),
-        countdown_ring: images.add(make_countdown_ring_texture()),
         distro_wheel: images.add(make_distro_wheel_texture()),
         chrome_panel_dark: asset_server.load("ui/chrome/panel_dark.png"),
         chrome_panel_accent: asset_server.load("ui/chrome/panel_accent.png"),
@@ -106,6 +105,12 @@ pub fn spawn_hud(
         portrait_boss_root2shell: asset_server.load("ui/portraits/boss_root2shell.png"),
         portrait_boss_kernel_vortex: asset_server.load("ui/portraits/boss_kernel_vortex.png"),
         portrait_boss_cloud_hydra: asset_server.load("ui/portraits/boss_cloud_hydra.png"),
+        weapon_ping_pistol: asset_server.load("ui/weapons/weapon_ping_pistol.png"),
+        weapon_sh_blaster: asset_server.load("ui/weapons/weapon_sh_blaster.png"),
+        weapon_grep_spread: asset_server.load("ui/weapons/weapon_grep_spread.png"),
+        weapon_gcc_railgun: asset_server.load("ui/weapons/weapon_gcc_railgun.png"),
+        weapon_systemd_minigun: asset_server.load("ui/weapons/weapon_systemd_minigun.png"),
+        weapon_rmrf_plasma: asset_server.load("ui/weapons/weapon_rmrf_plasma.png"),
     };
 
     // Minimal, uncluttered top HUD bar with crisp procedural icons:
@@ -439,44 +444,74 @@ pub fn spawn_hud(
             });
         });
 
-    // Bottom-left active mid-run Weapon Badge pill (flashes red during Power-Down debuffs!).
+    // Bottom-left compact 54x54 painted weapon icon badge (tap to inspect equipped weapon in 3D Showroom!).
     commands
         .spawn((
             WeaponBadgePill,
             Node {
                 position_type: PositionType::Absolute,
-                bottom: Val::Px(22.0),
-                left: Val::Px(18.0),
-                padding: UiRect::axes(Val::Px(12.0), Val::Px(9.0)),
-                border_radius: BorderRadius::all(Val::Px(14.0)),
+                bottom: Val::Px(18.0),
+                left: Val::Px(12.0),
+                width: Val::Px(54.0),
+                height: Val::Px(54.0),
+                padding: UiRect::all(Val::Px(4.0)),
+                flex_direction: FlexDirection::Column,
+                justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
+                row_gap: Val::Px(1.0),
+                border: UiRect::all(Val::Px(1.8)),
+                border_radius: BorderRadius::all(Val::Px(13.0)),
                 display: Display::None,
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.06, 0.16, 0.28, 0.86)),
+            BackgroundColor(Color::srgba(0.06, 0.16, 0.28, 0.90)),
+            BorderColor::all(Color::srgba(0.42, 0.90, 1.0, 0.85)),
         ))
+        .observe(
+            |_click: On<PointerClick>,
+             garrison: Res<DefenseGarrison>,
+             mut showroom: ResMut<ShowroomModal>| {
+                showroom.mode = ShowroomMode::WeaponShowcase(garrison.weapon);
+                showroom.yaw = 0.35;
+                showroom.pitch = 0.08;
+                showroom.zoom = 1.0;
+                showroom.yaw_velocity = 0.0;
+                showroom.dragging = false;
+                showroom.auto_spin = true;
+                showroom.open = true;
+            },
+        )
         .with_children(|pill| {
             pill.spawn((
-                WeaponBadgeText,
-                Text::new("sh Blaster"),
-                TextFont {
-                    font_size: FontSize::Px(13.0),
+                WeaponBadgeIcon,
+                ImageNode::new(ui_assets.weapon_sh_blaster.clone()),
+                Node {
+                    width: Val::Px(36.0),
+                    height: Val::Px(36.0),
                     ..default()
                 },
-                TextColor(Color::srgb(0.62, 0.94, 1.0)),
+            ));
+            pill.spawn((
+                WeaponBadgeText,
+                Text::new("T1"),
+                TextFont {
+                    font_size: FontSize::Px(9.5),
+                    ..default()
+                },
+                TextColor(Color::srgb(0.82, 0.96, 1.0)),
             ));
         });
 
-    // Bottom-right Active Shield + Team-Up Ultimate controls (hinge-safe corner placement).
+    // Bottom-right Active Fork-Bomb + Shield + Team-Up Ultimate controls (hinge-safe corner placement).
     commands
         .spawn((
             super::HudBottomActions,
             Node {
                 position_type: PositionType::Absolute,
-                bottom: Val::Px(22.0),
-                right: Val::Px(20.0),
+                bottom: Val::Px(18.0),
+                right: Val::Px(12.0),
                 align_items: AlignItems::Center,
-                column_gap: Val::Px(10.0),
+                column_gap: Val::Px(6.0),
                 display: Display::None,
                 ..default()
             },
@@ -486,10 +521,10 @@ pub fn spawn_hud(
                 .spawn((
                     super::ForkBombButton,
                     Node {
-                        padding: UiRect::axes(Val::Px(14.0), Val::Px(11.0)),
+                        padding: UiRect::axes(Val::Px(10.0), Val::Px(9.0)),
                         border_radius: BorderRadius::all(Val::Px(11.0)),
                         align_items: AlignItems::Center,
-                        column_gap: Val::Px(6.0),
+                        column_gap: Val::Px(5.0),
                         ..default()
                     },
                     BackgroundColor(Color::srgba(0.76, 0.34, 0.10, 0.94)),
@@ -503,8 +538,8 @@ pub fn spawn_hud(
                     btn.spawn((
                         ImageNode::new(ui_assets.icon_bomb.clone()),
                         Node {
-                            width: Val::Px(18.0),
-                            height: Val::Px(18.0),
+                            width: Val::Px(16.0),
+                            height: Val::Px(16.0),
                             ..default()
                         },
                     ));
@@ -512,7 +547,7 @@ pub fn spawn_hud(
                         super::ForkBombButtonText,
                         Text::new("BOMB"),
                         TextFont {
-                            font_size: FontSize::Px(14.0),
+                            font_size: FontSize::Px(12.5),
                             ..default()
                         },
                         TextColor(Color::WHITE),
@@ -523,10 +558,10 @@ pub fn spawn_hud(
                 .spawn((
                     super::ShieldButton,
                     Node {
-                        padding: UiRect::axes(Val::Px(14.0), Val::Px(11.0)),
+                        padding: UiRect::axes(Val::Px(10.0), Val::Px(9.0)),
                         border_radius: BorderRadius::all(Val::Px(11.0)),
                         align_items: AlignItems::Center,
-                        column_gap: Val::Px(6.0),
+                        column_gap: Val::Px(5.0),
                         ..default()
                     },
                     BackgroundColor(Color::srgba(0.11, 0.36, 0.56, 0.92)),
@@ -540,8 +575,8 @@ pub fn spawn_hud(
                     btn.spawn((
                         ImageNode::new(ui_assets.icon_shield.clone()),
                         Node {
-                            width: Val::Px(18.0),
-                            height: Val::Px(18.0),
+                            width: Val::Px(16.0),
+                            height: Val::Px(16.0),
                             ..default()
                         },
                     ));
@@ -549,7 +584,7 @@ pub fn spawn_hud(
                         super::ShieldButtonText,
                         Text::new("SHIELD"),
                         TextFont {
-                            font_size: FontSize::Px(14.0),
+                            font_size: FontSize::Px(12.5),
                             ..default()
                         },
                         TextColor(Color::WHITE),
@@ -560,10 +595,10 @@ pub fn spawn_hud(
                 .spawn((
                     UltimateButton,
                     Node {
-                        padding: UiRect::axes(Val::Px(14.0), Val::Px(11.0)),
+                        padding: UiRect::axes(Val::Px(10.0), Val::Px(9.0)),
                         border_radius: BorderRadius::all(Val::Px(11.0)),
                         align_items: AlignItems::Center,
-                        column_gap: Val::Px(7.0),
+                        column_gap: Val::Px(5.0),
                         ..default()
                     },
                     BackgroundColor(Color::srgba(0.10, 0.16, 0.25, 0.92)),
@@ -577,16 +612,16 @@ pub fn spawn_hud(
                     btn.spawn((
                         ImageNode::new(ui_assets.icon_bolt.clone()),
                         Node {
-                            width: Val::Px(18.0),
-                            height: Val::Px(18.0),
+                            width: Val::Px(16.0),
+                            height: Val::Px(16.0),
                             ..default()
                         },
                     ));
                     btn.spawn((
                         UltimateButtonText,
-                        Text::new("TEAM-UP 0%"),
+                        Text::new("ULT 0%"),
                         TextFont {
-                            font_size: FontSize::Px(14.0),
+                            font_size: FontSize::Px(12.5),
                             ..default()
                         },
                         TextColor(Color::WHITE),
@@ -797,16 +832,15 @@ pub struct HudTitleRes<'w> {
     intro_open: Res<'w, IntroModalOpen>,
     wheel: Res<'w, DistroWheelModal>,
     showroom: Res<'w, ShowroomModal>,
-    showcase: Res<'w, tuxfighter_sim::components::ShowcasePause>,
-    settings: Res<'w, AppSettings>,
     active_lang: Res<'w, ActiveLanguage>,
     stats: Res<'w, MatchStats>,
     garrison: Res<'w, DefenseGarrison>,
     powerups: Res<'w, ActivePowerUps>,
+    ui_assets: Res<'w, UiAssets>,
 }
 
-/// Manages Title Screen overlay visibility, hides battle HUD while on Title, and syncs the
-/// bottom-left active Weapon Badge pill (flashing red when a Power-Down debuff is active!).
+/// Manages Title Screen overlay visibility, hides battle HUD while on Title or full 3D Showroom
+/// (stays visible behind the compact showcase card!), and syncs the bottom-left weapon icon badge.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_weapon_and_title_ui(
     res: HudTitleRes,
@@ -839,7 +873,7 @@ pub fn update_weapon_and_title_ui(
         ),
     >,
     mut weapon_pill_q: Query<
-        (&mut Node, &mut BackgroundColor),
+        (&mut Node, &mut BackgroundColor, &mut BorderColor),
         (
             With<WeaponBadgePill>,
             Without<TitleOverlay>,
@@ -847,10 +881,11 @@ pub fn update_weapon_and_title_ui(
             Without<super::HudBottomActions>,
         ),
     >,
+    mut weapon_icon_q: Query<&mut ImageNode, With<WeaponBadgeIcon>>,
     mut weapon_text_q: Query<&mut Text, (With<WeaponBadgeText>, Without<TitleStageText>)>,
 ) {
     let is_title = *res.state.get() == MatchState::Title;
-    let battle_display = if is_title || res.showroom.open || res.showcase.active {
+    let battle_display = if is_title || res.showroom.open {
         Display::None
     } else {
         Display::Flex
@@ -884,54 +919,85 @@ pub fn update_weapon_and_title_ui(
         actions.display = battle_display;
     }
 
-    if let Ok((mut pill_node, mut pill_bg)) = weapon_pill_q.single_mut() {
+    if let Ok((mut pill_node, mut pill_bg, mut pill_border)) = weapon_pill_q.single_mut() {
         pill_node.display = battle_display;
-        pill_bg.0 = if res.powerups.has_debuff() {
-            Color::srgba(0.68, 0.12, 0.22, 0.92)
+        let (bg, border) = if res.powerups.has_debuff() {
+            (
+                Color::srgba(0.68, 0.12, 0.22, 0.94),
+                Color::srgb(1.0, 0.36, 0.44),
+            )
         } else {
             match res.garrison.weapon {
-                WeaponKind::PingPistol => Color::srgba(0.16, 0.20, 0.30, 0.86),
-                WeaponKind::ShPeaShooter => Color::srgba(0.06, 0.16, 0.28, 0.86),
-                WeaponKind::GrepTriSpread => Color::srgba(0.08, 0.32, 0.20, 0.88),
-                WeaponKind::GccRailgun => Color::srgba(0.42, 0.30, 0.06, 0.90),
-                WeaponKind::SystemdMinigun => Color::srgba(0.32, 0.12, 0.46, 0.90),
-                WeaponKind::RmRfPlasma => Color::srgba(0.52, 0.10, 0.28, 0.92),
+                WeaponKind::PingPistol => (
+                    Color::srgba(0.08, 0.18, 0.28, 0.90),
+                    Color::srgba(0.36, 0.88, 1.0, 0.85),
+                ),
+                WeaponKind::ShPeaShooter => (
+                    Color::srgba(0.06, 0.20, 0.26, 0.90),
+                    Color::srgba(0.38, 0.94, 0.72, 0.85),
+                ),
+                WeaponKind::GrepTriSpread => (
+                    Color::srgba(0.28, 0.16, 0.06, 0.92),
+                    Color::srgba(1.0, 0.68, 0.24, 0.90),
+                ),
+                WeaponKind::GccRailgun => (
+                    Color::srgba(0.08, 0.16, 0.36, 0.92),
+                    Color::srgba(0.46, 0.88, 1.0, 0.90),
+                ),
+                WeaponKind::SystemdMinigun => (
+                    Color::srgba(0.32, 0.10, 0.16, 0.92),
+                    Color::srgba(1.0, 0.50, 0.28, 0.90),
+                ),
+                WeaponKind::RmRfPlasma => (
+                    Color::srgba(0.28, 0.08, 0.38, 0.94),
+                    Color::srgba(0.98, 0.38, 0.88, 0.92),
+                ),
             }
         };
+        pill_bg.0 = bg;
+        *pill_border = BorderColor::all(border);
+    }
+
+    if let Ok(mut img) = weapon_icon_q.single_mut() {
+        img.image = res.ui_assets.weapon_portrait(res.garrison.weapon);
     }
 
     if let Ok(mut text) = weapon_text_q.single_mut() {
-        let base_label = match res.settings.terminology {
-            TerminologyMode::Friendly => res
-                .garrison
-                .weapon
-                .friendly_hud_label(res.active_lang.is_de()),
-            TerminologyMode::Hacker => res.garrison.weapon.hud_label(),
-        };
-        if res.powerups.memory_leak_secs > 0.0 {
-            **text = format!("{base_label} · SLOW FIRE");
-        } else if res.powerups.kernel_lag_secs > 0.0 {
-            **text = format!("{base_label} · SLOW");
+        **text = if res.powerups.has_debuff() {
+            if res.active_lang.is_de() {
+                "LANGSAM".to_string()
+            } else {
+                "SLOW".to_string()
+            }
         } else {
-            **text = base_label.to_string();
-        }
+            format!("T{}", res.garrison.weapon.tier())
+        };
     }
 }
 
 pub fn update_ultimate_button(
     active_lang: Res<ActiveLanguage>,
+    layout: Res<DisplayLayoutInfo>,
     stats: Res<MatchStats>,
     launcher_q: Query<&PlayerLauncher>,
     mut ult_btn_q: Query<&mut BackgroundColor, With<UltimateButton>>,
     mut ult_text_q: Query<&mut Text, With<UltimateButtonText>>,
 ) {
     let lang = active_lang.lang;
+    let is_de = active_lang.is_de();
+    let compact = layout.width < 520.0;
     let dmg = stats.teamup_damage_dealt.round() as u32;
     if let Ok(launcher) = launcher_q.single() {
         let pct = ((launcher.ultimate_charge / launcher.ultimate_max) * 100.0).clamp(0.0, 100.0);
         let ready = launcher.ultimate_charge >= launcher.ultimate_max;
         if let Ok(mut text) = ult_text_q.single_mut() {
-            **text = if ready {
+            **text = if compact {
+                if ready {
+                    if is_de { "BEREIT!" } else { "READY!" }.to_string()
+                } else {
+                    format!("ULT {pct:.0}%")
+                }
+            } else if ready {
                 if dmg > 0 {
                     format!("{} · {dmg} DMG", tr(lang, UiKey::TeamUpReady))
                 } else {
@@ -1035,5 +1101,500 @@ pub fn update_tutorial_banner(
             (_, false) => "MISSION READY! Launching Stage 01...",
         }
         .to_string();
+    }
+}
+
+#[derive(bevy::ecs::system::SystemParam)]
+#[allow(clippy::type_complexity)]
+pub struct SafeAreaHudQueries<'w, 's> {
+    pub top_bar: Query<
+        'w,
+        's,
+        &'static mut Node,
+        (
+            With<HudTopBar>,
+            Without<TransientAdvisoryBox>,
+            Without<AchievementToastBox>,
+            Without<TutorialBannerBox>,
+            Without<WeaponBadgePill>,
+            Without<super::HudBottomActions>,
+        ),
+    >,
+    pub advisory: Query<
+        'w,
+        's,
+        &'static mut Node,
+        (
+            With<TransientAdvisoryBox>,
+            Without<HudTopBar>,
+            Without<AchievementToastBox>,
+            Without<TutorialBannerBox>,
+            Without<WeaponBadgePill>,
+            Without<super::HudBottomActions>,
+        ),
+    >,
+    pub toast: Query<
+        'w,
+        's,
+        &'static mut Node,
+        (
+            With<AchievementToastBox>,
+            Without<HudTopBar>,
+            Without<TransientAdvisoryBox>,
+            Without<TutorialBannerBox>,
+            Without<WeaponBadgePill>,
+            Without<super::HudBottomActions>,
+        ),
+    >,
+    pub tutorial: Query<
+        'w,
+        's,
+        &'static mut Node,
+        (
+            With<TutorialBannerBox>,
+            Without<HudTopBar>,
+            Without<TransientAdvisoryBox>,
+            Without<AchievementToastBox>,
+            Without<WeaponBadgePill>,
+            Without<super::HudBottomActions>,
+        ),
+    >,
+    pub weapon_pill: Query<
+        'w,
+        's,
+        &'static mut Node,
+        (
+            With<WeaponBadgePill>,
+            Without<HudTopBar>,
+            Without<TransientAdvisoryBox>,
+            Without<AchievementToastBox>,
+            Without<TutorialBannerBox>,
+            Without<super::HudBottomActions>,
+        ),
+    >,
+    pub bottom_actions: Query<
+        'w,
+        's,
+        &'static mut Node,
+        (
+            With<super::HudBottomActions>,
+            Without<HudTopBar>,
+            Without<TransientAdvisoryBox>,
+            Without<AchievementToastBox>,
+            Without<TutorialBannerBox>,
+            Without<WeaponBadgePill>,
+        ),
+    >,
+}
+
+#[derive(bevy::ecs::system::SystemParam)]
+#[allow(clippy::type_complexity)]
+pub struct SafeAreaOverlayQueries<'w, 's> {
+    pub title: Query<
+        'w,
+        's,
+        &'static mut Node,
+        (
+            With<TitleOverlay>,
+            Without<HudTopBar>,
+            Without<TransientAdvisoryBox>,
+            Without<AchievementToastBox>,
+            Without<TutorialBannerBox>,
+            Without<WeaponBadgePill>,
+            Without<super::HudBottomActions>,
+            Without<super::ShowroomOverlay>,
+            Without<super::MatchOverlay>,
+            Without<super::RepositoryDrawer>,
+            Without<super::PerkDraftOverlay>,
+            Without<super::ShowcaseOverlay>,
+            Without<super::IntroOverlay>,
+            Without<super::DistroWheelOverlay>,
+        ),
+    >,
+    pub showroom: Query<
+        'w,
+        's,
+        &'static mut Node,
+        (
+            With<super::ShowroomOverlay>,
+            Without<HudTopBar>,
+            Without<TransientAdvisoryBox>,
+            Without<AchievementToastBox>,
+            Without<TutorialBannerBox>,
+            Without<WeaponBadgePill>,
+            Without<super::HudBottomActions>,
+            Without<TitleOverlay>,
+            Without<super::MatchOverlay>,
+            Without<super::RepositoryDrawer>,
+            Without<super::PerkDraftOverlay>,
+            Without<super::ShowcaseOverlay>,
+            Without<super::IntroOverlay>,
+            Without<super::DistroWheelOverlay>,
+        ),
+    >,
+    pub match_ov: Query<
+        'w,
+        's,
+        &'static mut Node,
+        (
+            With<super::MatchOverlay>,
+            Without<HudTopBar>,
+            Without<TransientAdvisoryBox>,
+            Without<AchievementToastBox>,
+            Without<TutorialBannerBox>,
+            Without<WeaponBadgePill>,
+            Without<super::HudBottomActions>,
+            Without<TitleOverlay>,
+            Without<super::ShowroomOverlay>,
+            Without<super::RepositoryDrawer>,
+            Without<super::PerkDraftOverlay>,
+            Without<super::ShowcaseOverlay>,
+            Without<super::IntroOverlay>,
+            Without<super::DistroWheelOverlay>,
+        ),
+    >,
+    pub repo: Query<
+        'w,
+        's,
+        &'static mut Node,
+        (
+            With<super::RepositoryDrawer>,
+            Without<HudTopBar>,
+            Without<TransientAdvisoryBox>,
+            Without<AchievementToastBox>,
+            Without<TutorialBannerBox>,
+            Without<WeaponBadgePill>,
+            Without<super::HudBottomActions>,
+            Without<TitleOverlay>,
+            Without<super::ShowroomOverlay>,
+            Without<super::MatchOverlay>,
+            Without<super::PerkDraftOverlay>,
+            Without<super::ShowcaseOverlay>,
+            Without<super::IntroOverlay>,
+            Without<super::DistroWheelOverlay>,
+        ),
+    >,
+    pub perk_draft: Query<
+        'w,
+        's,
+        &'static mut Node,
+        (
+            With<super::PerkDraftOverlay>,
+            Without<HudTopBar>,
+            Without<TransientAdvisoryBox>,
+            Without<AchievementToastBox>,
+            Without<TutorialBannerBox>,
+            Without<WeaponBadgePill>,
+            Without<super::HudBottomActions>,
+            Without<TitleOverlay>,
+            Without<super::ShowroomOverlay>,
+            Without<super::MatchOverlay>,
+            Without<super::RepositoryDrawer>,
+            Without<super::ShowcaseOverlay>,
+            Without<super::IntroOverlay>,
+            Without<super::DistroWheelOverlay>,
+        ),
+    >,
+    pub showcase: Query<
+        'w,
+        's,
+        &'static mut Node,
+        (
+            With<super::ShowcaseOverlay>,
+            Without<HudTopBar>,
+            Without<TransientAdvisoryBox>,
+            Without<AchievementToastBox>,
+            Without<TutorialBannerBox>,
+            Without<WeaponBadgePill>,
+            Without<super::HudBottomActions>,
+            Without<TitleOverlay>,
+            Without<super::ShowroomOverlay>,
+            Without<super::MatchOverlay>,
+            Without<super::RepositoryDrawer>,
+            Without<super::PerkDraftOverlay>,
+            Without<super::IntroOverlay>,
+            Without<super::DistroWheelOverlay>,
+        ),
+    >,
+    pub intro: Query<
+        'w,
+        's,
+        &'static mut Node,
+        (
+            With<super::IntroOverlay>,
+            Without<HudTopBar>,
+            Without<TransientAdvisoryBox>,
+            Without<AchievementToastBox>,
+            Without<TutorialBannerBox>,
+            Without<WeaponBadgePill>,
+            Without<super::HudBottomActions>,
+            Without<TitleOverlay>,
+            Without<super::ShowroomOverlay>,
+            Without<super::MatchOverlay>,
+            Without<super::RepositoryDrawer>,
+            Without<super::PerkDraftOverlay>,
+            Without<super::ShowcaseOverlay>,
+            Without<super::DistroWheelOverlay>,
+        ),
+    >,
+    pub distro: Query<
+        'w,
+        's,
+        &'static mut Node,
+        (
+            With<super::DistroWheelOverlay>,
+            Without<HudTopBar>,
+            Without<TransientAdvisoryBox>,
+            Without<AchievementToastBox>,
+            Without<TutorialBannerBox>,
+            Without<WeaponBadgePill>,
+            Without<super::HudBottomActions>,
+            Without<TitleOverlay>,
+            Without<super::ShowroomOverlay>,
+            Without<super::MatchOverlay>,
+            Without<super::RepositoryDrawer>,
+            Without<super::PerkDraftOverlay>,
+            Without<super::ShowcaseOverlay>,
+            Without<super::IntroOverlay>,
+        ),
+    >,
+}
+
+/// Applies live Android display-cutout / camera-notch / system-bar safe-area insets to every HUD
+/// bar, floating toast, corner control, and full-screen modal overlay so nothing overlaps cutouts.
+pub fn apply_safe_area_insets(
+    layout: Res<DisplayLayoutInfo>,
+    mut hud: SafeAreaHudQueries,
+    mut overlays: SafeAreaOverlayQueries,
+) {
+    let ins = layout.safe_insets;
+    if let Ok(mut n) = hud.top_bar.single_mut() {
+        n.top = Val::Px(10.0 + ins.top);
+        n.left = Val::Px(10.0 + ins.left);
+        n.right = Val::Px(10.0 + ins.right);
+    }
+    if let Ok(mut n) = hud.advisory.single_mut() {
+        n.top = Val::Px(66.0 + ins.top);
+        n.left = Val::Px(16.0 + ins.left);
+        n.right = Val::Px(16.0 + ins.right);
+    }
+    if let Ok(mut n) = hud.toast.single_mut() {
+        n.top = Val::Px(96.0 + ins.top);
+        n.left = Val::Px(16.0 + ins.left);
+        n.right = Val::Px(16.0 + ins.right);
+    }
+    if let Ok(mut n) = hud.tutorial.single_mut() {
+        n.top = Val::Px(72.0 + ins.top);
+        n.left = Val::Px(16.0 + ins.left);
+        n.right = Val::Px(16.0 + ins.right);
+    }
+    if let Ok(mut n) = hud.weapon_pill.single_mut() {
+        n.bottom = Val::Px(18.0 + ins.bottom);
+        n.left = Val::Px(12.0 + ins.left);
+    }
+    if let Ok(mut n) = hud.bottom_actions.single_mut() {
+        n.bottom = Val::Px(18.0 + ins.bottom);
+        n.right = Val::Px(12.0 + ins.right);
+    }
+
+    let pad = |bx: f32, by: f32| {
+        UiRect::new(
+            Val::Px(bx + ins.left),
+            Val::Px(bx + ins.right),
+            Val::Px(by + ins.top),
+            Val::Px(by + ins.bottom),
+        )
+    };
+    if let Ok(mut n) = overlays.title.single_mut() {
+        n.padding = pad(20.0, 20.0);
+    }
+    if let Ok(mut n) = overlays.showroom.single_mut() {
+        n.padding = pad(12.0, 12.0);
+    }
+    if let Ok(mut n) = overlays.match_ov.single_mut() {
+        n.padding = pad(18.0, 26.0);
+    }
+    if let Ok(mut n) = overlays.repo.single_mut() {
+        n.padding = pad(12.0, 12.0);
+    }
+    if let Ok(mut n) = overlays.perk_draft.single_mut() {
+        n.padding = pad(18.0, 18.0);
+    }
+    if let Ok(mut n) = overlays.showcase.single_mut() {
+        n.padding = pad(14.0, 14.0);
+    }
+    if let Ok(mut n) = overlays.intro.single_mut() {
+        n.padding = pad(20.0, 20.0);
+    }
+    if let Ok(mut n) = overlays.distro.single_mut() {
+        n.padding = pad(18.0, 18.0);
+    }
+}
+
+#[derive(bevy::ecs::system::SystemParam)]
+#[allow(clippy::type_complexity)]
+pub struct PredictiveBackQueries<'w, 's> {
+    pub showroom: Query<
+        'w,
+        's,
+        &'static mut UiTransform,
+        (
+            With<super::ShowroomOverlay>,
+            Without<super::DistroWheelOverlay>,
+            Without<super::IntroOverlay>,
+            Without<super::ShowcaseOverlay>,
+            Without<super::RepositoryDrawer>,
+            Without<super::MatchOverlay>,
+        ),
+    >,
+    pub distro: Query<
+        'w,
+        's,
+        &'static mut UiTransform,
+        (
+            With<super::DistroWheelOverlay>,
+            Without<super::ShowroomOverlay>,
+            Without<super::IntroOverlay>,
+            Without<super::ShowcaseOverlay>,
+            Without<super::RepositoryDrawer>,
+            Without<super::MatchOverlay>,
+        ),
+    >,
+    pub intro: Query<
+        'w,
+        's,
+        &'static mut UiTransform,
+        (
+            With<super::IntroOverlay>,
+            Without<super::ShowroomOverlay>,
+            Without<super::DistroWheelOverlay>,
+            Without<super::ShowcaseOverlay>,
+            Without<super::RepositoryDrawer>,
+            Without<super::MatchOverlay>,
+        ),
+    >,
+    pub showcase: Query<
+        'w,
+        's,
+        &'static mut UiTransform,
+        (
+            With<super::ShowcaseOverlay>,
+            Without<super::ShowroomOverlay>,
+            Without<super::DistroWheelOverlay>,
+            Without<super::IntroOverlay>,
+            Without<super::RepositoryDrawer>,
+            Without<super::MatchOverlay>,
+        ),
+    >,
+    pub repo: Query<
+        'w,
+        's,
+        &'static mut UiTransform,
+        (
+            With<super::RepositoryDrawer>,
+            Without<super::ShowroomOverlay>,
+            Without<super::DistroWheelOverlay>,
+            Without<super::IntroOverlay>,
+            Without<super::ShowcaseOverlay>,
+            Without<super::MatchOverlay>,
+        ),
+    >,
+    pub match_ov: Query<
+        'w,
+        's,
+        &'static mut UiTransform,
+        (
+            With<super::MatchOverlay>,
+            Without<super::ShowroomOverlay>,
+            Without<super::DistroWheelOverlay>,
+            Without<super::IntroOverlay>,
+            Without<super::ShowcaseOverlay>,
+            Without<super::RepositoryDrawer>,
+        ),
+    >,
+}
+
+/// Animates the topmost active modal with subtle scale + horizontal slide matching Android's
+/// native Predictive Back gesture progress (`0.0..=1.0`).
+#[allow(clippy::too_many_arguments)]
+pub fn apply_predictive_back_visuals(
+    state: Res<State<MatchState>>,
+    showroom: Res<ShowroomModal>,
+    wheel: Res<DistroWheelModal>,
+    intro_open: Res<IntroModalOpen>,
+    showcase: Res<tuxfighter_sim::components::ShowcasePause>,
+    repo_open: Res<RepositoryMenuOpen>,
+    mut tfs: PredictiveBackQueries,
+) {
+    let (progress, swipe_edge) = crate::settings::get_back_gesture_progress();
+    let p = progress.clamp(0.0, 1.0);
+    let dir = if swipe_edge == 1 { -1.0 } else { 1.0 };
+    let active_tf = if p > 0.001 {
+        UiTransform {
+            translation: Val2::px(dir * p * 24.0, 0.0),
+            scale: Vec2::splat(1.0 - p * 0.07),
+            ..default()
+        }
+    } else {
+        UiTransform::IDENTITY
+    };
+
+    let target = if showroom.open {
+        0
+    } else if wheel.open {
+        1
+    } else if intro_open.0 {
+        2
+    } else if showcase.active {
+        3
+    } else if repo_open.0 {
+        4
+    } else if matches!(*state.get(), MatchState::Victory | MatchState::KernelPanic) {
+        5
+    } else {
+        255
+    };
+
+    if let Ok(mut tf) = tfs.showroom.single_mut() {
+        *tf = if target == 0 {
+            active_tf
+        } else {
+            UiTransform::IDENTITY
+        };
+    }
+    if let Ok(mut tf) = tfs.distro.single_mut() {
+        *tf = if target == 1 {
+            active_tf
+        } else {
+            UiTransform::IDENTITY
+        };
+    }
+    if let Ok(mut tf) = tfs.intro.single_mut() {
+        *tf = if target == 2 {
+            active_tf
+        } else {
+            UiTransform::IDENTITY
+        };
+    }
+    if let Ok(mut tf) = tfs.showcase.single_mut() {
+        *tf = if target == 3 {
+            active_tf
+        } else {
+            UiTransform::IDENTITY
+        };
+    }
+    if let Ok(mut tf) = tfs.repo.single_mut() {
+        *tf = if target == 4 {
+            active_tf
+        } else {
+            UiTransform::IDENTITY
+        };
+    }
+    if let Ok(mut tf) = tfs.match_ov.single_mut() {
+        *tf = if target == 5 {
+            active_tf
+        } else {
+            UiTransform::IDENTITY
+        };
     }
 }

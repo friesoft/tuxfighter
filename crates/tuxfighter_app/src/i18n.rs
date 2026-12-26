@@ -185,6 +185,7 @@ pub enum UiKey {
     ToggleDevMode,
     ShieldBtn,
     ShopSquadBtn,
+    EnemiesBtn,
     CycleScarf,
 }
 
@@ -234,8 +235,10 @@ pub fn tr(lang: ResolvedLang, key: UiKey) -> &'static str {
         (ResolvedLang::De, UiKey::CyclePartner) => "PARTNER (TEAM-UP)",
         (ResolvedLang::En, UiKey::CycleFps) => "FPS / VSYNC MODE",
         (ResolvedLang::De, UiKey::CycleFps) => "FPS / VSYNC MODE",
-        (ResolvedLang::En, UiKey::CycleQuality) => "3D QUALITY",
-        (ResolvedLang::De, UiKey::CycleQuality) => "3D QUALITÄT",
+        (ResolvedLang::En, UiKey::CycleQuality) => "GRAPHICS",
+        (ResolvedLang::De, UiKey::CycleQuality) => "GRAFIK",
+        (ResolvedLang::En, UiKey::EnemiesBtn) => "ENEMIES",
+        (ResolvedLang::De, UiKey::EnemiesBtn) => "GEGNER",
         (ResolvedLang::En, UiKey::CycleSeason) => "SEASON EVENT",
         (ResolvedLang::De, UiKey::CycleSeason) => "SEASON EVENT",
         (ResolvedLang::En, UiKey::ToggleAudio) => "AUDIO ON / OFF",

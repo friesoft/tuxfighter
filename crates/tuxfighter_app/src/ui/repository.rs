@@ -40,6 +40,7 @@ pub(crate) fn spawn_repository_drawer(commands: &mut Commands, ui_assets: &UiAss
     commands
         .spawn((
             RepositoryDrawer,
+            UiTransform::default(),
             Node {
                 position_type: PositionType::Absolute,
                 width: Val::Percent(100.0),
@@ -566,10 +567,10 @@ pub fn update_repository_drawer(
                 "Tap any card to spend Coins and upgrade your squad!".to_string()
             }
             (RepoTab::Heroes, true) => {
-                "Wähle deinen Helden, Partner, 3D-Hüte, Schals & das Bonus-Rad!".to_string()
+                "Wähle deinen Helden, Partner, Hüte, Schals & das Bonus-Rad!".to_string()
             }
             (RepoTab::Heroes, false) => {
-                "Pick your Hero, Team-Up Partner, 3D Hats, Scarves, and Bonus Wheel!".to_string()
+                "Pick your Hero, Team-Up Partner, Hats, Scarves, and Bonus Wheel!".to_string()
             }
             (RepoTab::Stages, true) => format!(
                 "Aktuell: Stage {:02}  ·  Sterne: {}/45  ·  Bestes Endless: S{:02}",
@@ -584,10 +585,10 @@ pub fn update_repository_drawer(
                 profile.highest_endless_stage.max(15),
             ),
             (RepoTab::Trophies, true) => {
-                "Sammle Erfolge für Bonus-Münzen & schalte neue 3D-Hüte für Tux frei!".to_string()
+                "Sammle Erfolge für Bonus-Münzen & schalte neue Hüte für Tux frei!".to_string()
             }
             (RepoTab::Trophies, false) => {
-                "Unlock Trophies to earn bonus Coins and new 3D Hats for Tux!".to_string()
+                "Unlock Trophies to earn bonus Coins and new Hats for Tux!".to_string()
             }
             (RepoTab::Settings, true) => {
                 "Tippe auf eine Kachel, um die Einstellung sofort zu ändern.".to_string()
@@ -596,10 +597,10 @@ pub fn update_repository_drawer(
                 "Tap any tile below to change settings immediately.".to_string()
             }
             (RepoTab::Dev, true) => {
-                "Entwickler-Werkzeuge: Stage-Sprung, Münzen, Showroom & Tutorial.".to_string()
+                "Entwickler-Werkzeuge: Stage-Sprung, Münzen, Gegner & Tutorial.".to_string()
             }
             (RepoTab::Dev, false) => {
-                "Developer tools: stage jump, test Coins, Showroom unlock & tutorial reset."
+                "Developer tools: stage jump, test Coins, unlock enemies & tutorial reset."
                     .to_string()
             }
         };

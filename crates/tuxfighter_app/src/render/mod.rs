@@ -9,7 +9,7 @@ pub mod world;
 
 pub use animations::{
     GltfAnimController, GltfScenePending, attach_loaded_gltf_scenes, drive_gltf_animations,
-    sync_character_animation_states,
+    sync_character_animation_states, tame_gltf_materials,
 };
 pub use assets::*;
 pub use gltf_assets::{

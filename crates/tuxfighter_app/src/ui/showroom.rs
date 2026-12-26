@@ -20,6 +20,7 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
         .spawn((
             ShowroomOverlay,
             GlobalZIndex(50),
+            UiTransform::default(),
             Node {
                 position_type: PositionType::Absolute,
                 width: Val::Percent(100.0),
@@ -66,7 +67,7 @@ pub(crate) fn spawn_enemy_showroom_overlay(commands: &mut Commands, ui_assets: &
                     ));
                     left.spawn((
                         ShowroomHeaderTitle,
-                        Text::new("ENEMY BESTIARY"),
+                        Text::new("ENEMIES"),
                         TextFont {
                             font_size: FontSize::Px(16.5),
                             ..default()
@@ -1032,16 +1033,12 @@ pub fn update_showroom_ui(
     }
 
     let is_de = active_lang.is_de();
-    let single_enemy = match showroom.mode {
-        ShowroomMode::SingleEnemy(k) => Some(k),
-        _ => None,
-    };
-    let is_single = single_enemy.is_some();
+    let is_bestiary = matches!(showroom.mode, ShowroomMode::Bestiary);
 
-    let chrome_disp = if is_single {
-        Display::None
-    } else {
+    let chrome_disp = if is_bestiary {
         Display::Flex
+    } else {
+        Display::None
     };
     for mut n in &mut mode_q.nav_chevrons {
         n.display = chrome_disp;
@@ -1053,33 +1050,106 @@ pub fn update_showroom_ui(
         cp.display = chrome_disp;
     }
     if let Ok(mut ht) = mode_q.header_title.single_mut() {
-        **ht = match (is_single, is_de) {
-            (true, true) => "GEGNER-AKTE",
-            (true, false) => "ENEMY INTEL",
-            (false, true) => "GEGNER-BESTIARIUM",
-            (false, false) => "ENEMY BESTIARY",
+        **ht = match (showroom.mode, is_de) {
+            (ShowroomMode::WeaponShowcase(_), true) => "WAFFEN-DETAILS",
+            (ShowroomMode::WeaponShowcase(_), false) => "WEAPON DETAILS",
+            (ShowroomMode::SingleEnemy(_), true) => "GEGNER-DETAILS",
+            (ShowroomMode::SingleEnemy(_), false) => "ENEMY DETAILS",
+            (ShowroomMode::Bestiary, true) => "GEGNER",
+            (ShowroomMode::Bestiary, false) => "ENEMIES",
         }
         .to_string();
     }
     if let Ok(mut cb) = mode_q.close_label.single_mut() {
-        **cb = match (is_single, is_de) {
-            (true, true) => "ZURÜCK",
-            (true, false) => "BACK",
-            (false, true) => "SCHLIESSEN",
-            (false, false) => "CLOSE",
+        **cb = match (is_bestiary, is_de) {
+            (false, true) => "ZURÜCK",
+            (false, false) => "BACK",
+            (true, true) => "SCHLIESSEN",
+            (true, false) => "CLOSE",
         }
         .to_string();
     }
 
     if let Ok(mut hint) = aux.hint.single_mut() {
-        **hint = match (is_single, is_de) {
-            (true, true) => "Ziehen: Drehen · Pinch: Zoom",
-            (true, false) => "Drag to rotate · Pinch to zoom",
-            (false, true) => "Ziehen: Drehen · Pinch: Zoom · Leiste wischen",
-            (false, false) => "Drag to rotate · Pinch to zoom · Drag bar",
+        **hint = match (is_bestiary, is_de) {
+            (false, true) => "Ziehen: Drehen · Pinch: Zoom",
+            (false, false) => "Drag to rotate · Pinch to zoom",
+            (true, true) => "Ziehen: Drehen · Pinch: Zoom · Leiste wischen",
+            (true, false) => "Drag to rotate · Pinch to zoom · Drag bar",
         }
         .to_string();
     }
+
+    if let ShowroomMode::WeaponShowcase(weapon) = showroom.mode {
+        let winfo = crate::save::weapon_showroom_info(weapon);
+        for (lbl, mut text) in &mut aux.field_labels {
+            **text = match (lbl.0, is_de) {
+                (0, false) => "FIRE PATTERN",
+                (0, true) => "FEUERMUSTER",
+                (1, false) => "BEST AGAINST",
+                (1, true) => "STARK GEGEN",
+                (2, false) => "TRAITS",
+                (2, true) => "EIGENSCHAFTEN",
+                (3, false) => "TACTICAL TIP",
+                (3, true) => "TAKTIK-TIPP",
+                (4, _) => winfo.special_badge(is_de),
+                (_, false) => "LORE",
+                (_, true) => "HINTERGRUND",
+            }
+            .to_string();
+        }
+        if let Ok(mut t) = texts.name.single_mut() {
+            **t = winfo.name(is_de).to_string();
+        }
+        if let Ok((mut t, mut col)) = texts.role.single_mut() {
+            **t = winfo.role(is_de).to_string();
+            col.0 = winfo.accent;
+        }
+        if let Ok(mut border) = role_pill_q.single_mut() {
+            *border = BorderColor::all(winfo.accent.with_alpha(0.76));
+        }
+        if let Ok(mut sb_node) = sb_badge_q.single_mut() {
+            sb_node.display = Display::Flex;
+        }
+        if let Ok(mut t) = texts.attack.single_mut() {
+            **t = winfo.pattern(is_de).to_string();
+        }
+        if let Ok(mut t) = texts.weakness.single_mut() {
+            **t = winfo.best_against(is_de).to_string();
+        }
+        if let Ok(mut t) = texts.strength.single_mut() {
+            **t = winfo.traits(is_de).to_string();
+        }
+        if let Ok(mut t) = texts.tip.single_mut() {
+            **t = winfo.tip(is_de).to_string();
+        }
+        if let Ok(mut t) = texts.lore.single_mut() {
+            **t = winfo.lore(is_de).to_string();
+        }
+        for (bar, mut node) in &mut stat_bar_q {
+            node.width = Val::Percent(
+                match bar.0 {
+                    0 => winfo.dmg_pct,
+                    1 => winfo.rof_pct,
+                    _ => winfo.spec_pct,
+                }
+                .clamp(6.0, 100.0),
+            );
+        }
+        for (sv, mut t) in &mut aux.stat_vals {
+            **t = match sv.0 {
+                0 => format!("DMG {:.0}", winfo.dmg_pct),
+                1 => format!("ROF {:.0}", winfo.rof_pct),
+                _ => format!("SPEC {:.0}", winfo.spec_pct),
+            };
+        }
+        return;
+    }
+
+    let single_enemy = match showroom.mode {
+        ShowroomMode::SingleEnemy(k) => Some(k),
+        _ => None,
+    };
     for (lbl, mut text) in &mut aux.field_labels {
         **text = match (lbl.0, is_de) {
             (0, false) => "UNIQUE ATTACK",
@@ -1183,18 +1253,16 @@ pub fn update_showroom_ui(
         } else if is_de {
             "Begegne diesem Gegner im Kampf!".to_string()
         } else {
-            "Fight this enemy in battle to unlock intel!".to_string()
+            "Fight this enemy in battle to unlock details!".to_string()
         };
     }
     if let Ok(mut t) = texts.lore.single_mut() {
         **t = if unlocked {
             info.lore(is_de).to_string()
         } else if is_de {
-            "Daten verschlüsselt. Triff diesen Gegner im Kampf, um seine Akte und 3D-Ansicht freizuschalten."
-                .to_string()
+            "Triff diesen Gegner im Kampf, um seine Details freizuschalten.".to_string()
         } else {
-            "Intel encrypted. Encounter this threat in battle to unlock its dossier and 3D model."
-                .to_string()
+            "Encounter this enemy in battle to unlock its details.".to_string()
         };
     }
 

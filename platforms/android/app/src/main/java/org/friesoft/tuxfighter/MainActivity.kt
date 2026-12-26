@@ -1,8 +1,10 @@
 package org.friesoft.tuxfighter
 
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
+import androidx.activity.BackEventCompat
 import androidx.activity.OnBackPressedCallback
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -25,14 +27,46 @@ class MainActivity : GameActivity() {
 
     private lateinit var playGames: PlayGamesBridge
 
+    private var lastPostureCode = 0
+    private var lastHasHinge = false
+    private var lastHingeX0 = 0f
+    private var lastHingeY0 = 0f
+    private var lastHingeX1 = 0f
+    private var lastHingeY1 = 0f
     private var lastInsetTop = 0f
     private var lastInsetBottom = 0f
     private var lastInsetLeft = 0f
     private var lastInsetRight = 0f
 
+    // Starts disabled on root Title screen so Android plays native Predictive Back-to-Home animation.
+    // Rust toggles this live via onRustSetBackHandledInApp() whenever entering gameplay or opening a modal.
+    private val backCallback = object : OnBackPressedCallback(false) {
+        override fun handleOnBackStarted(backEvent: BackEventCompat) {
+            nativeUpdateBackGestureProgress(backEvent.progress, backEvent.swipeEdge)
+        }
+
+        override fun handleOnBackProgressed(backEvent: BackEventCompat) {
+            nativeUpdateBackGestureProgress(backEvent.progress, backEvent.swipeEdge)
+        }
+
+        override fun handleOnBackCancelled() {
+            nativeUpdateBackGestureProgress(0f, 0)
+        }
+
+        override fun handleOnBackPressed() {
+            nativeUpdateBackGestureProgress(0f, 0)
+            if (!nativeOnBackPressed()) {
+                isEnabled = false
+                onBackPressedDispatcher.onBackPressed()
+            }
+        }
+    }
+
     private external fun nativeRegisterActivityBridge(localeLanguage: String, saveDir: String)
 
     private external fun nativeOnBackPressed(): Boolean
+
+    private external fun nativeUpdateBackGestureProgress(progress: Float, swipeEdge: Int)
 
     private external fun nativeUpdateFoldableLayout(
         postureCode: Int,
@@ -46,6 +80,28 @@ class MainActivity : GameActivity() {
         insetLeft: Float,
         insetRight: Float,
     )
+
+    private fun pushLayoutToRust() {
+        nativeUpdateFoldableLayout(
+            lastPostureCode,
+            lastHasHinge,
+            lastHingeX0,
+            lastHingeY0,
+            lastHingeX1,
+            lastHingeY1,
+            lastInsetTop,
+            lastInsetBottom,
+            lastInsetLeft,
+            lastInsetRight,
+        )
+    }
+
+    @Suppress("unused")
+    fun onRustSetBackHandledInApp(handled: Boolean) {
+        runOnUiThread {
+            backCallback.isEnabled = handled
+        }
+    }
 
     @Suppress("unused")
     fun onRustIsPlayGamesAvailable(): Boolean = ::playGames.isInitialized && playGames.isAvailable()
@@ -103,48 +159,49 @@ class MainActivity : GameActivity() {
 
         super.onCreate(savedInstanceState)
 
-        onBackPressedDispatcher.addCallback(
-            this,
-            object : OnBackPressedCallback(true) {
-                override fun handleOnBackPressed() {
-                    if (!nativeOnBackPressed()) {
-                        isEnabled = false
-                        onBackPressedDispatcher.onBackPressed()
-                        isEnabled = true
-                    }
-                }
-            },
-        )
+        onBackPressedDispatcher.addCallback(this, backCallback)
 
         playGames = PlayGamesBridge(this)
         playGames.initialize()
 
-        // Edge-to-edge immersive display while respecting display cutouts via safe insets.
+        // True edge-to-edge transparent system bars with BEHAVIOR_DEFAULT so the very FIRST swipe
+        // triggers Back (and enables native Predictive Back animations!) instead of showing hidden bars.
         WindowCompat.setDecorFitsSystemWindows(window, false)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             window.attributes.layoutInDisplayCutoutMode =
                 WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
+        if (Build.VERSION.SDK_INT < 35) {
+            @Suppress("DEPRECATION")
+            window.statusBarColor = Color.TRANSPARENT
+            @Suppress("DEPRECATION")
+            window.navigationBarColor = Color.TRANSPARENT
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
         }
 
         // Request highest supported display refresh rate (90 / 120 / 144 Hz) when available.
         requestHighRefreshRate()
 
         val controller = WindowInsetsControllerCompat(window, window.decorView)
-        controller.systemBarsBehavior =
-            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        controller.hide(WindowInsetsCompat.Type.systemBars())
+        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
+        controller.isAppearanceLightStatusBars = false
+        controller.isAppearanceLightNavigationBars = false
 
         ViewCompat.setOnApplyWindowInsetsListener(window.decorView) { _, insets ->
-            val safe = insets.getInsets(
-                WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.systemBars()
-            )
+            val types = WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.systemBars()
+            val visible = insets.getInsets(types)
+            val stable = insets.getInsetsIgnoringVisibility(types)
             val density = resources.displayMetrics.density.coerceAtLeast(1f)
-            lastInsetTop = safe.top / density
-            lastInsetBottom = safe.bottom / density
-            lastInsetLeft = safe.left / density
-            lastInsetRight = safe.right / density
+            lastInsetTop = maxOf(visible.top, stable.top) / density
+            lastInsetBottom = maxOf(visible.bottom, stable.bottom) / density
+            lastInsetLeft = maxOf(visible.left, stable.left) / density
+            lastInsetRight = maxOf(visible.right, stable.right) / density
+            pushLayoutToRust()
             insets
         }
+        ViewCompat.requestApplyInsets(window.decorView)
 
         // Observe Jetpack WindowManager for foldable posture (FLAT / TABLETOP / BOOK) & hinge rect.
         lifecycleScope.launch {
@@ -161,7 +218,7 @@ class MainActivity : GameActivity() {
                         val h = metrics.heightPixels.toFloat().coerceAtLeast(1f)
 
                         if (folding != null) {
-                            val postureCode = when {
+                            lastPostureCode = when {
                                 folding.state == FoldingFeature.State.HALF_OPENED &&
                                     folding.orientation == FoldingFeature.Orientation.HORIZONTAL -> 1
                                 folding.state == FoldingFeature.State.HALF_OPENED &&
@@ -169,35 +226,28 @@ class MainActivity : GameActivity() {
                                 else -> 0
                             }
                             val b = folding.bounds
-                            nativeUpdateFoldableLayout(
-                                postureCode,
-                                true,
-                                b.left / w,
-                                b.top / h,
-                                b.right / w,
-                                b.bottom / h,
-                                lastInsetTop,
-                                lastInsetBottom,
-                                lastInsetLeft,
-                                lastInsetRight,
-                            )
+                            lastHasHinge = true
+                            lastHingeX0 = b.left / w
+                            lastHingeY0 = b.top / h
+                            lastHingeX1 = b.right / w
+                            lastHingeY1 = b.bottom / h
                         } else {
-                            nativeUpdateFoldableLayout(
-                                0,
-                                false,
-                                0f,
-                                0f,
-                                0f,
-                                0f,
-                                lastInsetTop,
-                                lastInsetBottom,
-                                lastInsetLeft,
-                                lastInsetRight,
-                            )
+                            lastPostureCode = 0
+                            lastHasHinge = false
+                            lastHingeX0 = 0f
+                            lastHingeY0 = 0f
+                            lastHingeX1 = 0f
+                            lastHingeY1 = 0f
                         }
+                        pushLayoutToRust()
                     }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        ViewCompat.requestApplyInsets(window.decorView)
     }
 
     private fun requestHighRefreshRate() {

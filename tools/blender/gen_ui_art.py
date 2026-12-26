@@ -16,6 +16,7 @@ REPO_ROOT = os.path.abspath(os.path.join(SCRIPT_DIR, "../.."))
 CHROME_DIR = os.path.join(REPO_ROOT, "assets/ui/chrome")
 MEDAL_DIR = os.path.join(REPO_ROOT, "assets/ui/medallions")
 PORTRAIT_DIR = os.path.join(REPO_ROOT, "assets/ui/portraits")
+WEAPONS_DIR = os.path.join(REPO_ROOT, "assets/ui/weapons")
 
 
 def save_png_rgba(path: str, img: np.ndarray) -> None:
@@ -791,13 +792,97 @@ def generate_perk_badges():
     save_png_rgba(os.path.join(perks_dir, "perk_overdrive_magnet.png"), c)
 
 
+def generate_weapon_portraits():
+    """Generate 6 crisp 128x128 RGBA painted weapon portraits for HUD badge, showcase card, and post-stage strip."""
+    os.makedirs(WEAPONS_DIR, exist_ok=True)
+    w = h = 128
+    px, py = make_grid(w, h)
+
+    # 1. ping Pistol (cyan precision sidearm with sonar pulse ring)
+    c = _perk_canvas(px, py, (0.06, 0.22, 0.36), (0.03, 0.09, 0.16), (0.28, 0.88, 1.0), (0.44, 0.88, 1.0))
+    slide = sd_rounded_box(px, py, 60, 50, 32, 11, 5)
+    barrel = sd_rounded_box(px, py, 94, 48, 12, 5.5, 2.5)
+    grip = sd_segment(px, py, 44, 58, 36, 94, 8.5)
+    c = blend_over(c, (0.14, 0.18, 0.26), alpha_from_sd(grip, 1.2))
+    c = blend_over(c, (0.22, 0.32, 0.44), alpha_from_sd(np.minimum(slide, barrel), 1.2))
+    c = blend_over(c, (0.36, 0.96, 1.0), alpha_from_sd(sd_rounded_box(px, py, 60, 48, 22, 3.2, 1.5), 1.0))
+    c = blend_over(c, (0.62, 0.98, 1.0), alpha_from_sd(np.abs(sd_circle(px, py, 106, 48, 8.5)) - 2.0, 1.0))
+    save_png_rgba(os.path.join(WEAPONS_DIR, "weapon_ping_pistol.png"), c)
+
+    # 2. sh Blaster (amber-gold twin-rail energy carbine)
+    c = _perk_canvas(px, py, (0.10, 0.24, 0.30), (0.04, 0.10, 0.14), (0.36, 0.94, 0.72), (0.48, 0.92, 0.76))
+    body = sd_rounded_box(px, py, 56, 56, 30, 12, 5)
+    stock = sd_segment(px, py, 18, 66, 38, 56, 7.5)
+    grip = sd_segment(px, py, 48, 64, 42, 96, 7.5)
+    rail_t = sd_rounded_box(px, py, 88, 48, 20, 4.2, 2.0)
+    rail_b = sd_rounded_box(px, py, 88, 62, 18, 4.2, 2.0)
+    c = blend_over(c, (0.16, 0.20, 0.26), alpha_from_sd(np.minimum(stock, grip), 1.2))
+    c = blend_over(c, (0.24, 0.34, 0.42), alpha_from_sd(np.minimum(body, np.minimum(rail_t, rail_b)), 1.2))
+    c = blend_over(c, (0.38, 0.98, 0.70), alpha_from_sd(sd_rounded_box(px, py, 68, 55, 24, 3.6, 1.5), 1.0))
+    c = blend_over(c, (0.98, 0.92, 0.42), alpha_from_sd(sd_circle(px, py, 108, 55, 6.5), 1.0))
+    save_png_rgba(os.path.join(WEAPONS_DIR, "weapon_sh_blaster.png"), c)
+
+    # 3. grep Spread (orange-gold wide scatter shotgun with triple cones)
+    c = _perk_canvas(px, py, (0.34, 0.16, 0.06), (0.14, 0.06, 0.03), (1.0, 0.62, 0.18), (1.0, 0.72, 0.30))
+    stock = sd_segment(px, py, 18, 74, 42, 60, 8.5)
+    rec = sd_rounded_box(px, py, 56, 58, 26, 13, 5)
+    muzzle = sd_rounded_box(px, py, 88, 56, 18, 10, 4)
+    c = blend_over(c, (0.26, 0.18, 0.14), alpha_from_sd(stock, 1.2))
+    c = blend_over(c, (0.24, 0.26, 0.32), alpha_from_sd(np.minimum(rec, muzzle), 1.2))
+    for dy in (-14, 0, 14):
+        c = blend_over(c, (1.0, 0.78, 0.24), alpha_from_sd(sd_segment(px, py, 98, 56, 114, 56 + dy, 3.0), 1.0))
+    c = blend_over(c, (1.0, 0.56, 0.18), alpha_from_sd(sd_rounded_box(px, py, 64, 58, 16, 4.0, 2.0), 1.0))
+    save_png_rgba(os.path.join(WEAPONS_DIR, "weapon_grep_spread.png"), c)
+
+    # 4. gcc Railgun (sleek electric-blue sniper railgun with bright beam)
+    c = _perk_canvas(px, py, (0.08, 0.18, 0.42), (0.03, 0.07, 0.18), (0.36, 0.86, 1.0), (0.58, 0.90, 1.0))
+    stock = sd_segment(px, py, 14, 70, 38, 60, 7.0)
+    core = sd_rounded_box(px, py, 50, 58, 22, 11, 4.5)
+    rail_u = sd_rounded_box(px, py, 84, 50, 28, 3.6, 1.8)
+    rail_l = sd_rounded_box(px, py, 84, 65, 28, 3.6, 1.8)
+    scope = sd_rounded_box(px, py, 52, 42, 14, 5.0, 2.5)
+    c = blend_over(c, (0.16, 0.20, 0.28), alpha_from_sd(np.minimum(stock, core), 1.2))
+    c = blend_over(c, (0.28, 0.40, 0.54), alpha_from_sd(np.minimum(scope, np.minimum(rail_u, rail_l)), 1.2))
+    c = blend_over(c, (0.48, 0.96, 1.0), alpha_from_sd(sd_segment(px, py, 52, 57.5, 114, 57.5, 3.2), 1.0))
+    c = blend_over(c, (1.0, 0.96, 0.56), alpha_from_sd(sd_circle(px, py, 112, 57.5, 5.5), 1.0))
+    save_png_rgba(os.path.join(WEAPONS_DIR, "weapon_gcc_railgun.png"), c)
+
+    # 5. systemd Minigun (crimson-amber rotary gatling cannon)
+    c = _perk_canvas(px, py, (0.34, 0.10, 0.14), (0.14, 0.04, 0.06), (1.0, 0.48, 0.22), (1.0, 0.60, 0.34))
+    drum = sd_circle(px, py, 44, 78, 17.5)
+    body = sd_rounded_box(px, py, 46, 54, 24, 15, 6)
+    barrels = np.minimum(
+        sd_rounded_box(px, py, 88, 44, 26, 3.4, 1.6),
+        np.minimum(sd_rounded_box(px, py, 88, 54, 28, 3.6, 1.6), sd_rounded_box(px, py, 88, 64, 26, 3.4, 1.6)),
+    )
+    clamp = sd_rounded_box(px, py, 94, 54, 5.0, 14.5, 2.0)
+    c = blend_over(c, (0.20, 0.20, 0.26), alpha_from_sd(np.minimum(drum, body), 1.2))
+    c = blend_over(c, (0.36, 0.38, 0.46), alpha_from_sd(np.minimum(barrels, clamp), 1.2))
+    c = blend_over(c, (1.0, 0.66, 0.20), alpha_from_sd(sd_circle(px, py, 44, 78, 8.0), 1.0))
+    c = blend_over(c, (1.0, 0.36, 0.24), alpha_from_sd(sd_rounded_box(px, py, 46, 52, 12, 4.0, 2.0), 1.0))
+    save_png_rgba(os.path.join(WEAPONS_DIR, "weapon_systemd_minigun.png"), c)
+
+    # 6. rm -rf Plasma (violet-magenta heavy singularity cannon)
+    c = _perk_canvas(px, py, (0.26, 0.08, 0.40), (0.10, 0.03, 0.18), (0.98, 0.34, 0.88), (0.96, 0.54, 0.94))
+    body = sd_rounded_box(px, py, 48, 62, 28, 17, 7)
+    fins = np.minimum(sd_rounded_box(px, py, 84, 42, 20, 5.5, 2.5), sd_rounded_box(px, py, 84, 80, 20, 5.5, 2.5))
+    c = blend_over(c, (0.18, 0.16, 0.28), alpha_from_sd(np.minimum(body, fins), 1.2))
+    c = blend_over(c, (0.98, 0.30, 0.84), alpha_from_sd(sd_circle(px, py, 88, 61, 15.0), 1.2))
+    c = blend_over(c, (1.0, 0.92, 0.98), alpha_from_sd(sd_circle(px, py, 88, 61, 8.0), 1.1))
+    c = blend_over(c, (0.52, 0.96, 1.0), alpha_from_sd(sd_rounded_box(px, py, 46, 62, 14, 4.5, 2.0), 1.0))
+    save_png_rgba(os.path.join(WEAPONS_DIR, "weapon_rmrf_plasma.png"), c)
+
+
 def main():
     generate_all_chrome()
     generate_all_medallions()
     generate_portraits()
     generate_icons()
     generate_perk_badges()
-    print("Generated painted 9-slice UI chrome, trophy medallions, 27 portraits, 10 icons, and 12 perk badges.")
+    generate_weapon_portraits()
+    print(
+        "Generated painted 9-slice UI chrome, trophy medallions, 27 portraits, 10 icons, 12 perk badges, and 6 weapon portraits."
+    )
 
 
 if __name__ == "__main__":

@@ -192,7 +192,7 @@ pub(crate) fn spawn_tab_heroes(scroll: &mut ChildSpawnerCommands, ui_assets: &Ui
 
             // 3D Tux Hats Visual Selector Grid!
             col.spawn((
-                Text::new("3D TUX HATS & GEAR"),
+                Text::new("TUX HATS & GEAR"),
                 TextFont {
                     font_size: FontSize::Px(12.5),
                     ..default()

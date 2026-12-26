@@ -547,6 +547,8 @@ pub struct MatchStats {
     pub advisory_timer: f32,
     /// Distinct enemy & boss kinds encountered during the current stage for the post-stage mini showroom.
     pub stage_enemies: Vec<UnitKind>,
+    /// Distinct weapons gathered during the current stage for the post-stage mini weapons bar.
+    pub stage_weapons: Vec<WeaponKind>,
 }
 
 impl MatchStats {

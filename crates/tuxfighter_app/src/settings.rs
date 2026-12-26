@@ -1,7 +1,7 @@
 use bevy::prelude::*;
 use bevy::window::PresentMode;
 use serde::{Deserialize, Serialize};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -239,8 +239,22 @@ pub fn sync_foldable_bridge(mut layout: ResMut<DisplayLayoutInfo>) {
     }
 }
 
+pub trait PlatformBackSink: Send + Sync {
+    fn set_back_handled_in_app(&self, handled: bool);
+}
+
+static BACK_SINK: OnceLock<Box<dyn PlatformBackSink>> = OnceLock::new();
+static BACK_SINK_SYNCED: AtomicBool = AtomicBool::new(false);
 static PLATFORM_BACK_PRESSED: AtomicBool = AtomicBool::new(false);
 static AT_ROOT_TITLE: AtomicBool = AtomicBool::new(true);
+static BACK_GESTURE_PROGRESS_BITS: AtomicU32 = AtomicU32::new(0);
+static BACK_GESTURE_EDGE: AtomicI32 = AtomicI32::new(0);
+
+pub fn register_platform_back_sink(sink: impl PlatformBackSink + 'static) {
+    sink.set_back_handled_in_app(!is_at_root_title());
+    let _ = BACK_SINK.set(Box::new(sink));
+    BACK_SINK_SYNCED.store(true, Ordering::Release);
+}
 
 pub fn push_platform_back_pressed() {
     PLATFORM_BACK_PRESSED.store(true, Ordering::Release);
@@ -251,11 +265,28 @@ pub fn take_platform_back_pressed() -> bool {
 }
 
 pub fn set_at_root_title(at_root: bool) {
-    AT_ROOT_TITLE.store(at_root, Ordering::Release);
+    let prev = AT_ROOT_TITLE.swap(at_root, Ordering::AcqRel);
+    let need_sync = !BACK_SINK_SYNCED.swap(true, Ordering::AcqRel);
+    if (prev != at_root || need_sync)
+        && let Some(sink) = BACK_SINK.get()
+    {
+        sink.set_back_handled_in_app(!at_root);
+    }
 }
 
 pub fn is_at_root_title() -> bool {
     AT_ROOT_TITLE.load(Ordering::Acquire)
+}
+
+pub fn set_back_gesture_progress(progress: f32, swipe_edge: i32) {
+    BACK_GESTURE_PROGRESS_BITS.store(progress.clamp(0.0, 1.0).to_bits(), Ordering::Release);
+    BACK_GESTURE_EDGE.store(swipe_edge, Ordering::Release);
+}
+
+pub fn get_back_gesture_progress() -> (f32, i32) {
+    let bits = BACK_GESTURE_PROGRESS_BITS.load(Ordering::Acquire);
+    let edge = BACK_GESTURE_EDGE.load(Ordering::Acquire);
+    (f32::from_bits(bits), edge)
 }
 
 /// Applies `AppSettings::frame_rate_mode` to the primary window when changed.

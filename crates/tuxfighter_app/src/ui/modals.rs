@@ -3,7 +3,7 @@ use bevy::prelude::*;
 use bevy::text::FontSize;
 use tuxfighter_sim::components::{
     DefenseGarrison, EditorPath, MatchState, MatchStats, RepositoryUpgrades, ShowcaseKind,
-    ShowcasePause, SimFeedback, UnitKind, WaveDirector,
+    ShowcasePause, SimFeedback, UnitKind,
 };
 use tuxfighter_sim::endless::EndlessRunState;
 
@@ -14,17 +14,16 @@ use super::{
     LocalizedLabel, MatchOverlay, MatchOverlayTitle, NextStageButton, NextStageButtonText,
     PerkCardDescText, PerkCardIcon, PerkCardSlot, PerkCardTitleText, PerkDraftHeaderText,
     PerkDraftOverlay, RepositoryMenuOpen, ShowcaseBadgeText, ShowcaseCard, ShowcaseContinueText,
-    ShowcaseCountdownText, ShowcaseDescText, ShowcaseDragHint, ShowcaseIntelLabel,
-    ShowcaseIntelText, ShowcaseOverlay, ShowcaseRolePill, ShowcaseRoleText, ShowcaseSpecialBadge,
-    ShowcaseSpecialText, ShowcaseStatFill, ShowcaseStatVal, ShowcaseTitleText,
-    ShowcaseWaveIntelText, ShowroomModal, ShowroomMode, StageActionQueue, StageMiniEnemyCard,
-    StageMiniEnemyName, StageMiniEnemyPortrait, StageMiniShowroomBox, StageMiniShowroomStrip,
-    StageMiniShowroomTitle, TitleNextGoalText, UiAssets, VictoryDebriefBox, VictoryDebriefText,
+    ShowcaseDescText, ShowcaseInspectBtnText, ShowcaseOverlay, ShowcasePortraitImage,
+    ShowcaseRolePill, ShowcaseRoleText, ShowcaseTitleText, ShowroomModal, ShowroomMode,
+    StageActionQueue, StageMiniEnemyCard, StageMiniEnemyName, StageMiniEnemyPortrait,
+    StageMiniShowroomBox, StageMiniShowroomStrip, StageMiniShowroomTitle, StageMiniWeaponCard,
+    StageMiniWeaponName, StageMiniWeaponPortrait, StageMiniWeaponsBox, StageMiniWeaponsStrip,
+    StageMiniWeaponsTitle, TitleNextGoalText, UiAssets, VictoryDebriefBox, VictoryDebriefText,
 };
 use crate::achievements::AchievementToastQueue;
 use crate::i18n::{ActiveLanguage, UiKey, tr, tr_kernel_module_desc, tr_stage_debrief};
 use crate::save::{SaveProfile, enemy_showroom_info, save_profile, weapon_showroom_info};
-use crate::textures::update_countdown_ring_image;
 
 pub(crate) fn spawn_perk_draft_overlay(commands: &mut Commands, ui_assets: &UiAssets) {
     // Between-wave visual Perk Draft modal (3 to 5 cards scaling with campaign stage!).
@@ -167,432 +166,249 @@ pub(crate) fn spawn_perk_draft_overlay(commands: &mut Commands, ui_assets: &UiAs
 }
 
 pub(crate) fn spawn_showcase_overlay(commands: &mut Commands, ui_assets: &UiAssets) {
-    // Unified 3D Showroom-style Weapon & Boss Unlock Overlay:
-    // top chrome bar + 5s countdown ring, transparent center drag-to-rotate 3D pedestal viewport,
-    // and bottom tactical dossier card with stat bars, 2x2 grid & lore!
+    // Compact mid-battle Weapon / Boss mini-showroom card (stays open until dismissed;
+    // tapping the card or "3D SHOWROOM" opens the full interactive 3D Showroom).
     commands
         .spawn((
             ShowcaseOverlay,
             GlobalZIndex(48),
+            UiTransform::default(),
             Node {
                 position_type: PositionType::Absolute,
-                width: Val::Percent(100.0),
-                height: Val::Percent(100.0),
-                flex_direction: FlexDirection::Column,
-                justify_content: JustifyContent::SpaceBetween,
+                top: Val::Px(0.0),
+                left: Val::Px(0.0),
+                right: Val::Px(0.0),
+                bottom: Val::Px(0.0),
+                justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
-                padding: UiRect::all(Val::Px(12.0)),
-                row_gap: Val::Px(6.0),
+                padding: UiRect::all(Val::Px(14.0)),
                 display: Display::None,
                 ..default()
             },
+            BackgroundColor(Color::srgba(0.02, 0.04, 0.10, 0.54)),
         ))
         .with_children(|root| {
-            // Top Header Bar: Category Badge + 5s circular countdown ring + Continue button
-            root.spawn((
-                super::sliced_chrome(ui_assets.chrome_panel_accent.clone(), 20.0),
-                Node {
-                    width: Val::Percent(100.0),
-                    max_width: Val::Px(820.0),
-                    padding: UiRect::axes(Val::Px(16.0), Val::Px(10.0)),
-                    justify_content: JustifyContent::SpaceBetween,
-                    align_items: AlignItems::Center,
-                    flex_wrap: FlexWrap::Wrap,
-                    column_gap: Val::Px(10.0),
-                    row_gap: Val::Px(6.0),
-                    ..default()
-                },
-            ))
-            .with_children(|top| {
-                top.spawn((
-                    ShowcaseBadgeText,
-                    Text::new("NEW WEAPON"),
-                    TextFont {
-                        font_size: FontSize::Px(15.5),
-                        ..default()
-                    },
-                    TextColor(Color::srgb(1.0, 0.86, 0.32)),
-                ));
-
-                top.spawn(Node {
-                    align_items: AlignItems::Center,
-                    column_gap: Val::Px(10.0),
-                    ..default()
-                })
-                .with_children(|right| {
-                    right
-                        .spawn((
-                            ImageNode::new(ui_assets.countdown_ring.clone()),
-                            Node {
-                                width: Val::Px(46.0),
-                                height: Val::Px(46.0),
-                                justify_content: JustifyContent::Center,
-                                align_items: AlignItems::Center,
-                                ..default()
-                            },
-                        ))
-                        .with_children(|ring| {
-                            ring.spawn((
-                                ShowcaseCountdownText,
-                                Text::new("5"),
-                                TextFont {
-                                    font_size: FontSize::Px(18.0),
-                                    ..default()
-                                },
-                                TextColor(Color::WHITE),
-                            ));
-                        });
-
-                    right
-                        .spawn((
-                            super::sliced_chrome(ui_assets.chrome_btn_primary.clone(), 14.0),
-                            Node {
-                                padding: UiRect::axes(Val::Px(16.0), Val::Px(8.0)),
-                                ..default()
-                            },
-                        ))
-                        .observe(
-                            |_click: On<PointerClick>, mut showcase: ResMut<ShowcasePause>| {
-                                if showcase.active && showcase.age >= 0.25 {
-                                    showcase.dismiss();
-                                }
-                            },
-                        )
-                        .with_children(|btn| {
-                            btn.spawn((
-                                ShowcaseContinueText,
-                                Text::new("CONTINUE"),
-                                TextFont {
-                                    font_size: FontSize::Px(12.5),
-                                    ..default()
-                                },
-                                TextColor(Color::WHITE),
-                            ));
-                        });
-                });
-            });
-
-            // Transparent interactive drag-to-rotate viewport exposing the live 3D pedestal!
-            root.spawn(Node {
-                width: Val::Percent(100.0),
-                flex_grow: 1.0,
-                min_height: Val::Px(120.0),
-                justify_content: JustifyContent::Center,
-                align_items: AlignItems::FlexEnd,
-                padding: UiRect::bottom(Val::Px(6.0)),
-                ..default()
-            })
-            .observe(
-                |_start: On<PointerDragStart>, mut showroom: ResMut<ShowroomModal>| {
-                    showroom.dragging = true;
-                    showroom.auto_spin = false;
-                    showroom.yaw_velocity = 0.0;
-                },
-            )
-            .observe(
-                |drag: On<PointerDrag>, mut showroom: ResMut<ShowroomModal>| {
-                    let dyaw = drag.delta.x * 0.011;
-                    showroom.yaw += dyaw;
-                    showroom.yaw_velocity = (dyaw * 42.0).clamp(-8.5, 8.5);
-                    showroom.pitch = (showroom.pitch + drag.delta.y * 0.0065).clamp(-0.21, 0.38);
-                },
-            )
-            .observe(
-                |_end: On<PointerDragEnd>, mut showroom: ResMut<ShowroomModal>| {
-                    showroom.dragging = false;
-                },
-            )
-            .with_children(|zone| {
-                zone.spawn((
-                    Node {
-                        padding: UiRect::axes(Val::Px(12.0), Val::Px(4.0)),
-                        border_radius: BorderRadius::all(Val::Px(999.0)),
-                        ..default()
-                    },
-                    BackgroundColor(Color::srgba(0.05, 0.08, 0.13, 0.72)),
-                ))
-                .with_children(|pill| {
-                    pill.spawn((
-                        ShowcaseDragHint,
-                        Text::new("Drag to rotate · Tap CONTINUE when ready"),
-                        TextFont {
-                            font_size: FontSize::Px(11.0),
-                            ..default()
-                        },
-                        TextColor(Color::srgba(0.84, 0.92, 1.0, 0.90)),
-                    ));
-                });
-            });
-
-            // Bottom Tactical Dossier Card (identical design to Enemy Bestiary Showroom!)
             root.spawn((
                 ShowcaseCard,
-                ScrollPosition::default(),
-                bevy::picking::hover::Hovered::default(),
                 UiTransform::default(),
-                super::sliced_chrome(ui_assets.chrome_panel_dark.clone(), 22.0),
+                super::sliced_chrome(ui_assets.chrome_panel_dark.clone(), 20.0),
                 Node {
-                    width: Val::Percent(100.0),
-                    max_width: Val::Px(820.0),
-                    max_height: Val::Percent(50.0),
+                    width: Val::Percent(88.0),
+                    max_width: Val::Px(370.0),
                     padding: UiRect::all(Val::Px(14.0)),
                     flex_direction: FlexDirection::Column,
-                    row_gap: Val::Px(8.0),
+                    row_gap: Val::Px(10.0),
                     border: UiRect::all(Val::Px(2.0)),
                     border_radius: BorderRadius::all(Val::Px(18.0)),
-                    overflow: Overflow::scroll_y(),
                     ..default()
                 },
                 BorderColor::all(Color::srgb(0.32, 0.88, 1.0)),
             ))
             .observe(
-                |mut drag: On<PointerDrag>,
-                 mut card_q: Query<(&mut ScrollPosition, &ComputedNode), With<ShowcaseCard>>| {
-                    drag.propagate(false);
-                    if let Ok((mut sp, computed)) = card_q.single_mut() {
-                        let max_y = ((computed.content_size.y - computed.size.y)
-                            * computed.inverse_scale_factor)
-                            .max(0.0);
-                        sp.y = (sp.y - drag.delta.y).clamp(0.0, max_y);
+                |_click: On<PointerClick>,
+                 showcase: Res<ShowcasePause>,
+                 mut showroom: ResMut<ShowroomModal>| {
+                    if !showcase.active || showcase.age < 0.25 {
+                        return;
                     }
+                    match showcase.kind {
+                        Some(ShowcaseKind::Weapon(w)) => {
+                            showroom.mode = ShowroomMode::WeaponShowcase(w);
+                        }
+                        Some(ShowcaseKind::Boss(b)) => {
+                            showroom.mode = ShowroomMode::SingleEnemy(UnitKind::Boss(b));
+                        }
+                        None => return,
+                    }
+                    showroom.yaw = 0.35;
+                    showroom.pitch = 0.08;
+                    showroom.zoom = 1.0;
+                    showroom.yaw_velocity = 0.0;
+                    showroom.dragging = false;
+                    showroom.auto_spin = true;
+                    showroom.open = true;
                 },
             )
             .with_children(|card| {
-                // Header: Title + Role/Tier Pill + Special Trait Badge
+                // Header row: category badge + role/tier pill
                 card.spawn(Node {
                     width: Val::Percent(100.0),
                     justify_content: JustifyContent::SpaceBetween,
                     align_items: AlignItems::Center,
-                    flex_wrap: FlexWrap::Wrap,
                     column_gap: Val::Px(8.0),
-                    row_gap: Val::Px(5.0),
+                    flex_wrap: FlexWrap::Wrap,
+                    row_gap: Val::Px(4.0),
                     ..default()
                 })
                 .with_children(|hdr| {
-                    hdr.spawn(Node {
-                        align_items: AlignItems::Center,
-                        flex_wrap: FlexWrap::Wrap,
-                        column_gap: Val::Px(8.0),
-                        row_gap: Val::Px(4.0),
-                        ..default()
-                    })
-                    .with_children(|tg| {
-                        tg.spawn((
-                            ShowcaseTitleText,
-                            Text::new("grep 3-Way"),
-                            TextFont {
-                                font_size: FontSize::Px(18.5),
-                                ..default()
-                            },
-                            TextColor(Color::srgb(0.42, 0.96, 1.0)),
-                        ));
-                        tg.spawn((
-                            ShowcaseRolePill,
-                            super::sliced_chrome(ui_assets.chrome_pill_badge.clone(), 12.0),
-                            Node {
-                                padding: UiRect::axes(Val::Px(10.0), Val::Px(3.0)),
-                                border: UiRect::all(Val::Px(1.0)),
-                                border_radius: BorderRadius::all(Val::Px(999.0)),
-                                ..default()
-                            },
-                            BorderColor::all(Color::srgba(0.98, 0.72, 0.24, 0.65)),
-                        ))
-                        .with_children(|pill| {
-                            pill.spawn((
-                                ShowcaseRoleText,
-                                Text::new("TIER 2"),
-                                TextFont {
-                                    font_size: FontSize::Px(11.0),
-                                    ..default()
-                                },
-                                TextColor(Color::srgb(1.0, 0.86, 0.36)),
-                            ));
-                        });
-                    });
-
                     hdr.spawn((
-                        ShowcaseSpecialBadge,
-                        Node {
-                            padding: UiRect::axes(Val::Px(10.0), Val::Px(4.0)),
-                            border_radius: BorderRadius::all(Val::Px(999.0)),
-                            border: UiRect::all(Val::Px(1.2)),
-                            align_items: AlignItems::Center,
-                            column_gap: Val::Px(5.0),
+                        ShowcaseBadgeText,
+                        Text::new("NEW WEAPON"),
+                        TextFont {
+                            font_size: FontSize::Px(11.5),
                             ..default()
                         },
-                        BackgroundColor(Color::srgba(0.24, 0.14, 0.36, 0.90)),
-                        BorderColor::all(Color::srgb(0.96, 0.72, 0.26)),
+                        TextColor(Color::srgb(1.0, 0.86, 0.32)),
+                    ));
+                    hdr.spawn((
+                        ShowcaseRolePill,
+                        super::sliced_chrome(ui_assets.chrome_pill_badge.clone(), 10.0),
+                        Node {
+                            padding: UiRect::axes(Val::Px(9.0), Val::Px(2.0)),
+                            border: UiRect::all(Val::Px(1.0)),
+                            border_radius: BorderRadius::all(Val::Px(999.0)),
+                            ..default()
+                        },
+                        BorderColor::all(Color::srgba(0.98, 0.72, 0.24, 0.65)),
                     ))
-                    .with_children(|sb| {
-                        sb.spawn((
-                            ShowcaseSpecialText,
-                            Text::new("SPECIAL"),
+                    .with_children(|pill| {
+                        pill.spawn((
+                            ShowcaseRoleText,
+                            Text::new("TIER 2"),
                             TextFont {
                                 font_size: FontSize::Px(10.5),
                                 ..default()
                             },
-                            TextColor(Color::srgb(1.0, 0.90, 0.44)),
+                            TextColor(Color::srgb(1.0, 0.86, 0.36)),
                         ));
                     });
                 });
 
-                // 3 Stat Bars with painted PNG icons & numeric readouts
+                // Main horizontal preview: 72x72 painted portrait + name + concise description
                 card.spawn(Node {
                     width: Val::Percent(100.0),
-                    flex_wrap: FlexWrap::Wrap,
+                    flex_direction: FlexDirection::Row,
+                    align_items: AlignItems::Center,
                     column_gap: Val::Px(12.0),
-                    row_gap: Val::Px(5.0),
                     ..default()
                 })
-                .with_children(|stats_row| {
-                    for (slot, icon, col, def_val) in [
-                        (0_u8, ui_assets.icon_atk.clone(), Color::srgb(1.0, 0.46, 0.30), "DMG 50"),
-                        (1_u8, ui_assets.icon_spd.clone(), Color::srgb(0.32, 0.88, 1.0), "ROF 50"),
-                        (2_u8, ui_assets.icon_hp.clone(), Color::srgb(0.28, 0.92, 0.56), "SPEC 50"),
-                    ] {
-                        stats_row
-                            .spawn(Node {
-                                flex_grow: 1.0,
-                                flex_basis: Val::Px(168.0),
-                                align_items: AlignItems::Center,
-                                column_gap: Val::Px(6.0),
-                                ..default()
-                            })
-                            .with_children(|item| {
-                                item.spawn((
-                                    ImageNode::new(icon),
-                                    Node {
-                                        width: Val::Px(16.0),
-                                        height: Val::Px(16.0),
-                                        flex_shrink: 0.0,
-                                        ..default()
-                                    },
-                                ));
-                                item.spawn((
-                                    ShowcaseStatVal(slot),
-                                    Text::new(def_val),
-                                    TextFont {
-                                        font_size: FontSize::Px(11.5),
-                                        ..default()
-                                    },
-                                    TextColor(Color::srgb(0.92, 0.96, 1.0)),
-                                    Node {
-                                        min_width: Val::Px(58.0),
-                                        ..default()
-                                    },
-                                ));
-                                item.spawn((
-                                    Node {
-                                        flex_grow: 1.0,
-                                        height: Val::Px(8.0),
-                                        border_radius: BorderRadius::all(Val::Px(4.0)),
-                                        overflow: Overflow::clip(),
-                                        ..default()
-                                    },
-                                    BackgroundColor(Color::srgb(0.08, 0.12, 0.22)),
-                                ))
-                                .with_children(|track| {
-                                    track.spawn((
-                                        ShowcaseStatFill(slot),
-                                        Node {
-                                            width: Val::Percent(50.0),
-                                            height: Val::Percent(100.0),
-                                            border_radius: BorderRadius::all(Val::Px(4.0)),
-                                            ..default()
-                                        },
-                                        BackgroundColor(col),
-                                    ));
-                                });
-                            });
-                    }
-                });
-
-                // 2x2 Tactical Intel Grid
-                card.spawn(Node {
-                    width: Val::Percent(100.0),
-                    flex_wrap: FlexWrap::Wrap,
-                    column_gap: Val::Px(7.0),
-                    row_gap: Val::Px(6.0),
-                    ..default()
-                })
-                .with_children(|grid| {
-                    for (slot, heading, accent) in [
-                        (0_u8, "PATTERN", Color::srgb(1.0, 0.62, 0.26)),
-                        (1_u8, "BEST AGAINST", Color::srgb(0.36, 0.96, 0.64)),
-                        (2_u8, "TRAITS", Color::srgb(1.0, 0.36, 0.44)),
-                        (3_u8, "TACTICAL TIP", Color::srgb(0.42, 0.88, 1.0)),
-                    ] {
-                        grid.spawn((
-                            Node {
-                                flex_grow: 1.0,
-                                flex_basis: Val::Px(210.0),
-                                min_width: Val::Px(150.0),
-                                padding: UiRect::axes(Val::Px(9.0), Val::Px(6.0)),
-                                flex_direction: FlexDirection::Column,
-                                row_gap: Val::Px(2.0),
-                                border_radius: BorderRadius::all(Val::Px(9.0)),
-                                border: UiRect::all(Val::Px(1.0)),
-                                ..default()
-                            },
-                            BackgroundColor(Color::srgba(0.06, 0.10, 0.18, 0.86)),
-                            BorderColor::all(accent.with_alpha(0.45)),
-                        ))
-                        .with_children(|bx| {
-                            bx.spawn((
-                                ShowcaseIntelLabel(slot),
-                                Text::new(heading),
-                                TextFont {
-                                    font_size: FontSize::Px(9.8),
-                                    ..default()
-                                },
-                                TextColor(accent),
-                            ));
-                            bx.spawn((
-                                ShowcaseIntelText(slot),
-                                Text::new(""),
-                                TextFont {
-                                    font_size: FontSize::Px(11.4),
-                                    ..default()
-                                },
-                                TextColor(Color::srgb(0.92, 0.96, 1.0)),
-                            ));
-                        });
-                    }
-                });
-
-                // Lore / Description + Current Wave Info box
-                card.spawn((
-                    Node {
-                        width: Val::Percent(100.0),
-                        padding: UiRect::axes(Val::Px(10.0), Val::Px(7.0)),
+                .with_children(|body| {
+                    body.spawn((
+                        ShowcasePortraitImage,
+                        ImageNode::new(ui_assets.weapon_sh_blaster.clone()),
+                        Node {
+                            width: Val::Px(72.0),
+                            height: Val::Px(72.0),
+                            flex_shrink: 0.0,
+                            ..default()
+                        },
+                    ));
+                    body.spawn(Node {
+                        flex_grow: 1.0,
+                        min_width: Val::Px(0.0),
                         flex_direction: FlexDirection::Column,
                         row_gap: Val::Px(4.0),
-                        border_radius: BorderRadius::all(Val::Px(9.0)),
-                        border: UiRect::all(Val::Px(1.0)),
                         ..default()
-                    },
-                    BackgroundColor(Color::srgba(0.05, 0.08, 0.14, 0.86)),
-                    BorderColor::all(Color::srgba(0.42, 0.56, 0.78, 0.38)),
-                ))
-                .with_children(|lore| {
-                    lore.spawn((
-                        ShowcaseDescText,
-                        Text::new(""),
-                        TextFont {
-                            font_size: FontSize::Px(11.8),
+                    })
+                    .with_children(|info| {
+                        info.spawn((
+                            ShowcaseTitleText,
+                            Text::new("grep 3-Way"),
+                            TextFont {
+                                font_size: FontSize::Px(17.5),
+                                ..default()
+                            },
+                            TextColor(Color::srgb(0.42, 0.96, 1.0)),
+                        ));
+                        info.spawn((
+                            ShowcaseDescText,
+                            Text::new(""),
+                            TextFont {
+                                font_size: FontSize::Px(11.5),
+                                ..default()
+                            },
+                            TextColor(Color::srgb(0.90, 0.94, 1.0)),
+                        ));
+                    });
+                });
+
+                // Action buttons: 3D SHOWROOM + CONTINUE
+                card.spawn(Node {
+                    width: Val::Percent(100.0),
+                    flex_direction: FlexDirection::Row,
+                    justify_content: JustifyContent::SpaceBetween,
+                    align_items: AlignItems::Center,
+                    column_gap: Val::Px(8.0),
+                    ..default()
+                })
+                .with_children(|btns| {
+                    btns.spawn((
+                        super::sliced_chrome(ui_assets.chrome_btn_secondary.clone(), 12.0),
+                        Node {
+                            flex_grow: 1.0,
+                            justify_content: JustifyContent::Center,
+                            align_items: AlignItems::Center,
+                            padding: UiRect::axes(Val::Px(12.0), Val::Px(9.0)),
                             ..default()
                         },
-                        TextColor(Color::srgb(0.90, 0.94, 1.0)),
-                    ));
-                    lore.spawn((
-                        ShowcaseWaveIntelText,
-                        Text::new(""),
-                        TextFont {
-                            font_size: FontSize::Px(11.2),
+                    ))
+                    .observe(
+                        |mut click: On<PointerClick>,
+                         showcase: Res<ShowcasePause>,
+                         mut showroom: ResMut<ShowroomModal>| {
+                            click.propagate(false);
+                            if !showcase.active || showcase.age < 0.25 {
+                                return;
+                            }
+                            match showcase.kind {
+                                Some(ShowcaseKind::Weapon(w)) => {
+                                    showroom.mode = ShowroomMode::WeaponShowcase(w);
+                                }
+                                Some(ShowcaseKind::Boss(b)) => {
+                                    showroom.mode = ShowroomMode::SingleEnemy(UnitKind::Boss(b));
+                                }
+                                None => return,
+                            }
+                            showroom.yaw = 0.35;
+                            showroom.pitch = 0.08;
+                            showroom.zoom = 1.0;
+                            showroom.yaw_velocity = 0.0;
+                            showroom.dragging = false;
+                            showroom.auto_spin = true;
+                            showroom.open = true;
+                        },
+                    )
+                    .with_children(|b| {
+                        b.spawn((
+                            ShowcaseInspectBtnText,
+                            Text::new("SHOW DETAILS"),
+                            TextFont {
+                                font_size: FontSize::Px(12.0),
+                                ..default()
+                            },
+                            TextColor(Color::WHITE),
+                        ));
+                    });
+
+                    btns.spawn((
+                        super::sliced_chrome(ui_assets.chrome_btn_primary.clone(), 12.0),
+                        Node {
+                            flex_grow: 1.0,
+                            justify_content: JustifyContent::Center,
+                            align_items: AlignItems::Center,
+                            padding: UiRect::axes(Val::Px(12.0), Val::Px(9.0)),
                             ..default()
                         },
-                        TextColor(Color::srgb(0.58, 0.88, 1.0)),
-                    ));
+                    ))
+                    .observe(
+                        |mut click: On<PointerClick>, mut showcase: ResMut<ShowcasePause>| {
+                            click.propagate(false);
+                            if showcase.active && showcase.age >= 0.25 {
+                                showcase.dismiss();
+                            }
+                        },
+                    )
+                    .with_children(|b| {
+                        b.spawn((
+                            ShowcaseContinueText,
+                            Text::new("CONTINUE"),
+                            TextFont {
+                                font_size: FontSize::Px(12.0),
+                                ..default()
+                            },
+                            TextColor(Color::WHITE),
+                        ));
+                    });
                 });
             });
         });
@@ -605,6 +421,7 @@ pub(crate) fn spawn_match_overlay(commands: &mut Commands, ui_assets: &UiAssets)
         .spawn((
             MatchOverlay,
             GlobalZIndex(40),
+            UiTransform::default(),
             ScrollPosition::default(),
             Node {
                 position_type: PositionType::Absolute,
@@ -689,7 +506,7 @@ pub(crate) fn spawn_match_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                 .with_children(|mini| {
                     mini.spawn((
                         StageMiniShowroomTitle,
-                        Text::new("STAGE ENEMIES · TAP TO INSPECT IN 3D"),
+                        Text::new("ENEMIES · TAP FOR DETAILS"),
                         TextFont {
                             font_size: FontSize::Px(12.0),
                             ..default()
@@ -786,6 +603,123 @@ pub(crate) fn spawn_match_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                                     ));
                                 });
                         }
+                    });
+
+                    // Newly gathered weapons strip (click any weapon to open the full 3D Weapon Showroom!)
+                    mini.spawn((
+                        StageMiniWeaponsBox,
+                        Node {
+                            width: Val::Percent(100.0),
+                            flex_direction: FlexDirection::Column,
+                            row_gap: Val::Px(6.0),
+                            margin: UiRect::top(Val::Px(4.0)),
+                            display: Display::None,
+                            ..default()
+                        },
+                    ))
+                    .with_children(|wbox| {
+                        wbox.spawn((
+                            StageMiniWeaponsTitle,
+                            Text::new("WEAPONS · TAP FOR DETAILS"),
+                            TextFont {
+                                font_size: FontSize::Px(12.0),
+                                ..default()
+                            },
+                            TextColor(Color::srgb(1.0, 0.86, 0.36)),
+                        ));
+                        wbox.spawn((
+                            StageMiniWeaponsStrip,
+                            ScrollPosition::default(),
+                            bevy::picking::hover::Hovered::default(),
+                            Node {
+                                width: Val::Percent(100.0),
+                                flex_direction: FlexDirection::Row,
+                                overflow: Overflow::scroll_x(),
+                                column_gap: Val::Px(8.0),
+                                padding: UiRect::bottom(Val::Px(4.0)),
+                                ..default()
+                            },
+                        ))
+                        .observe(|mut start: On<PointerDragStart>| {
+                            start.propagate(false);
+                        })
+                        .observe(
+                            |mut drag: On<PointerDrag>,
+                             mut strip_q: Query<
+                                (&mut ScrollPosition, &ComputedNode),
+                                With<StageMiniWeaponsStrip>,
+                            >| {
+                                drag.propagate(false);
+                                if let Ok((mut sp, computed)) = strip_q.single_mut() {
+                                    let max_x = ((computed.content_size.x - computed.size.x)
+                                        * computed.inverse_scale_factor)
+                                        .max(0.0);
+                                    sp.x = (sp.x - drag.delta.x).clamp(0.0, max_x);
+                                }
+                            },
+                        )
+                        .observe(|mut end: On<PointerDragEnd>| {
+                            end.propagate(false);
+                        })
+                        .with_children(|strip| {
+                            for slot in 0..6_usize {
+                                strip
+                                    .spawn((
+                                        StageMiniWeaponCard(slot),
+                                        Node {
+                                            width: Val::Px(88.0),
+                                            padding: UiRect::all(Val::Px(7.0)),
+                                            flex_direction: FlexDirection::Column,
+                                            align_items: AlignItems::Center,
+                                            row_gap: Val::Px(4.0),
+                                            border: UiRect::all(Val::Px(1.8)),
+                                            border_radius: BorderRadius::all(Val::Px(12.0)),
+                                            flex_shrink: 0.0,
+                                            display: Display::None,
+                                            ..default()
+                                        },
+                                        BackgroundColor(Color::srgba(0.10, 0.14, 0.26, 0.94)),
+                                        BorderColor::all(Color::srgba(0.98, 0.78, 0.30, 0.75)),
+                                    ))
+                                    .observe(
+                                        move |_click: On<PointerClick>,
+                                              stats: Res<MatchStats>,
+                                              mut showroom: ResMut<ShowroomModal>| {
+                                            if let Some(&weapon) = stats.stage_weapons.get(slot) {
+                                                showroom.mode =
+                                                    ShowroomMode::WeaponShowcase(weapon);
+                                                showroom.yaw = 0.35;
+                                                showroom.pitch = 0.08;
+                                                showroom.zoom = 1.0;
+                                                showroom.yaw_velocity = 0.0;
+                                                showroom.dragging = false;
+                                                showroom.auto_spin = true;
+                                                showroom.open = true;
+                                            }
+                                        },
+                                    )
+                                    .with_children(|card| {
+                                        card.spawn((
+                                            StageMiniWeaponPortrait(slot),
+                                            ImageNode::new(ui_assets.weapon_sh_blaster.clone()),
+                                            Node {
+                                                width: Val::Px(54.0),
+                                                height: Val::Px(54.0),
+                                                ..default()
+                                            },
+                                        ));
+                                        card.spawn((
+                                            StageMiniWeaponName(slot),
+                                            Text::new("Weapon"),
+                                            TextFont {
+                                                font_size: FontSize::Px(10.0),
+                                                ..default()
+                                            },
+                                            TextColor(Color::WHITE),
+                                        ));
+                                    });
+                            }
+                        });
                     });
                 });
 
@@ -982,6 +916,7 @@ pub(crate) fn spawn_intro_modal(commands: &mut Commands) {
     commands
         .spawn((
             IntroOverlay,
+            UiTransform::default(),
             Node {
                 position_type: PositionType::Absolute,
                 width: Val::Percent(100.0),
@@ -1136,6 +1071,7 @@ pub(crate) fn spawn_distro_wheel_modal(commands: &mut Commands, ui_assets: &UiAs
     commands
         .spawn((
             DistroWheelOverlay,
+            UiTransform::default(),
             Node {
                 position_type: PositionType::Absolute,
                 width: Val::Percent(100.0),
@@ -1333,24 +1269,40 @@ pub struct MiniShowroomQueries<'w, 's> {
         &'static mut Node,
         (
             With<StageMiniShowroomBox>,
+            Without<StageMiniWeaponsBox>,
             Without<MatchOverlay>,
             Without<AchievementToastBox>,
             Without<NextStageButton>,
             Without<DraftModuleRow>,
             Without<StageMiniEnemyCard>,
+            Without<StageMiniWeaponCard>,
         ),
     >,
     pub title_q: Query<
         'w,
         's,
-        &'static mut Text,
+        (&'static mut Text, &'static mut Node),
         (
             With<StageMiniShowroomTitle>,
-            Without<AchievementToastText>,
-            Without<MatchOverlayTitle>,
-            Without<NextStageButtonText>,
-            Without<DraftModuleBtnText>,
-            Without<StageMiniEnemyName>,
+            (
+                Without<StageMiniWeaponsTitle>,
+                Without<AchievementToastText>,
+                Without<MatchOverlayTitle>,
+                Without<NextStageButtonText>,
+                Without<DraftModuleBtnText>,
+                Without<StageMiniEnemyName>,
+                Without<StageMiniWeaponName>,
+            ),
+            (
+                Without<StageMiniShowroomBox>,
+                Without<StageMiniWeaponsBox>,
+                Without<MatchOverlay>,
+                Without<AchievementToastBox>,
+                Without<NextStageButton>,
+                Without<DraftModuleRow>,
+                Without<StageMiniEnemyCard>,
+                Without<StageMiniWeaponCard>,
+            ),
         ),
     >,
     pub card_q: Query<
@@ -1363,17 +1315,20 @@ pub struct MiniShowroomQueries<'w, 's> {
         ),
         (
             Without<StageMiniShowroomBox>,
+            Without<StageMiniWeaponsBox>,
+            Without<StageMiniShowroomTitle>,
             Without<MatchOverlay>,
             Without<AchievementToastBox>,
             Without<NextStageButton>,
             Without<DraftModuleRow>,
+            Without<StageMiniWeaponCard>,
         ),
     >,
     pub portrait_q: Query<
         'w,
         's,
         (&'static StageMiniEnemyPortrait, &'static mut ImageNode),
-        Without<DraftModuleIcon>,
+        (Without<DraftModuleIcon>, Without<StageMiniWeaponPortrait>),
     >,
     pub name_q: Query<
         'w,
@@ -1381,17 +1336,92 @@ pub struct MiniShowroomQueries<'w, 's> {
         (&'static StageMiniEnemyName, &'static mut Text),
         (
             Without<StageMiniShowroomTitle>,
+            Without<StageMiniWeaponsTitle>,
             Without<AchievementToastText>,
             Without<MatchOverlayTitle>,
             Without<NextStageButtonText>,
             Without<DraftModuleBtnText>,
+            Without<StageMiniWeaponName>,
+        ),
+    >,
+    pub weapons_box_q: Query<
+        'w,
+        's,
+        &'static mut Node,
+        (
+            With<StageMiniWeaponsBox>,
+            Without<StageMiniShowroomBox>,
+            Without<StageMiniShowroomTitle>,
+            Without<MatchOverlay>,
+            Without<AchievementToastBox>,
+            Without<NextStageButton>,
+            Without<DraftModuleRow>,
+            Without<StageMiniEnemyCard>,
+            Without<StageMiniWeaponCard>,
+        ),
+    >,
+    pub weapons_title_q: Query<
+        'w,
+        's,
+        &'static mut Text,
+        (
+            With<StageMiniWeaponsTitle>,
+            Without<StageMiniShowroomTitle>,
+            Without<AchievementToastText>,
+            Without<MatchOverlayTitle>,
+            Without<NextStageButtonText>,
+            Without<DraftModuleBtnText>,
+            Without<StageMiniEnemyName>,
+            Without<StageMiniWeaponName>,
+        ),
+    >,
+    pub weapon_card_q: Query<
+        'w,
+        's,
+        (
+            &'static StageMiniWeaponCard,
+            &'static mut Node,
+            &'static mut BorderColor,
+        ),
+        (
+            Without<StageMiniShowroomBox>,
+            Without<StageMiniWeaponsBox>,
+            Without<StageMiniShowroomTitle>,
+            Without<MatchOverlay>,
+            Without<AchievementToastBox>,
+            Without<NextStageButton>,
+            Without<DraftModuleRow>,
+            Without<StageMiniEnemyCard>,
+        ),
+    >,
+    pub weapon_portrait_q: Query<
+        'w,
+        's,
+        (&'static StageMiniWeaponPortrait, &'static mut ImageNode),
+        (Without<DraftModuleIcon>, Without<StageMiniEnemyPortrait>),
+    >,
+    pub weapon_name_q: Query<
+        'w,
+        's,
+        (&'static StageMiniWeaponName, &'static mut Text),
+        (
+            Without<StageMiniShowroomTitle>,
+            Without<StageMiniWeaponsTitle>,
+            Without<AchievementToastText>,
+            Without<MatchOverlayTitle>,
+            Without<NextStageButtonText>,
+            Without<DraftModuleBtnText>,
+            Without<StageMiniEnemyName>,
         ),
     >,
     pub draft_icon_q: Query<
         'w,
         's,
         (&'static DraftModuleIcon, &'static mut ImageNode),
-        Without<StageMiniEnemyPortrait>,
+        (
+            Without<StageMiniEnemyPortrait>,
+            Without<StageMiniWeaponPortrait>,
+        ),
     >,
 }
 
@@ -1420,7 +1450,10 @@ pub fn update_overlay_and_toasts(
             Without<NextStageButton>,
             Without<DraftModuleRow>,
             Without<StageMiniShowroomBox>,
+            Without<StageMiniWeaponsBox>,
+            Without<StageMiniShowroomTitle>,
             Without<StageMiniEnemyCard>,
+            Without<StageMiniWeaponCard>,
         ),
     >,
     mut toast_text_q: Query<
@@ -1431,7 +1464,9 @@ pub fn update_overlay_and_toasts(
             Without<NextStageButtonText>,
             Without<DraftModuleBtnText>,
             Without<StageMiniShowroomTitle>,
+            Without<StageMiniWeaponsTitle>,
             Without<StageMiniEnemyName>,
+            Without<StageMiniWeaponName>,
         ),
     >,
     mut overlay_q: Query<
@@ -1442,7 +1477,10 @@ pub fn update_overlay_and_toasts(
             Without<NextStageButton>,
             Without<DraftModuleRow>,
             Without<StageMiniShowroomBox>,
+            Without<StageMiniWeaponsBox>,
+            Without<StageMiniShowroomTitle>,
             Without<StageMiniEnemyCard>,
+            Without<StageMiniWeaponCard>,
         ),
     >,
     mut next_stage_q: Query<
@@ -1453,7 +1491,10 @@ pub fn update_overlay_and_toasts(
             Without<AchievementToastBox>,
             Without<DraftModuleRow>,
             Without<StageMiniShowroomBox>,
+            Without<StageMiniWeaponsBox>,
+            Without<StageMiniShowroomTitle>,
             Without<StageMiniEnemyCard>,
+            Without<StageMiniWeaponCard>,
         ),
     >,
     mut draft_row_q: Query<
@@ -1464,7 +1505,10 @@ pub fn update_overlay_and_toasts(
             Without<AchievementToastBox>,
             Without<NextStageButton>,
             Without<StageMiniShowroomBox>,
+            Without<StageMiniWeaponsBox>,
+            Without<StageMiniShowroomTitle>,
             Without<StageMiniEnemyCard>,
+            Without<StageMiniWeaponCard>,
         ),
     >,
     mut overlay_title_q: Query<
@@ -1475,7 +1519,9 @@ pub fn update_overlay_and_toasts(
             Without<NextStageButtonText>,
             Without<DraftModuleBtnText>,
             Without<StageMiniShowroomTitle>,
+            Without<StageMiniWeaponsTitle>,
             Without<StageMiniEnemyName>,
+            Without<StageMiniWeaponName>,
         ),
     >,
     mut next_btn_text_q: Query<
@@ -1486,7 +1532,9 @@ pub fn update_overlay_and_toasts(
             Without<MatchOverlayTitle>,
             Without<DraftModuleBtnText>,
             Without<StageMiniShowroomTitle>,
+            Without<StageMiniWeaponsTitle>,
             Without<StageMiniEnemyName>,
+            Without<StageMiniWeaponName>,
         ),
     >,
     mut draft_btn_texts_q: Query<
@@ -1496,7 +1544,9 @@ pub fn update_overlay_and_toasts(
             Without<MatchOverlayTitle>,
             Without<NextStageButtonText>,
             Without<StageMiniShowroomTitle>,
+            Without<StageMiniWeaponsTitle>,
             Without<StageMiniEnemyName>,
+            Without<StageMiniWeaponName>,
         ),
     >,
 ) {
@@ -1531,8 +1581,10 @@ pub fn update_overlay_and_toasts(
         };
 
         let is_victory = cur_state == MatchState::Victory;
+        let has_enemies = !res.stats.stage_enemies.is_empty();
+        let has_weapons = !res.stats.stage_weapons.is_empty();
         let show_mini = matches!(cur_state, MatchState::Victory | MatchState::KernelPanic)
-            && !res.stats.stage_enemies.is_empty();
+            && (has_enemies || has_weapons);
         let show_draft = is_victory && res.endless.active && res.endless.pending_draft.is_some();
 
         if let Ok(mut mini_node) = mini.box_q.single_mut() {
@@ -1543,15 +1595,20 @@ pub fn update_overlay_and_toasts(
             };
         }
         if show_mini {
-            if let Ok(mut mini_title) = mini.title_q.single_mut() {
+            if let Ok((mut mini_title, mut title_node)) = mini.title_q.single_mut() {
+                title_node.display = if has_enemies {
+                    Display::Flex
+                } else {
+                    Display::None
+                };
                 **mini_title = if is_de {
                     format!(
-                        "STAGE-GEGNER ({}) · TIPPEN FÜR 3D-SHOWROOM",
+                        "GEGNER ({}) · TIPPEN FÜR DETAILS",
                         res.stats.stage_enemies.len()
                     )
                 } else {
                     format!(
-                        "STAGE ENEMIES ({}) · TAP TO INSPECT IN 3D",
+                        "ENEMIES ({}) · TAP FOR DETAILS",
                         res.stats.stage_enemies.len()
                     )
                 };
@@ -1572,6 +1629,48 @@ pub fn update_overlay_and_toasts(
             for (n, mut text) in &mut mini.name_q {
                 if let Some(&kind) = res.stats.stage_enemies.get(n.0) {
                     **text = enemy_showroom_info(kind).name(is_de).to_string();
+                }
+            }
+
+            if let Ok(mut wbox_node) = mini.weapons_box_q.single_mut() {
+                wbox_node.display = if has_weapons {
+                    Display::Flex
+                } else {
+                    Display::None
+                };
+            }
+            if has_weapons {
+                if let Ok(mut wtitle) = mini.weapons_title_q.single_mut() {
+                    **wtitle = if is_de {
+                        format!(
+                            "WAFFEN ({}) · TIPPEN FÜR DETAILS",
+                            res.stats.stage_weapons.len()
+                        )
+                    } else {
+                        format!(
+                            "WEAPONS ({}) · TAP FOR DETAILS",
+                            res.stats.stage_weapons.len()
+                        )
+                    };
+                }
+                for (card, mut node, mut border) in &mut mini.weapon_card_q {
+                    if let Some(&weapon) = res.stats.stage_weapons.get(card.0) {
+                        node.display = Display::Flex;
+                        *border =
+                            BorderColor::all(weapon_showroom_info(weapon).accent.with_alpha(0.85));
+                    } else {
+                        node.display = Display::None;
+                    }
+                }
+                for (p, mut img) in &mut mini.weapon_portrait_q {
+                    if let Some(&weapon) = res.stats.stage_weapons.get(p.0) {
+                        img.image = res.ui_assets.weapon_portrait(weapon);
+                    }
+                }
+                for (n, mut text) in &mut mini.weapon_name_q {
+                    if let Some(&weapon) = res.stats.stage_weapons.get(n.0) {
+                        **text = weapon_showroom_info(weapon).name(is_de).to_string();
+                    }
                 }
             }
         }
@@ -1671,62 +1770,20 @@ pub struct ShowcaseRes<'w> {
     keys: Res<'w, ButtonInput<KeyCode>>,
     state: Res<'w, State<MatchState>>,
     active_lang: Res<'w, ActiveLanguage>,
-    director: Res<'w, WaveDirector>,
-    garrison: Res<'w, DefenseGarrison>,
     ui_assets: Res<'w, UiAssets>,
-    images: ResMut<'w, Assets<Image>>,
     showcase: ResMut<'w, ShowcasePause>,
-    showroom: ResMut<'w, ShowroomModal>,
+    showroom: Res<'w, ShowroomModal>,
 }
 
 #[derive(bevy::ecs::system::SystemParam)]
 #[allow(clippy::type_complexity)]
 pub struct ShowcaseCardQueries<'w, 's> {
-    pub overlay_q: Query<
-        'w,
-        's,
-        &'static mut Node,
-        (
-            With<ShowcaseOverlay>,
-            Without<ShowcaseSpecialBadge>,
-            Without<ShowcaseStatFill>,
-            Without<ShowcaseRolePill>,
-        ),
-    >,
+    pub overlay_q: Query<'w, 's, &'static mut Node, With<ShowcaseOverlay>>,
     pub card_q:
         Query<'w, 's, (&'static mut UiTransform, &'static mut BorderColor), With<ShowcaseCard>>,
-    pub role_pill_q: Query<
-        'w,
-        's,
-        &'static mut BorderColor,
-        (
-            With<ShowcaseRolePill>,
-            Without<ShowcaseCard>,
-            Without<ShowcaseSpecialBadge>,
-        ),
-    >,
-    pub special_badge_q: Query<
-        'w,
-        's,
-        (&'static mut Node, &'static mut BorderColor),
-        (
-            With<ShowcaseSpecialBadge>,
-            Without<ShowcaseOverlay>,
-            Without<ShowcaseStatFill>,
-            Without<ShowcaseCard>,
-            Without<ShowcaseRolePill>,
-        ),
-    >,
-    pub stat_fill_q: Query<
-        'w,
-        's,
-        (&'static ShowcaseStatFill, &'static mut Node),
-        (
-            Without<ShowcaseOverlay>,
-            Without<ShowcaseSpecialBadge>,
-            Without<ShowcaseRolePill>,
-        ),
-    >,
+    pub role_pill_q:
+        Query<'w, 's, &'static mut BorderColor, (With<ShowcaseRolePill>, Without<ShowcaseCard>)>,
+    pub portrait_q: Query<'w, 's, &'static mut ImageNode, With<ShowcasePortraitImage>>,
 }
 
 #[derive(bevy::ecs::system::SystemParam)]
@@ -1740,15 +1797,9 @@ pub struct ShowcaseTextQueries<'w, 's> {
             With<ShowcaseBadgeText>,
             Without<ShowcaseTitleText>,
             Without<ShowcaseRoleText>,
-            Without<ShowcaseSpecialText>,
-            Without<ShowcaseStatVal>,
-            Without<ShowcaseIntelLabel>,
-            Without<ShowcaseIntelText>,
             Without<ShowcaseDescText>,
-            Without<ShowcaseWaveIntelText>,
-            Without<ShowcaseCountdownText>,
+            Without<ShowcaseInspectBtnText>,
             Without<ShowcaseContinueText>,
-            Without<ShowcaseDragHint>,
         ),
     >,
     pub title_q: Query<
@@ -1759,15 +1810,9 @@ pub struct ShowcaseTextQueries<'w, 's> {
             With<ShowcaseTitleText>,
             Without<ShowcaseBadgeText>,
             Without<ShowcaseRoleText>,
-            Without<ShowcaseSpecialText>,
-            Without<ShowcaseStatVal>,
-            Without<ShowcaseIntelLabel>,
-            Without<ShowcaseIntelText>,
             Without<ShowcaseDescText>,
-            Without<ShowcaseWaveIntelText>,
-            Without<ShowcaseCountdownText>,
+            Without<ShowcaseInspectBtnText>,
             Without<ShowcaseContinueText>,
-            Without<ShowcaseDragHint>,
         ),
     >,
     pub role_q: Query<
@@ -1778,88 +1823,9 @@ pub struct ShowcaseTextQueries<'w, 's> {
             With<ShowcaseRoleText>,
             Without<ShowcaseBadgeText>,
             Without<ShowcaseTitleText>,
-            Without<ShowcaseSpecialText>,
-            Without<ShowcaseStatVal>,
-            Without<ShowcaseIntelLabel>,
-            Without<ShowcaseIntelText>,
             Without<ShowcaseDescText>,
-            Without<ShowcaseWaveIntelText>,
-            Without<ShowcaseCountdownText>,
+            Without<ShowcaseInspectBtnText>,
             Without<ShowcaseContinueText>,
-            Without<ShowcaseDragHint>,
-        ),
-    >,
-    pub special_q: Query<
-        'w,
-        's,
-        &'static mut Text,
-        (
-            With<ShowcaseSpecialText>,
-            Without<ShowcaseBadgeText>,
-            Without<ShowcaseTitleText>,
-            Without<ShowcaseRoleText>,
-            Without<ShowcaseStatVal>,
-            Without<ShowcaseIntelLabel>,
-            Without<ShowcaseIntelText>,
-            Without<ShowcaseDescText>,
-            Without<ShowcaseWaveIntelText>,
-            Without<ShowcaseCountdownText>,
-            Without<ShowcaseContinueText>,
-            Without<ShowcaseDragHint>,
-        ),
-    >,
-    pub stat_val_q: Query<
-        'w,
-        's,
-        (&'static ShowcaseStatVal, &'static mut Text),
-        (
-            Without<ShowcaseBadgeText>,
-            Without<ShowcaseTitleText>,
-            Without<ShowcaseRoleText>,
-            Without<ShowcaseSpecialText>,
-            Without<ShowcaseIntelLabel>,
-            Without<ShowcaseIntelText>,
-            Without<ShowcaseDescText>,
-            Without<ShowcaseWaveIntelText>,
-            Without<ShowcaseCountdownText>,
-            Without<ShowcaseContinueText>,
-            Without<ShowcaseDragHint>,
-        ),
-    >,
-    pub intel_label_q: Query<
-        'w,
-        's,
-        (&'static ShowcaseIntelLabel, &'static mut Text),
-        (
-            Without<ShowcaseBadgeText>,
-            Without<ShowcaseTitleText>,
-            Without<ShowcaseRoleText>,
-            Without<ShowcaseSpecialText>,
-            Without<ShowcaseStatVal>,
-            Without<ShowcaseIntelText>,
-            Without<ShowcaseDescText>,
-            Without<ShowcaseWaveIntelText>,
-            Without<ShowcaseCountdownText>,
-            Without<ShowcaseContinueText>,
-            Without<ShowcaseDragHint>,
-        ),
-    >,
-    pub intel_text_q: Query<
-        'w,
-        's,
-        (&'static ShowcaseIntelText, &'static mut Text),
-        (
-            Without<ShowcaseBadgeText>,
-            Without<ShowcaseTitleText>,
-            Without<ShowcaseRoleText>,
-            Without<ShowcaseSpecialText>,
-            Without<ShowcaseStatVal>,
-            Without<ShowcaseIntelLabel>,
-            Without<ShowcaseDescText>,
-            Without<ShowcaseWaveIntelText>,
-            Without<ShowcaseCountdownText>,
-            Without<ShowcaseContinueText>,
-            Without<ShowcaseDragHint>,
         ),
     >,
     pub desc_q: Query<
@@ -1871,52 +1837,21 @@ pub struct ShowcaseTextQueries<'w, 's> {
             Without<ShowcaseBadgeText>,
             Without<ShowcaseTitleText>,
             Without<ShowcaseRoleText>,
-            Without<ShowcaseSpecialText>,
-            Without<ShowcaseStatVal>,
-            Without<ShowcaseIntelLabel>,
-            Without<ShowcaseIntelText>,
-            Without<ShowcaseWaveIntelText>,
-            Without<ShowcaseCountdownText>,
+            Without<ShowcaseInspectBtnText>,
             Without<ShowcaseContinueText>,
-            Without<ShowcaseDragHint>,
         ),
     >,
-    pub wave_q: Query<
+    pub inspect_q: Query<
         'w,
         's,
         &'static mut Text,
         (
-            With<ShowcaseWaveIntelText>,
+            With<ShowcaseInspectBtnText>,
             Without<ShowcaseBadgeText>,
             Without<ShowcaseTitleText>,
             Without<ShowcaseRoleText>,
-            Without<ShowcaseSpecialText>,
-            Without<ShowcaseStatVal>,
-            Without<ShowcaseIntelLabel>,
-            Without<ShowcaseIntelText>,
             Without<ShowcaseDescText>,
-            Without<ShowcaseCountdownText>,
             Without<ShowcaseContinueText>,
-            Without<ShowcaseDragHint>,
-        ),
-    >,
-    pub count_q: Query<
-        'w,
-        's,
-        &'static mut Text,
-        (
-            With<ShowcaseCountdownText>,
-            Without<ShowcaseBadgeText>,
-            Without<ShowcaseTitleText>,
-            Without<ShowcaseRoleText>,
-            Without<ShowcaseSpecialText>,
-            Without<ShowcaseStatVal>,
-            Without<ShowcaseIntelLabel>,
-            Without<ShowcaseIntelText>,
-            Without<ShowcaseDescText>,
-            Without<ShowcaseWaveIntelText>,
-            Without<ShowcaseContinueText>,
-            Without<ShowcaseDragHint>,
         ),
     >,
     pub continue_q: Query<
@@ -1928,39 +1863,15 @@ pub struct ShowcaseTextQueries<'w, 's> {
             Without<ShowcaseBadgeText>,
             Without<ShowcaseTitleText>,
             Without<ShowcaseRoleText>,
-            Without<ShowcaseSpecialText>,
-            Without<ShowcaseStatVal>,
-            Without<ShowcaseIntelLabel>,
-            Without<ShowcaseIntelText>,
             Without<ShowcaseDescText>,
-            Without<ShowcaseWaveIntelText>,
-            Without<ShowcaseCountdownText>,
-            Without<ShowcaseDragHint>,
-        ),
-    >,
-    pub drag_hint_q: Query<
-        'w,
-        's,
-        &'static mut Text,
-        (
-            With<ShowcaseDragHint>,
-            Without<ShowcaseBadgeText>,
-            Without<ShowcaseTitleText>,
-            Without<ShowcaseRoleText>,
-            Without<ShowcaseSpecialText>,
-            Without<ShowcaseStatVal>,
-            Without<ShowcaseIntelLabel>,
-            Without<ShowcaseIntelText>,
-            Without<ShowcaseDescText>,
-            Without<ShowcaseWaveIntelText>,
-            Without<ShowcaseCountdownText>,
-            Without<ShowcaseContinueText>,
+            Without<ShowcaseInspectBtnText>,
         ),
     >,
 }
 
-/// Triggers and animates the unified 3D Showroom-style Weapon & Boss Unlock Overlay for 5 seconds
-/// with live circular countdown ring, interactive 3D pedestal rotation, stat bars & 2x2 intel!
+/// Triggers and animates the compact mid-battle Weapon & Boss mini-showroom card.
+/// Stays open until explicitly dismissed via CONTINUE, Space/Enter, or Back; clicking the card
+/// or "3D SHOWROOM" opens the full interactive 3D Showroom on top.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_showcase_popup(
     mut res: ShowcaseRes,
@@ -1968,26 +1879,13 @@ pub fn update_showcase_popup(
     mut cards: ShowcaseCardQueries,
     mut texts: ShowcaseTextQueries,
 ) {
-    // 1. Trigger a 5-second wave pause whenever a new Weapon is equipped or a Stage Boss arrives!
     for ev in feedback.read() {
         match ev {
             SimFeedback::WeaponEquipped { kind, .. } => {
                 res.showcase.trigger(ShowcaseKind::Weapon(*kind), 5.0);
-                res.showroom.yaw = 0.35;
-                res.showroom.pitch = 0.08;
-                res.showroom.zoom = 1.0;
-                res.showroom.yaw_velocity = 0.0;
-                res.showroom.dragging = false;
-                res.showroom.auto_spin = true;
             }
             SimFeedback::BossSpawned { kind } => {
                 res.showcase.trigger(ShowcaseKind::Boss(*kind), 5.0);
-                res.showroom.yaw = 0.35;
-                res.showroom.pitch = 0.08;
-                res.showroom.zoom = 1.0;
-                res.showroom.yaw_velocity = 0.0;
-                res.showroom.dragging = false;
-                res.showroom.auto_spin = true;
             }
             _ => {}
         }
@@ -2007,19 +1905,17 @@ pub fn update_showcase_popup(
         return;
     };
 
-    if !res.showcase.active {
+    if !res.showcase.active || res.showroom.open {
         overlay_node.display = Display::None;
         return;
     }
 
     let dt = res.time.delta_secs();
     res.showcase.age += dt;
-    res.showcase.remaining = (res.showcase.remaining - dt).max(0.0);
 
-    // Allow quick keyboard dismiss after 0.35s grace period or auto-resume at 0s.
-    if res.showcase.remaining <= 0.0
-        || (res.showcase.age >= 0.35
-            && (res.keys.just_pressed(KeyCode::Space) || res.keys.just_pressed(KeyCode::Enter)))
+    // Allow keyboard dismiss after a short 0.30s grace period (no auto-close timer!).
+    if res.showcase.age >= 0.30
+        && (res.keys.just_pressed(KeyCode::Space) || res.keys.just_pressed(KeyCode::Enter))
     {
         res.showcase.dismiss();
         overlay_node.display = Display::None;
@@ -2028,39 +1924,15 @@ pub fn update_showcase_popup(
 
     overlay_node.display = Display::Flex;
     let is_de = res.active_lang.is_de();
-    let frac = (res.showcase.remaining / res.showcase.duration.max(0.1)).clamp(0.0, 1.0);
-    let secs_ceil = res.showcase.remaining.ceil().clamp(1.0, 5.0) as u32;
 
-    // 2. Crisp uniform zoom pop-in on the bottom dossier card so text stays razor sharp!
-    let t = (res.showcase.age / 0.28).clamp(0.0, 1.0);
+    // Crisp uniform zoom pop-in on the compact card so text stays razor sharp!
+    let t = (res.showcase.age / 0.24).clamp(0.0, 1.0);
     let zoom = 0.88 + 0.12 * (1.0 - (1.0 - t).powi(3));
 
-    let (accent_rgba, accent_color) = match res.showcase.kind {
-        Some(ShowcaseKind::Weapon(w)) => {
-            let c = weapon_showroom_info(w).accent.to_srgba();
-            (
-                [
-                    (c.red * 255.0).round() as u8,
-                    (c.green * 255.0).round() as u8,
-                    (c.blue * 255.0).round() as u8,
-                    255,
-                ],
-                weapon_showroom_info(w).accent,
-            )
-        }
-        Some(ShowcaseKind::Boss(b)) => {
-            let c = enemy_showroom_info(UnitKind::Boss(b)).accent.to_srgba();
-            (
-                [
-                    (c.red * 255.0).round() as u8,
-                    (c.green * 255.0).round() as u8,
-                    (c.blue * 255.0).round() as u8,
-                    255,
-                ],
-                enemy_showroom_info(UnitKind::Boss(b)).accent,
-            )
-        }
-        None => ([72, 234, 255, 255], Color::srgb(0.28, 0.92, 1.0)),
+    let accent_color = match res.showcase.kind {
+        Some(ShowcaseKind::Weapon(w)) => weapon_showroom_info(w).accent,
+        Some(ShowcaseKind::Boss(b)) => enemy_showroom_info(UnitKind::Boss(b)).accent,
+        None => Color::srgb(0.28, 0.92, 1.0),
     };
 
     if let Ok((mut tf, mut border)) = cards.card_q.single_mut() {
@@ -2068,52 +1940,23 @@ pub fn update_showcase_popup(
         *border = BorderColor::all(accent_color);
     }
     if let Ok(mut role_border) = cards.role_pill_q.single_mut() {
-        *role_border = BorderColor::all(accent_color.with_alpha(0.72));
+        *role_border = BorderColor::all(accent_color.with_alpha(0.75));
     }
-
-    // 3. Update live 64x64 circular countdown ring image in-place!
-    if let Some(mut img) = res.images.get_mut(&res.ui_assets.countdown_ring) {
-        update_countdown_ring_image(&mut img, frac, accent_rgba);
-    }
-    if let Ok(mut text) = texts.count_q.single_mut() {
-        **text = format!("{secs_ceil}");
+    if let Ok(mut insp) = texts.inspect_q.single_mut() {
+        **insp = if is_de { "DETAILS" } else { "SHOW DETAILS" }.to_string();
     }
     if let Ok(mut cont) = texts.continue_q.single_mut() {
         **cont = if is_de { "WEITER" } else { "CONTINUE" }.to_string();
     }
-    if let Ok(mut hint) = texts.drag_hint_q.single_mut() {
-        **hint = if is_de {
-            "Ziehen zum Drehen · WEITER tippen zum Starten"
-        } else {
-            "Drag to rotate · Tap CONTINUE when ready"
-        }
-        .to_string();
-    }
-
-    // 4. Populate unified 3D Weapon / Boss Showroom dossier fields!
-    let wave = res.director.current_wave;
-    let total = res.director.total_waves;
-    let boss_name = res.director.boss_kind.display_name();
-    let wave_line = if res.director.boss_spawned {
-        if is_de {
-            format!("AKTIV: {boss_name} + Drohnen-Eskorte")
-        } else {
-            format!("ACTIVE: {boss_name} + Drone Escorts")
-        }
-    } else if is_de {
-        format!("Welle {wave}/{total} · Kommender Boss: {boss_name}")
-    } else {
-        format!("Wave {wave}/{total} · Upcoming Boss: {boss_name}")
-    };
 
     match res.showcase.kind {
         Some(ShowcaseKind::Weapon(weapon)) => {
             let winfo = weapon_showroom_info(weapon);
             if let Ok(mut b) = texts.badge_q.single_mut() {
                 **b = if is_de {
-                    format!("NEUE WAFFE  ·  TIER {}/5", weapon.tier())
+                    format!("NEUE WAFFE · TIER {}/5", weapon.tier())
                 } else {
-                    format!("NEW WEAPON  ·  TIER {}/5", weapon.tier())
+                    format!("NEW WEAPON · TIER {}/5", weapon.tier())
                 };
             }
             if let Ok((mut t, mut col)) = texts.title_q.single_mut() {
@@ -2124,70 +1967,21 @@ pub fn update_showcase_popup(
                 **r = winfo.role(is_de).to_string();
                 col.0 = winfo.accent;
             }
-            if let Ok((mut sb_node, mut sb_border)) = cards.special_badge_q.single_mut() {
-                sb_node.display = Display::Flex;
-                *sb_border = BorderColor::all(winfo.accent);
-            }
-            if let Ok(mut st) = texts.special_q.single_mut() {
-                **st = winfo.special_badge(is_de).to_string();
-            }
-            let stats = [
-                ("DMG", winfo.dmg_pct),
-                ("ROF", winfo.rof_pct),
-                ("SPEC", winfo.spec_pct),
-            ];
-            for (fill, mut node) in &mut cards.stat_fill_q {
-                if let Some(&(_, pct)) = stats.get(fill.0 as usize) {
-                    node.width = Val::Percent(pct.clamp(6.0, 100.0));
-                }
-            }
-            for (val, mut txt) in &mut texts.stat_val_q {
-                if let Some(&(lbl, pct)) = stats.get(val.0 as usize) {
-                    **txt = format!("{lbl} {:.0}", pct);
-                }
-            }
-            let headings = if is_de {
-                ["FEUERMUSTER", "STARK GEGEN", "EIGENSCHAFTEN", "TAKTIK-TIPP"]
-            } else {
-                ["PATTERN", "BEST AGAINST", "TRAITS", "TACTICAL TIP"]
-            };
-            let values = [
-                winfo.pattern(is_de),
-                winfo.best_against(is_de),
-                winfo.traits(is_de),
-                winfo.tip(is_de),
-            ];
-            for (lbl, mut txt) in &mut texts.intel_label_q {
-                if let Some(&h) = headings.get(lbl.0 as usize) {
-                    **txt = h.to_string();
-                }
-            }
-            for (val, mut txt) in &mut texts.intel_text_q {
-                if let Some(&v) = values.get(val.0 as usize) {
-                    **txt = v.to_string();
-                }
-            }
             if let Ok(mut d) = texts.desc_q.single_mut() {
-                **d = winfo.lore(is_de).to_string();
+                **d = format!("{} · {}", winfo.pattern(is_de), winfo.best_against(is_de));
             }
-            if let Ok(mut w) = texts.wave_q.single_mut() {
-                **w = wave_line;
+            if let Ok(mut img) = cards.portrait_q.single_mut() {
+                img.image = res.ui_assets.weapon_portrait(weapon);
             }
         }
         Some(ShowcaseKind::Boss(boss_kind)) => {
             let unit_kind = UnitKind::Boss(boss_kind);
             let info = enemy_showroom_info(unit_kind);
-            let boss_stats = tuxfighter_sim::components::SwarmUnit::spawn_stats(
-                tuxfighter_sim::components::Team::Enemy,
-                unit_kind,
-                false,
-                0.0,
-            );
             if let Ok(mut b) = texts.badge_q.single_mut() {
                 **b = if is_de {
-                    "WARNUNG: FINALER STAGE BOSS!".to_string()
+                    "WARNUNG: STAGE BOSS!".to_string()
                 } else {
-                    "WARNING: FINAL STAGE BOSS!".to_string()
+                    "WARNING: STAGE BOSS!".to_string()
                 };
             }
             if let Ok((mut t, mut col)) = texts.title_q.single_mut() {
@@ -2198,80 +1992,11 @@ pub fn update_showcase_popup(
                 **r = info.role(is_de).to_string();
                 col.0 = info.accent;
             }
-            if let Ok((mut sb_node, mut sb_border)) = cards.special_badge_q.single_mut() {
-                sb_node.display = if info.shield_breaker {
-                    Display::Flex
-                } else {
-                    Display::None
-                };
-                *sb_border = BorderColor::all(Color::srgb(0.98, 0.72, 0.24));
-            }
-            if let Ok(mut st) = texts.special_q.single_mut() {
-                **st = if is_de {
-                    "SCHILDBRECHER"
-                } else {
-                    "SHIELD BREAKER"
-                }
-                .to_string();
-            }
-            let hp_pct = ((boss_stats.max_hp.ln() / 2200.0_f32.ln()) * 100.0).clamp(14.0, 100.0);
-            let atk_pct = ((boss_stats.dps / 72.0) * 100.0).clamp(16.0, 100.0);
-            let spd_pct = ((boss_stats.speed / 6.2) * 100.0).clamp(16.0, 100.0);
-            let stats = [
-                ("HP", boss_stats.max_hp, hp_pct),
-                ("ATK", boss_stats.dps, atk_pct),
-                ("SPD", boss_stats.speed, spd_pct),
-            ];
-            for (fill, mut node) in &mut cards.stat_fill_q {
-                if let Some(&(_, _, pct)) = stats.get(fill.0 as usize) {
-                    node.width = Val::Percent(pct);
-                }
-            }
-            for (val, mut txt) in &mut texts.stat_val_q {
-                if let Some(&(lbl, raw, _)) = stats.get(val.0 as usize) {
-                    **txt = if lbl == "SPD" {
-                        format!("{lbl} {raw:.1}")
-                    } else {
-                        format!("{lbl} {raw:.0}")
-                    };
-                }
-            }
-            let headings = if is_de {
-                ["SPEZIALANGRIFF", "SCHWÄCHE", "STÄRKE", "KONTER-TIPP"]
-            } else {
-                ["UNIQUE ATTACK", "WEAKNESS", "STRENGTH", "COUNTER TIP"]
-            };
-            let values = [
-                info.attack(is_de),
-                info.weakness(is_de),
-                info.strength(is_de),
-                info.tip(is_de),
-            ];
-            for (lbl, mut txt) in &mut texts.intel_label_q {
-                if let Some(&h) = headings.get(lbl.0 as usize) {
-                    **txt = h.to_string();
-                }
-            }
-            for (val, mut txt) in &mut texts.intel_text_q {
-                if let Some(&v) = values.get(val.0 as usize) {
-                    **txt = v.to_string();
-                }
-            }
             if let Ok(mut d) = texts.desc_q.single_mut() {
-                **d = info.lore(is_de).to_string();
+                **d = format!("{} · {}", info.attack(is_de), info.tip(is_de));
             }
-            if let Ok(mut w) = texts.wave_q.single_mut() {
-                **w = if is_de {
-                    format!(
-                        "Aktive Waffe: {} · Besiege den Boss zum Stage-Sieg!",
-                        res.garrison.weapon.hud_label()
-                    )
-                } else {
-                    format!(
-                        "Equipped Weapon: {} · Defeat the Boss to clear the stage!",
-                        res.garrison.weapon.hud_label()
-                    )
-                };
+            if let Ok(mut img) = cards.portrait_q.single_mut() {
+                img.image = res.ui_assets.enemy_portrait(unit_kind);
             }
         }
         None => {}

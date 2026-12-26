@@ -126,6 +126,7 @@ impl Plugin for TuxFighterAppPlugin {
                 Update,
                 (
                     render::attach_loaded_gltf_scenes,
+                    render::tame_gltf_materials,
                     render::sync_character_animation_states,
                     render::drive_gltf_animations,
                     interpolation::interpolate_battle_transforms,
@@ -152,6 +153,8 @@ impl Plugin for TuxFighterAppPlugin {
                     ui::update_weapon_and_title_ui,
                     ui::update_intro_and_distro_wheel,
                     ui::update_tutorial_banner,
+                    ui::apply_safe_area_insets,
+                    ui::apply_predictive_back_visuals,
                 ),
             )
             .add_systems(
@@ -648,26 +651,27 @@ pub fn build_app() -> App {
     let mut app = App::new();
     let settings = save::load_profile().settings;
 
-    app.add_plugins(
-        DefaultPlugins
-            .set(AssetPlugin {
-                meta_check: AssetMetaCheck::Never,
-                ..default()
-            })
-            .set(WindowPlugin {
-                primary_window: Some(Window {
-                    title: "TuxFighter".to_string(),
-                    present_mode: settings.frame_rate_mode.to_present_mode(),
-                    #[cfg(target_arch = "wasm32")]
-                    canvas: Some("#tuxfighter-canvas".to_string()),
-                    fit_canvas_to_parent: true,
-                    prevent_default_event_handling: true,
+    app.set_error_handler(bevy::ecs::error::warn)
+        .add_plugins(
+            DefaultPlugins
+                .set(AssetPlugin {
+                    meta_check: AssetMetaCheck::Never,
+                    ..default()
+                })
+                .set(WindowPlugin {
+                    primary_window: Some(Window {
+                        title: "TuxFighter".to_string(),
+                        present_mode: settings.frame_rate_mode.to_present_mode(),
+                        #[cfg(target_arch = "wasm32")]
+                        canvas: Some("#tuxfighter-canvas".to_string()),
+                        fit_canvas_to_parent: true,
+                        prevent_default_event_handling: true,
+                        ..default()
+                    }),
                     ..default()
                 }),
-                ..default()
-            }),
-    )
-    .add_plugins(TuxFighterAppPlugin);
+        )
+        .add_plugins(TuxFighterAppPlugin);
 
     app
 }

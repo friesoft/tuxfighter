@@ -367,8 +367,9 @@ pub fn setup_render_assets_and_arena(
         normal_map_texture: Some(terrain_normal_tex),
         emissive: LinearRgba::rgb(0.04, 0.14, 0.24),
         uv_transform: Affine2::from_scale(Vec2::new(6.0, 6.0)),
-        metallic: 0.32,
-        perceptual_roughness: 0.62,
+        metallic: 0.22,
+        perceptual_roughness: 0.78,
+        reflectance: 0.24,
         ..default()
     });
     let sky_orb_mat = materials.add(StandardMaterial {
@@ -386,14 +387,16 @@ pub fn setup_render_assets_and_arena(
     let rail_mat = materials.add(StandardMaterial {
         base_color: Color::srgb(0.18, 0.84, 1.0),
         emissive: LinearRgba::rgb(0.45, 2.0, 3.0),
-        metallic: 0.65,
-        perceptual_roughness: 0.18,
+        metallic: 0.42,
+        perceptual_roughness: 0.58,
+        reflectance: 0.24,
         ..default()
     });
     let pillar_body_mat = materials.add(StandardMaterial {
         base_color: Color::srgb(0.14, 0.17, 0.25),
-        metallic: 0.68,
-        perceptual_roughness: 0.32,
+        metallic: 0.45,
+        perceptual_roughness: 0.64,
+        reflectance: 0.24,
         ..default()
     });
 
@@ -442,70 +445,81 @@ pub fn setup_render_assets_and_arena(
         mat_contact_shadow,
         mat_tux_dark: materials.add(StandardMaterial {
             base_color: Color::srgb(0.08, 0.10, 0.15),
-            perceptual_roughness: 0.22,
-            metallic: 0.08,
+            perceptual_roughness: 0.64,
+            metallic: 0.05,
+            reflectance: 0.24,
             ..default()
         }),
         mat_tux_belly: materials.add(StandardMaterial {
             base_color: Color::srgb(0.99, 0.995, 1.0),
             emissive: LinearRgba::rgb(0.10, 0.11, 0.12),
-            perceptual_roughness: 0.28,
+            perceptual_roughness: 0.68,
+            reflectance: 0.24,
             ..default()
         }),
         mat_tux_beak: materials.add(StandardMaterial {
             base_color: Color::srgb(1.0, 0.68, 0.06),
             emissive: LinearRgba::rgb(0.42, 0.22, 0.0),
-            perceptual_roughness: 0.20,
+            perceptual_roughness: 0.58,
+            reflectance: 0.24,
             ..default()
         }),
         mat_tux_pupil: materials.add(StandardMaterial {
             base_color: Color::srgb(0.02, 0.03, 0.05),
-            perceptual_roughness: 0.06,
-            metallic: 0.12,
+            perceptual_roughness: 0.42,
+            metallic: 0.08,
+            reflectance: 0.24,
             ..default()
         }),
         mat_tux_cheek: materials.add(StandardMaterial {
             base_color: Color::srgb(1.0, 0.56, 0.68),
             emissive: LinearRgba::rgb(0.32, 0.08, 0.14),
-            perceptual_roughness: 0.45,
+            perceptual_roughness: 0.72,
+            reflectance: 0.24,
             ..default()
         }),
         mat_tux_scarf: materials.add(StandardMaterial {
             base_color: Color::srgb(0.24, 0.92, 1.0),
             emissive: LinearRgba::rgb(0.35, 1.55, 2.2),
-            perceptual_roughness: 0.25,
+            perceptual_roughness: 0.66,
+            reflectance: 0.24,
             ..default()
         }),
         mat_santa_red: materials.add(StandardMaterial {
             base_color: Color::srgb(0.92, 0.12, 0.18),
             emissive: LinearRgba::rgb(0.35, 0.03, 0.04),
-            perceptual_roughness: 0.34,
+            perceptual_roughness: 0.72,
+            reflectance: 0.24,
             ..default()
         }),
         mat_bunny_pink: materials.add(StandardMaterial {
             base_color: Color::srgb(1.0, 0.68, 0.84),
             emissive: LinearRgba::rgb(0.45, 0.18, 0.30),
-            perceptual_roughness: 0.32,
+            perceptual_roughness: 0.72,
+            reflectance: 0.24,
             ..default()
         }),
         mat_witch_purple: materials.add(StandardMaterial {
             base_color: Color::srgb(0.42, 0.14, 0.68),
             emissive: LinearRgba::rgb(0.60, 0.15, 1.10),
-            perceptual_roughness: 0.30,
+            perceptual_roughness: 0.68,
+            reflectance: 0.24,
             ..default()
         }),
         mat_ferris: materials.add(StandardMaterial {
             base_color: Color::srgb(0.96, 0.36, 0.14),
             emissive: LinearRgba::rgb(0.22, 0.05, 0.01),
-            perceptual_roughness: 0.22,
-            metallic: 0.12,
+            perceptual_roughness: 0.60,
+            metallic: 0.08,
+            reflectance: 0.24,
             ..default()
         }),
         mat_hardened_halo: materials.add(StandardMaterial {
             base_color: Color::srgb(1.0, 0.86, 0.24),
             emissive: LinearRgba::rgb(2.6, 1.9, 0.3),
-            perceptual_roughness: 0.18,
-            metallic: 0.7,
+            perceptual_roughness: 0.52,
+            metallic: 0.45,
+            reflectance: 0.24,
             ..default()
         }),
         mat_shield_dome: materials.add(StandardMaterial {
@@ -514,8 +528,9 @@ pub fn setup_render_assets_and_arena(
             alpha_mode: AlphaMode::Blend,
             double_sided: true,
             cull_mode: None,
-            perceptual_roughness: 0.10,
-            metallic: 0.15,
+            perceptual_roughness: 0.35,
+            metallic: 0.08,
+            reflectance: 0.24,
             ..default()
         }),
         mat_bolt_cyan: materials.add(StandardMaterial {
@@ -568,40 +583,47 @@ pub fn setup_render_assets_and_arena(
         }),
         mat_enemy_drone: materials.add(StandardMaterial {
             base_color: Color::srgb(0.84, 0.16, 0.24),
-            perceptual_roughness: 0.26,
-            metallic: 0.48,
+            perceptual_roughness: 0.64,
+            metallic: 0.30,
+            reflectance: 0.24,
             ..default()
         }),
         mat_enemy_visor: materials.add(StandardMaterial {
             base_color: Color::srgb(1.0, 0.35, 0.18),
             emissive: LinearRgba::rgb(3.6, 0.75, 0.25),
-            perceptual_roughness: 0.12,
+            perceptual_roughness: 0.50,
+            reflectance: 0.24,
             ..default()
         }),
         mat_enemy_lock: materials.add(StandardMaterial {
             base_color: Color::srgb(0.56, 0.16, 0.46),
-            perceptual_roughness: 0.22,
-            metallic: 0.72,
+            perceptual_roughness: 0.62,
+            metallic: 0.45,
+            reflectance: 0.24,
             ..default()
         }),
         mat_enemy_root2shell: materials.add(StandardMaterial {
             base_color: Color::srgb(0.94, 0.10, 0.56),
             emissive: LinearRgba::rgb(3.6, 0.25, 1.9),
-            perceptual_roughness: 0.18,
-            metallic: 0.55,
+            perceptual_roughness: 0.58,
+            metallic: 0.35,
+            reflectance: 0.24,
             ..default()
         }),
         mat_enemy_dirty_wrap: materials.add(StandardMaterial {
             base_color: Color::srgb(0.56, 0.94, 0.14),
             emissive: LinearRgba::rgb(1.3, 2.8, 0.18),
-            perceptual_roughness: 0.22,
-            metallic: 0.4,
+            perceptual_roughness: 0.62,
+            metallic: 0.25,
+            reflectance: 0.24,
             ..default()
         }),
         mat_enemy_uaf: materials.add(StandardMaterial {
             base_color: Color::srgba(0.68, 0.28, 1.0, 0.78),
             emissive: LinearRgba::rgb(1.6, 0.55, 3.0),
             alpha_mode: AlphaMode::Blend,
+            perceptual_roughness: 0.58,
+            reflectance: 0.24,
             ..default()
         }),
         mat_gate_positive: materials.add(StandardMaterial {
@@ -611,7 +633,8 @@ pub fn setup_render_assets_and_arena(
             alpha_mode: AlphaMode::Blend,
             double_sided: true,
             cull_mode: None,
-            perceptual_roughness: 0.1,
+            perceptual_roughness: 0.55,
+            reflectance: 0.24,
             ..default()
         }),
         mat_gate_negative: materials.add(StandardMaterial {
@@ -621,7 +644,8 @@ pub fn setup_render_assets_and_arena(
             alpha_mode: AlphaMode::Blend,
             double_sided: true,
             cull_mode: None,
-            perceptual_roughness: 0.1,
+            perceptual_roughness: 0.55,
+            reflectance: 0.24,
             ..default()
         }),
         mat_gate_livepatch: materials.add(StandardMaterial {
@@ -631,7 +655,8 @@ pub fn setup_render_assets_and_arena(
             alpha_mode: AlphaMode::Blend,
             double_sided: true,
             cull_mode: None,
-            perceptual_roughness: 0.1,
+            perceptual_roughness: 0.55,
+            reflectance: 0.24,
             ..default()
         }),
         mat_gate_trojan: materials.add(StandardMaterial {
@@ -641,45 +666,51 @@ pub fn setup_render_assets_and_arena(
             alpha_mode: AlphaMode::Blend,
             double_sided: true,
             cull_mode: None,
-            perceptual_roughness: 0.12,
+            perceptual_roughness: 0.55,
+            reflectance: 0.24,
             ..default()
         }),
         mat_gate_frame: materials.add(StandardMaterial {
             base_color: Color::srgb(0.84, 0.89, 0.96),
-            metallic: 0.82,
-            perceptual_roughness: 0.18,
+            metallic: 0.48,
+            perceptual_roughness: 0.58,
+            reflectance: 0.24,
             ..default()
         }),
         mat_obstacle: materials.add(StandardMaterial {
             base_color: Color::WHITE,
             base_color_texture: Some(hazard_tex),
             emissive: LinearRgba::rgb(0.45, 0.18, 0.04),
-            metallic: 0.45,
-            perceptual_roughness: 0.28,
+            metallic: 0.28,
+            perceptual_roughness: 0.68,
+            reflectance: 0.24,
             ..default()
         }),
         mat_crate: materials.add(StandardMaterial {
             base_color: Color::srgb(0.24, 0.94, 0.72),
             base_color_texture: Some(crate_tex.clone()),
             emissive: LinearRgba::rgb(0.25, 1.35, 0.95),
-            metallic: 0.35,
-            perceptual_roughness: 0.22,
+            metallic: 0.22,
+            perceptual_roughness: 0.62,
+            reflectance: 0.24,
             ..default()
         }),
         mat_weapon_crate: materials.add(StandardMaterial {
             base_color: Color::srgb(0.24, 0.64, 1.0),
             base_color_texture: Some(crate_tex.clone()),
             emissive: LinearRgba::rgb(0.35, 1.25, 2.8),
-            metallic: 0.48,
-            perceptual_roughness: 0.20,
+            metallic: 0.30,
+            perceptual_roughness: 0.60,
+            reflectance: 0.24,
             ..default()
         }),
         mat_cursed_crate: materials.add(StandardMaterial {
             base_color: Color::srgb(0.92, 0.12, 0.38),
             base_color_texture: Some(crate_tex),
             emissive: LinearRgba::rgb(3.2, 0.20, 1.1),
-            metallic: 0.40,
-            perceptual_roughness: 0.24,
+            metallic: 0.25,
+            perceptual_roughness: 0.62,
+            reflectance: 0.24,
             ..default()
         }),
         mat_speed_pad: materials.add(StandardMaterial {
@@ -687,40 +718,46 @@ pub fn setup_render_assets_and_arena(
             base_color_texture: Some(speed_tex),
             emissive: LinearRgba::rgb(0.22, 2.3, 1.9),
             alpha_mode: AlphaMode::Blend,
-            perceptual_roughness: 0.15,
+            perceptual_roughness: 0.60,
+            reflectance: 0.24,
             ..default()
         }),
         mat_cron_gear: materials.add(StandardMaterial {
             base_color: Color::srgb(0.82, 0.88, 0.96),
             emissive: LinearRgba::rgb(0.35, 0.65, 1.2),
-            metallic: 0.86,
-            perceptual_roughness: 0.18,
+            metallic: 0.50,
+            perceptual_roughness: 0.58,
+            reflectance: 0.24,
             ..default()
         }),
         mat_relay_enemy: materials.add(StandardMaterial {
             base_color: Color::srgb(0.98, 0.22, 0.34),
             emissive: LinearRgba::rgb(3.0, 0.38, 0.52),
-            metallic: 0.4,
-            perceptual_roughness: 0.18,
+            metallic: 0.25,
+            perceptual_roughness: 0.58,
+            reflectance: 0.24,
             ..default()
         }),
         mat_relay_friendly: materials.add(StandardMaterial {
             base_color: Color::srgb(0.18, 0.88, 1.0),
             emissive: LinearRgba::rgb(0.45, 2.6, 3.6),
-            metallic: 0.4,
-            perceptual_roughness: 0.16,
+            metallic: 0.25,
+            perceptual_roughness: 0.58,
+            reflectance: 0.24,
             ..default()
         }),
         mat_monolith: materials.add(StandardMaterial {
             base_color: Color::srgb(0.18, 0.16, 0.26),
-            metallic: 0.76,
-            perceptual_roughness: 0.24,
+            metallic: 0.48,
+            perceptual_roughness: 0.64,
+            reflectance: 0.24,
             ..default()
         }),
         mat_monolith_core: materials.add(StandardMaterial {
             base_color: Color::srgb(1.0, 0.18, 0.30),
             emissive: LinearRgba::rgb(4.2, 0.40, 0.65),
-            perceptual_roughness: 0.10,
+            perceptual_roughness: 0.50,
+            reflectance: 0.24,
             ..default()
         }),
         mat_hp_bg: materials.add(StandardMaterial {

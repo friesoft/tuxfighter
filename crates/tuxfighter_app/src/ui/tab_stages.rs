@@ -394,7 +394,7 @@ pub(crate) fn spawn_tab_dev(scroll: &mut ChildSpawnerCommands) {
                 )
                 .with_children(|b| {
                     b.spawn((
-                        Text::new("Unlock All Showroom Enemies"),
+                        Text::new("Unlock All Enemies"),
                         TextFont {
                             font_size: FontSize::Px(13.0),
                             ..default()

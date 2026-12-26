@@ -11,6 +11,7 @@
         android:allowBackup="true"
         android:resizeableActivity="true"
         android:supportsRtl="true"
+        android:enableOnBackInvokedCallback="true"
         android:theme="@style/Theme.AppCompat.NoActionBar">
 
         <!-- Google Play Games Services v2 Project ID (dormant until gpgs_enabled=true in games-ids.xml). -->

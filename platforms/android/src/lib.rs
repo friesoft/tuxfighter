@@ -135,10 +135,36 @@ mod android_bridge {
                     activity: global_activity.clone(),
                 });
             }
+            if let Ok(vm3) = env.get_java_vm() {
+                let back_sink = AndroidBackSink {
+                    vm: vm3,
+                    activity: global_activity.clone(),
+                };
+                tuxfighter_app::settings::register_platform_back_sink(back_sink);
+            }
             register_platform_achievement_sink(AndroidPlayGamesSink {
                 vm,
                 activity: global_activity,
             });
+        }
+    }
+
+    struct AndroidBackSink {
+        vm: JavaVM,
+        activity: GlobalRef,
+    }
+
+    impl tuxfighter_app::settings::PlatformBackSink for AndroidBackSink {
+        fn set_back_handled_in_app(&self, handled: bool) {
+            let Ok(mut env) = self.vm.attach_current_thread() else {
+                return;
+            };
+            let _ = env.call_method(
+                self.activity.as_obj(),
+                "onRustSetBackHandledInApp",
+                "(Z)V",
+                &[JValue::Bool(u8::from(handled))],
+            );
         }
     }
 }
@@ -186,6 +212,18 @@ pub extern "system" fn Java_org_friesoft_tuxfighter_MainActivity_nativeUpdateFol
             right: inset_right.max(0.0),
         },
     });
+}
+
+/// JNI callback streaming Android Predictive Back gesture progress (`0.0..=1.0`) and swipe edge.
+#[cfg(target_os = "android")]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_org_friesoft_tuxfighter_MainActivity_nativeUpdateBackGestureProgress(
+    _env: jni::JNIEnv,
+    _class: jni::objects::JClass,
+    progress: jni::sys::jfloat,
+    swipe_edge: jni::sys::jint,
+) {
+    tuxfighter_app::settings::set_back_gesture_progress(progress, swipe_edge);
 }
 
 /// JNI callback invoked by `org.friesoft.tuxfighter.MainActivity`'s `OnBackPressedCallback`.

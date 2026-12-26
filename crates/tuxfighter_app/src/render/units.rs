@@ -146,7 +146,7 @@ pub fn attach_sim_visuals(
         let start_y = if flying { 1.05 } else { 0.04 };
 
         let mut ec = commands.entity(entity);
-        ec.insert((
+        ec.try_insert((
             UnitVisualAttached,
             SpawnPopAnim {
                 age: 0.0,
@@ -271,7 +271,7 @@ pub fn attach_sim_visuals(
 
         commands
             .entity(entity)
-            .insert((
+            .try_insert((
                 GateVisualAttached,
                 Transform::from_xyz(pos.current.x, 1.05, pos.current.y),
                 Visibility::default(),
@@ -321,7 +321,7 @@ pub fn attach_sim_visuals(
 
         commands
             .entity(entity)
-            .insert((
+            .try_insert((
                 ObstacleVisualAttached,
                 GltfScenePending {
                     gltf: gltf_lib.obstacle_handle(obs.kind),
@@ -356,7 +356,7 @@ pub fn attach_sim_visuals(
     for (entity, _, pos) in &new_crates {
         commands
             .entity(entity)
-            .insert((
+            .try_insert((
                 CrateVisualAttached,
                 Transform::from_xyz(pos.current.x, 0.85, pos.current.y),
                 Visibility::default(),
@@ -376,7 +376,7 @@ pub fn attach_sim_visuals(
     }
 
     for (entity, gear, pos) in &new_gears {
-        commands.entity(entity).insert((
+        commands.entity(entity).try_insert((
             GearVisualAttached,
             GltfScenePending {
                 gltf: gltf_lib.prop_cron_gear.clone(),
@@ -396,7 +396,7 @@ pub fn attach_sim_visuals(
             0.05,
             pad.half_extents.y * 2.0,
         ));
-        commands.entity(entity).insert((
+        commands.entity(entity).try_insert((
             SpeedPadVisualAttached,
             Mesh3d(strip),
             MeshMaterial3d(assets.mat_speed_pad.clone()),
@@ -413,7 +413,7 @@ pub fn attach_sim_visuals(
         };
         commands
             .entity(entity)
-            .insert((
+            .try_insert((
                 RelayVisualAttached,
                 GltfScenePending {
                     gltf: gltf_lib.prop_capture_relay.clone(),
@@ -448,7 +448,7 @@ pub fn attach_sim_visuals(
 
         commands
             .entity(entity)
-            .insert((
+            .try_insert((
                 BaseVisualAttached,
                 GltfScenePending {
                     gltf: gltf_lib.world_monolith.clone(),
@@ -502,7 +502,7 @@ pub fn attach_sim_visuals(
         };
         commands
             .entity(entity)
-            .insert((
+            .try_insert((
                 DefenderVisualAttached,
                 GltfScenePending {
                     gltf: gltf_lib.hero_handle(loadout.primary),
@@ -558,7 +558,7 @@ pub fn attach_projectile_visuals(
         let s = if ebolt.is_boss_shot { 1.35 } else { 1.12 };
         commands
             .entity(entity)
-            .insert((
+            .try_insert((
                 ProjectileVisualAttached,
                 Transform::from_xyz(pos.current.x, 0.94, pos.current.y).with_scale(Vec3::splat(s)),
                 Visibility::default(),
@@ -702,7 +702,7 @@ pub fn attach_projectile_visuals(
         };
         commands
             .entity(entity)
-            .insert((
+            .try_insert((
                 ProjectileVisualAttached,
                 Transform::from_xyz(pos.current.x, 0.92, pos.current.y),
                 Visibility::default(),
@@ -872,7 +872,7 @@ pub fn attach_pickup_visuals(
         };
         commands
             .entity(entity)
-            .insert((
+            .try_insert((
                 WeaponCrateVisualAttached,
                 Transform::from_xyz(pos.current.x, 0.90, pos.current.y),
                 Visibility::default(),
@@ -926,7 +926,7 @@ pub fn attach_pickup_visuals(
         );
         commands
             .entity(entity)
-            .insert((
+            .try_insert((
                 CursedCrateVisualAttached,
                 Transform::from_xyz(pos.current.x, 0.90, pos.current.y),
                 Visibility::default(),
@@ -1043,7 +1043,7 @@ pub fn attach_and_sync_fork_bomb_visuals(
         let s = if bomb.is_secondary { 0.72 } else { 1.18 };
         commands
             .entity(entity)
-            .insert((
+            .try_insert((
                 ForkBombVisualAttached,
                 Transform::from_xyz(pos.current.x, 0.72, pos.current.y).with_scale(Vec3::splat(s)),
                 Visibility::default(),
@@ -1101,7 +1101,7 @@ pub fn attach_and_sync_fork_bomb_visuals(
     let pulse = 0.92 + (elapsed * 18.0).sin() * 0.08;
     for (ring_ent, ring, mut tf) in &mut rings_q {
         if bombs_q.get(ring.owner).is_err() {
-            commands.entity(ring_ent).despawn();
+            commands.entity(ring_ent).try_despawn();
             continue;
         }
         let s = ring.radius * 0.96 * pulse;

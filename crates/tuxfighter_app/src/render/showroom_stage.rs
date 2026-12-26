@@ -1,8 +1,6 @@
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
-use tuxfighter_sim::components::{
-    MatchStats, ShowcaseKind, ShowcasePause, SwarmUnit, Team, UnitKind, WeaponKind,
-};
+use tuxfighter_sim::components::{MatchStats, SwarmUnit, Team, UnitKind, WeaponKind};
 
 use super::animations::GltfScenePending;
 use super::assets::{BattleRenderAssets, RotatingOrnament};
@@ -23,7 +21,7 @@ pub enum StageDisplay {
 
 /// Records newly spawned enemies into `SaveProfile::encountered_enemies` AND `MatchStats::stage_enemies`,
 /// and manages the unified live 3D Showroom turntable stage at `Vec3::new(62.0, 0.0, 0.0)` for both
-/// the Enemy Bestiary / Post-Stage Single-Enemy inspection and the live Weapon/Boss Showcase Popup!
+/// the Enemy Bestiary / Post-Stage Single-Enemy inspection and the live Weapon Showroom!
 #[allow(clippy::too_many_arguments)]
 pub fn sync_enemy_showroom_stage(
     mut commands: Commands,
@@ -31,7 +29,6 @@ pub fn sync_enemy_showroom_stage(
     keys: Res<ButtonInput<KeyCode>>,
     assets: Res<BattleRenderAssets>,
     gltf_lib: Res<GltfModelLibrary>,
-    showcase: Res<ShowcasePause>,
     mut stats: ResMut<MatchStats>,
     mut profile: ResMut<crate::save::SaveProfile>,
     mut showroom: ResMut<crate::ui::ShowroomModal>,
@@ -116,7 +113,7 @@ pub fn sync_enemy_showroom_stage(
         return;
     }
 
-    let stage_active = showroom.open || showcase.active;
+    let stage_active = showroom.open;
     if let Ok(mut vis) = stage_q.single_mut() {
         *vis = if stage_active {
             Visibility::Visible
@@ -142,30 +139,22 @@ pub fn sync_enemy_showroom_stage(
         if showroom.yaw_velocity.abs() > 0.01 {
             showroom.yaw += showroom.yaw_velocity * dt;
             showroom.yaw_velocity *= (-5.5 * dt).exp();
-        } else if showroom.auto_spin || showcase.active {
+        } else if showroom.auto_spin {
             showroom.yaw += dt * 0.68;
         }
     }
     showroom.pitch = showroom.pitch.clamp(-0.21, 0.38);
 
-    let desired = if showcase.active {
-        match showcase.kind {
-            Some(ShowcaseKind::Weapon(w)) => StageDisplay::Weapon(w),
-            Some(ShowcaseKind::Boss(b)) => StageDisplay::Enemy(UnitKind::Boss(b), true),
-            None => StageDisplay::Enemy(UnitKind::TelemetryDrone, true),
-        }
-    } else {
-        match showroom.mode {
-            ShowroomMode::WeaponShowcase(w) => StageDisplay::Weapon(w),
-            ShowroomMode::SingleEnemy(kind) => StageDisplay::Enemy(kind, true),
-            ShowroomMode::Bestiary => {
-                let idx = showroom
-                    .selected_index
-                    .min(crate::save::SHOWROOM_ENEMIES.len().saturating_sub(1));
-                let kind = crate::save::SHOWROOM_ENEMIES[idx];
-                let unlocked = profile.has_encountered_enemy(kind);
-                StageDisplay::Enemy(kind, unlocked)
-            }
+    let desired = match showroom.mode {
+        ShowroomMode::WeaponShowcase(w) => StageDisplay::Weapon(w),
+        ShowroomMode::SingleEnemy(kind) => StageDisplay::Enemy(kind, true),
+        ShowroomMode::Bestiary => {
+            let idx = showroom
+                .selected_index
+                .min(crate::save::SHOWROOM_ENEMIES.len().saturating_sub(1));
+            let kind = crate::save::SHOWROOM_ENEMIES[idx];
+            let unlocked = profile.has_encountered_enemy(kind);
+            StageDisplay::Enemy(kind, unlocked)
         }
     };
 
@@ -193,7 +182,7 @@ pub fn sync_enemy_showroom_stage(
             *last_displayed = Some(desired);
             if let Some(kids) = children {
                 for child in kids.iter() {
-                    commands.entity(child).despawn();
+                    commands.entity(child).try_despawn();
                 }
             }
             commands

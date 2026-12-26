@@ -46,14 +46,14 @@ pub fn attach_loaded_gltf_scenes(
             continue;
         };
         let Some(scene_handle) = gltf.scenes.first() else {
-            commands.entity(entity).remove::<GltfScenePending>();
+            commands.entity(entity).try_remove::<GltfScenePending>();
             continue;
         };
 
         commands
             .entity(entity)
-            .remove::<GltfScenePending>()
-            .insert(GltfAnimController {
+            .try_remove::<GltfScenePending>()
+            .try_insert(GltfAnimController {
                 gltf: pending.gltf.clone(),
                 desired_clip: pending.initial_clip,
                 active_clip: "",
@@ -68,6 +68,30 @@ pub fn attach_loaded_gltf_scenes(
                     Transform::from_translation(pending.offset).with_scale(pending.scale),
                 ));
             });
+    }
+}
+
+/// Softens overly glossy specular / clearcoat / metallic values on every loaded glTF material at
+/// runtime so characters, weapons, and props share a crisp satin-matte look across all backends.
+pub fn tame_gltf_materials(
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut events: MessageReader<AssetEvent<StandardMaterial>>,
+) {
+    for ev in events.read() {
+        let id = match *ev {
+            AssetEvent::Added { id } | AssetEvent::LoadedWithDependencies { id } => id,
+            _ => continue,
+        };
+        if let Some(mut mat) = materials.get_mut(id) {
+            mat.clearcoat = 0.0;
+            mat.clearcoat_perceptual_roughness = 1.0;
+            mat.reflectance = mat.reflectance.min(0.24);
+            let emissive_sum = mat.emissive.red + mat.emissive.green + mat.emissive.blue;
+            if emissive_sum < 0.8 {
+                mat.perceptual_roughness = mat.perceptual_roughness.max(0.62);
+                mat.metallic = mat.metallic.min(0.50);
+            }
+        }
     }
 }
 
@@ -132,7 +156,7 @@ pub fn drive_gltf_animations(
                     .repeat();
                 commands
                     .entity(player_ent)
-                    .insert((AnimationGraphHandle(graph_handle.clone()), transitions));
+                    .try_insert((AnimationGraphHandle(graph_handle.clone()), transitions));
                 ctrl.active_clip = ctrl.desired_clip;
                 ctrl.initialized = true;
             } else if let Some(mut transitions) = transitions_opt {
