@@ -111,7 +111,7 @@ jobs:
         run: |
           COMMIT_COUNT=$(git rev-list --count HEAD)
           SHORT_SHA=$(git rev-parse --short HEAD)
-          BASE_VER=$(grep '^version=' platforms/android/gradle.properties | cut -d'=' -f2)
+          BASE_VER=$(grep '^version = ' Cargo.toml | head -n1 | cut -d'"' -f2)
           VERSION_NAME="${BASE_VER}-${SHORT_SHA}"
           echo "VERSION_CODE=${COMMIT_COUNT}" >> "$GITHUB_ENV"
           echo "VERSION_NAME=${VERSION_NAME}" >> "$GITHUB_ENV"

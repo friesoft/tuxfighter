@@ -11,22 +11,28 @@ android {
         minSdk = 26
         targetSdk = 36
 
-        // Parse semantic version for strictly monotonic versionCode calculation
-        // Formula: major * 100_000_000 + minor * 1_000_000 + patch * 10_000 + commit_count
-        val versionStr = (project.findProperty("version") ?: "0.1.0").toString()
-        val versionParts = versionStr.split(".")
+        // Parse semantic version for strictly monotonic, collision-free versionCode calculation.
+        // Formula: major * 100_000_000 + minor * 1_000_000 + patch * 10_000 + (commit_count * 2) + release_bit
+        // Snapshot builds use even codes (+0) and release builds use odd codes (+1) so concurrent
+        // Internal (snapshot) and Alpha (release) uploads on the same commit never collide on Google Play.
+        val rawVersion = System.getenv("VERSION_NAME")?.takeIf { it.isNotBlank() }
+            ?: project.findProperty("version")?.toString()
+            ?: "0.1.0"
+        val baseVersion = rawVersion.substringBefore("-")
+        val versionParts = baseVersion.split(".")
         val major = versionParts.getOrNull(0)?.toIntOrNull() ?: 0
         val minor = versionParts.getOrNull(1)?.toIntOrNull() ?: 1
-        val patch = versionParts.getOrNull(2)?.split("-")?.get(0)?.toIntOrNull() ?: 0
+        val patch = versionParts.getOrNull(2)?.toIntOrNull() ?: 0
 
         val envVersionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1
         val isRelease = System.getenv("GITHUB_REF")?.startsWith("refs/tags/v") == true ||
             System.getenv("IS_RELEASE_BUILD") == "true"
 
-        versionCode = (major * 100_000_000) + (minor * 1_000_000) + (patch * 10_000) + envVersionCode
+        versionCode = (major * 100_000_000) + (minor * 1_000_000) + (patch * 10_000) +
+            (envVersionCode * 2) + (if (isRelease) 1 else 0)
 
-        var resolvedVersionName = versionStr
-        if (!isRelease) {
+        var resolvedVersionName = if (isRelease) baseVersion else rawVersion
+        if (!isRelease && !resolvedVersionName.contains("-")) {
             val gitCommit = runCatching {
                 providers.exec {
                     commandLine("git", "rev-parse", "--short", "HEAD")
