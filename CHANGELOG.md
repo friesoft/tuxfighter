@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.5.0](https://github.com/friesoft/tuxfighter/compare/v0.4.0...v0.5.0) (2026-12-27)
+
+
+### Features
+
+* **ui:** hand-painted Nano Banana icons for remaining 6 perks ([72b942b](https://github.com/friesoft/tuxfighter/commit/72b942ba2357291a38e1b4f34b954a7e7381b1db))
+
+
+### Bug Fixes
+
+* **render:** face heroes forward up the lane, enemies toward player & fix jetpack/showroom yaw ([c235d2d](https://github.com/friesoft/tuxfighter/commit/c235d2d3eb5a78028ac11030798660b62a4fec18))
+
 ## [0.4.0](https://github.com/friesoft/tuxfighter/compare/v0.3.0...v0.4.0) (2026-12-26)
 
 
