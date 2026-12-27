@@ -220,7 +220,7 @@ pub fn interpolate_battle_transforms(
                 (
                     -punch * 0.55,
                     punch * 0.26,
-                    -punch * 0.24,
+                    punch * 0.24,
                     Vec3::new(1.0 + punch * 0.14, 1.0 + punch * 0.10, 1.0 + punch * 0.16),
                     0.0,
                 )
@@ -248,10 +248,11 @@ pub fn interpolate_battle_transforms(
 
         let ground_y = if flying { 1.05 + hover_bob } else { 0.03 };
         tf.translation = Vec3::new(p.x + hit_x, ground_y + atk_y, p.y + atk_z);
+        // glTF exports Blender -Y forward to +Z; rotate friendly units by PI to face up-lane (-Z).
         let yaw = if is_friendly {
-            0.0
-        } else {
             std::f32::consts::PI
+        } else {
+            0.0
         };
         tf.rotation = Quat::from_rotation_y(yaw)
             * Quat::from_rotation_x(atk_pitch)
@@ -269,7 +270,7 @@ pub fn interpolate_battle_transforms(
         let member_vx = ((sim_pos.current.x - sim_pos.previous.x)
             / fixed_time.timestep().as_secs_f32().max(0.008))
         .clamp(-14.0, 14.0);
-        let member_bank = (-member_vx * 0.042).clamp(-0.24, 0.24);
+        let member_bank = (member_vx * 0.042).clamp(-0.24, 0.24);
         let steer_yaw = (-member_vx * 0.024).clamp(-0.20, 0.20);
         let fire_frac = (member.fire_recoil / 0.24).clamp(0.0, 1.0);
         let recoil_pop = (fire_frac * std::f32::consts::PI).sin();
@@ -322,7 +323,7 @@ pub fn interpolate_battle_transforms(
             tf.rotation = Quat::from_rotation_y(elapsed * 3.2 + phase);
         } else {
             let glance = (elapsed * 1.8 + phase).sin() * 0.05;
-            tf.rotation = Quat::from_rotation_y(steer_yaw + glance)
+            tf.rotation = Quat::from_rotation_y(std::f32::consts::PI + steer_yaw + glance)
                 * Quat::from_rotation_z(member_bank + waddle_roll)
                 * Quat::from_rotation_x(hustle_lean - fire_frac * 0.18);
         }

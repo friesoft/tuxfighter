@@ -166,11 +166,7 @@ pub fn sync_enemy_showroom_stage(
             }
             StageDisplay::Enemy(kind, unlocked) => {
                 let info = crate::save::enemy_showroom_info(kind);
-                (
-                    if unlocked { info.showroom_scale } else { 1.15 },
-                    std::f32::consts::PI,
-                    0.02,
-                )
+                (if unlocked { info.showroom_scale } else { 1.15 }, 0.0, 0.02)
             }
         };
         tf.translation.y = y_offset;

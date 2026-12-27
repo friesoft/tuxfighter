@@ -249,7 +249,7 @@ pub fn sync_tux_commander_and_hats(
         if let Some(gltf) = gltf_lib.hat_handle(hat) {
             let offset = match hat {
                 crate::save::TuxHatStyle::Sunglasses => Vec3::new(0.0, 1.05, 0.0),
-                crate::save::TuxHatStyle::Jetpack => Vec3::new(0.0, 0.56, 0.36),
+                crate::save::TuxHatStyle::Jetpack => Vec3::new(0.0, 0.56, -0.36),
                 crate::save::TuxHatStyle::WizardHat => Vec3::new(0.0, 1.24, 0.0),
                 crate::save::TuxHatStyle::VikingHelmet => Vec3::new(0.0, 1.18, 0.0),
                 crate::save::TuxHatStyle::Crown => Vec3::new(0.0, 1.32, 0.0),
