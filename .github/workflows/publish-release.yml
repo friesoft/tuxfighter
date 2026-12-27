@@ -280,8 +280,8 @@ jobs:
 
       # ---------------------------------------------------------------
       # Google Play Publishing (ENABLED)
-      # Uses the same Workload Identity Federation defaults as porturl-android
-      # (override via vars.GCP_WORKLOAD_IDENTITY_PROVIDER / vars.GCP_SERVICE_ACCOUNT).
+      # Reads GCP_WORKLOAD_IDENTITY_PROVIDER and GCP_SERVICE_ACCOUNT from
+      # repository Secrets (preferred) or Variables.
       # Set repository variable ENABLE_PLAY_STORE_PUBLISH=false to pause.
       # ---------------------------------------------------------------
       - id: auth
@@ -289,8 +289,8 @@ jobs:
         if: vars.ENABLE_PLAY_STORE_PUBLISH != 'false'
         uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3
         with:
-          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER || 'projects/434707438982/locations/global/workloadIdentityPools/github/providers/github-provider' }}
-          service_account: ${{ vars.GCP_SERVICE_ACCOUNT || 'github-action-publish@august-apogee-487912-h3.iam.gserviceaccount.com' }}
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER || vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT || vars.GCP_SERVICE_ACCOUNT }}
 
       - name: Upload AAB to Google Play Alpha Track
         if: vars.ENABLE_PLAY_STORE_PUBLISH != 'false'
