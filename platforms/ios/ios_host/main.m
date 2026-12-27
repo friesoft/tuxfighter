@@ -18,7 +18,7 @@ static void tuxfighter_ios_trigger_haptic(uint32_t duration_ms, uint8_t amplitud
     });
 }
 
-static void tuxfighter_ios_push_safe_insets(void) {
+static void tuxfighter_ios_sync_window_and_insets(void) {
     dispatch_async(dispatch_get_main_queue(), ^{
         UIWindow *targetWindow = nil;
         UIApplication *app = [UIApplication sharedApplication];
@@ -48,6 +48,31 @@ static void tuxfighter_ios_push_safe_insets(void) {
         if (!targetWindow) {
             return;
         }
+
+        CGRect desiredBounds = CGRectZero;
+        if (@available(iOS 13.0, *)) {
+            UIWindowScene *ws = targetWindow.windowScene;
+            if (ws) {
+                desiredBounds = ws.coordinateSpace.bounds;
+                if (desiredBounds.size.width < 1.0 || desiredBounds.size.height < 1.0) {
+                    desiredBounds = ws.screen.bounds;
+                }
+            }
+        }
+        if (desiredBounds.size.width < 1.0 || desiredBounds.size.height < 1.0) {
+            desiredBounds = targetWindow.screen.bounds;
+        }
+        if (desiredBounds.size.width >= 1.0 && desiredBounds.size.height >= 1.0) {
+            if (!CGRectEqualToRect(targetWindow.frame, desiredBounds)) {
+                targetWindow.frame = desiredBounds;
+            }
+            UIView *rootView = targetWindow.rootViewController.view;
+            if (rootView && !CGRectEqualToRect(rootView.frame, targetWindow.bounds)) {
+                rootView.frame = targetWindow.bounds;
+                [rootView setNeedsLayout];
+            }
+        }
+
         UIEdgeInsets insets = targetWindow.safeAreaInsets;
         tuxfighter_ios_update_safe_insets(
             (float)insets.top,
@@ -105,15 +130,18 @@ static void tuxfighter_ios_register_inset_observers(void) {
                         object:nil
                          queue:[NSOperationQueue mainQueue]
                     usingBlock:^(__unused NSNotification *note) {
-                        tuxfighter_ios_push_safe_insets();
+                        tuxfighter_ios_sync_window_and_insets();
                     }];
     }
-    // Deferred post-launch probes ensure Dynamic Island / home-indicator insets arrive once winit attaches its window.
+    // Deferred post-launch probes ensure window bounds and Dynamic Island / home-indicator insets arrive once winit attaches its window.
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.05 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        tuxfighter_ios_sync_window_and_insets();
+    });
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        tuxfighter_ios_push_safe_insets();
+        tuxfighter_ios_sync_window_and_insets();
     });
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        tuxfighter_ios_push_safe_insets();
+        tuxfighter_ios_sync_window_and_insets();
     });
 }
 

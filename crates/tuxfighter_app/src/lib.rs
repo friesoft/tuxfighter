@@ -665,6 +665,10 @@ pub fn build_app() -> App {
                         #[cfg(target_arch = "wasm32")]
                         canvas: Some("#tuxfighter-canvas".to_string()),
                         #[cfg(target_os = "ios")]
+                        mode: bevy::window::WindowMode::BorderlessFullscreen(
+                            bevy::window::MonitorSelection::Primary,
+                        ),
+                        #[cfg(target_os = "ios")]
                         prefers_status_bar_hidden: true,
                         #[cfg(target_os = "ios")]
                         preferred_screen_edges_deferring_system_gestures:
