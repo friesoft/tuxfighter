@@ -6,6 +6,7 @@ members = [
     "platforms/desktop",
     "platforms/web",
     "platforms/android",
+    "platforms/ios",
 ]
 default-members = [
     "crates/tuxfighter_sim",

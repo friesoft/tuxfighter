@@ -226,10 +226,65 @@ jobs:
             dist/*.zip
             dist/*.flatpak
 
+  build-ios-release:
+    name: 🍎 Build iOS / iPadOS Release (Unsigned IPA)
+    runs-on: macos-latest
+    needs: build-android-release
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.sha || inputs.tag || github.event.release.tag_name }}
+
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          targets: aarch64-apple-ios
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Build Rust iOS static library (arm64)
+        run: cargo build --release --target aarch64-apple-ios -p tuxfighter_ios
+
+      - name: Generate Xcode project & package unsigned IPA
+        env:
+          TAG: ${{ needs.build-android-release.outputs.tag }}
+        run: |
+          VERSION="${TAG#v}"
+          BUILD_NUM="${{ github.run_number }}"
+          xcodegen generate --spec platforms/ios/project.yml
+          xcodebuild build \
+            -project platforms/ios/TuxFighter.xcodeproj \
+            -scheme TuxFighter \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            MARKETING_VERSION="$VERSION" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUM" \
+            CONFIGURATION_BUILD_DIR="$PWD/build-ios"
+          test -f build-ios/TuxFighter.app/TuxFighter
+          test -f build-ios/TuxFighter.app/assets/models/heroes/cute_tux.glb
+          mkdir -p ipa-staging/Payload dist
+          cp -R build-ios/TuxFighter.app ipa-staging/Payload/
+          (cd ipa-staging && zip -qr "../dist/tuxfighter-${TAG}-ios-unsigned.ipa" Payload)
+          ls -lh dist/
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release-ios
+          path: dist/*.ipa
+
   publish:
     name: 🚀 Publish GitHub Release & Google Play
     runs-on: ubuntu-latest
-    needs: [build-android-release, build-desktop-and-web-release]
+    needs: [build-android-release, build-desktop-and-web-release, build-ios-release]
     timeout-minutes: 15
 
     steps:
@@ -245,7 +300,7 @@ jobs:
           TAG: ${{ needs.build-android-release.outputs.tag }}
         run: |
           mkdir -p upload-dir
-          find release-artifacts -type f \( -name "*.apk" -o -name "*.aab" -o -name "*.flatpak" -o -name "*.tar.gz" -o -name "*.zip" \) -exec cp {} upload-dir/ \;
+          find release-artifacts -type f \( -name "*.apk" -o -name "*.aab" -o -name "*.ipa" -o -name "*.flatpak" -o -name "*.tar.gz" -o -name "*.zip" \) -exec cp {} upload-dir/ \;
           (
             cd upload-dir
             sha256sum * > checksums.txt

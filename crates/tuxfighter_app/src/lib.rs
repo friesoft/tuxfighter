@@ -664,6 +664,11 @@ pub fn build_app() -> App {
                         present_mode: settings.frame_rate_mode.to_present_mode(),
                         #[cfg(target_arch = "wasm32")]
                         canvas: Some("#tuxfighter-canvas".to_string()),
+                        #[cfg(target_os = "ios")]
+                        prefers_status_bar_hidden: true,
+                        #[cfg(target_os = "ios")]
+                        preferred_screen_edges_deferring_system_gestures:
+                            bevy::window::ScreenEdge::All,
                         fit_canvas_to_parent: true,
                         prevent_default_event_handling: true,
                         ..default()

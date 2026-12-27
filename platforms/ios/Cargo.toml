@@ -1,0 +1,13 @@
+[package]
+name = "tuxfighter_ios"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "tuxfighter_ios"
+crate-type = ["staticlib"]
+
+[dependencies]
+tuxfighter_app = { workspace = true }
+bevy = { workspace = true, features = ["3d", "ui", "ui_picking", "audio", "wav"] }
