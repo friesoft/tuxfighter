@@ -404,6 +404,16 @@ def slice_all_icon_sheets() -> None:
             "perks/perk_orbit_drones.png",
             "perks/perk_explosive_crits.png",
         ]),
+        ("ui_perks_sheet_2", [
+            "perks/perk_chain_lightning.png",
+            "perks/perk_rapid_overclock.png",
+            "perks/perk_vampire_shield.png",
+            "perks/perk_piercing_optics.png",
+        ]),
+        ("ui_perks_sheet_3", [
+            "perks/perk_aegis_shield.png",
+            "perks/perk_overdrive_magnet.png",
+        ]),
     ]
     for prefix, rels in mapping:
         tiles = split_2x2_tiles(find_sheet(prefix))
@@ -412,25 +422,7 @@ def slice_all_icon_sheets() -> None:
             save_rgba_optimized(badge, os.path.join(UI_ROOT, rel), colors=256)
             if rel == "icons/icon_bomb.png":
                 save_rgba_optimized(badge, os.path.join(UI_ROOT, "perks/perk_fork_bomb.png"), colors=256)
-    print("Sliced 11 2x2 sheets -> 45 painted 256x256 RGBA icons.")
-
-    legacy_perks = [
-        "perks/perk_chain_lightning.png",
-        "perks/perk_rapid_overclock.png",
-        "perks/perk_vampire_shield.png",
-        "perks/perk_piercing_optics.png",
-        "perks/perk_aegis_shield.png",
-        "perks/perk_overdrive_magnet.png",
-    ]
-    for rel in legacy_perks:
-        full = os.path.join(UI_ROOT, rel)
-        if os.path.exists(full):
-            im = Image.open(full).convert("RGBA")
-            pad = 10
-            im = im.crop((pad, pad, im.width - pad, im.height - pad))
-            badge = apply_squircle_badge_mask(im, size=256, radius=44.0)
-            save_rgba_optimized(badge, full, colors=256)
-    print("Unified squircle rim on remaining 6 perk icons.")
+    print("Sliced 13 2x2 sheets -> 51 painted 256x256 RGBA icons.")
 
 
 def build_qa_sheets() -> None:
