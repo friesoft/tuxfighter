@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: write
+  pages: write
   id-token: write
   pull-requests: read
 
@@ -261,7 +262,14 @@ jobs:
           tool: trunk
       - name: Build WebGPU + WebGL2 WASM bundles
         working-directory: platforms/web
-        run: ./build_web.sh
+        run: |
+          SHORT_SHA="$(git rev-parse --short HEAD)"
+          BASE_VER="$(grep '^version = ' ../../Cargo.toml | head -n1 | cut -d'"' -f2)"
+          RELEASE_VERSION="v${BASE_VER}-${SHORT_SHA}"
+          RELEASE_DATE="$(date -u +%Y-%m-%d)"
+          RELEASE_CHANNEL="testing"
+          export RELEASE_VERSION RELEASE_DATE RELEASE_CHANNEL
+          ./build_web.sh
       - name: Package Web bundle
         run: |
           mkdir -p dist
@@ -376,6 +384,76 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  deploy-pages-testing:
+    name: 🌐 Deploy Web Testing Preview (/testing/)
+    runs-on: ubuntu-latest
+    needs: [build-webgpu, test-web-e2e]
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+    timeout-minutes: 10
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}testing/
+    steps:
+      - name: Download built Web bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: tuxfighter-webgpu
+          path: web-artifact
+
+      - name: Assemble GitHub Pages site (Release + Testing)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          rm -rf pages-site release-web
+          mkdir -p pages-site
+
+          LATEST_RELEASE=$(gh release list --repo "${{ github.repository }}" --exclude-drafts --exclude-pre-releases --limit 1 --json tagName --jq '.[0].tagName // empty' || true)
+          RELEASE_TAR=""
+          if [ -n "$LATEST_RELEASE" ]; then
+            echo "Preserving latest stable web release from: $LATEST_RELEASE"
+            gh release download "$LATEST_RELEASE" --repo "${{ github.repository }}" --pattern 'tuxfighter-webgpu*.tar.gz' --dir release-web || true
+            RELEASE_TAR=$(find release-web -maxdepth 1 -name 'tuxfighter-webgpu*.tar.gz' 2>/dev/null | head -n 1 || true)
+          fi
+
+          if [ -n "$RELEASE_TAR" ]; then
+            tar -xzf "$RELEASE_TAR" -C pages-site
+          else
+            echo "No stable release web tarball found; populating root / from main build"
+            tar -xzf web-artifact/tuxfighter-webgpu.tar.gz -C pages-site
+          fi
+
+          rm -rf pages-site/testing pages-site/Testing
+          mkdir -p pages-site/testing pages-site/Testing
+          tar -xzf web-artifact/tuxfighter-webgpu.tar.gz -C pages-site/testing
+
+          cat > pages-site/Testing/index.html <<'EOF'
+          <!DOCTYPE html>
+          <html lang="en">
+          <head>
+            <meta charset="utf-8" />
+            <meta http-equiv="refresh" content="0; url=../testing/" />
+            <title>Redirecting to TuxFighter Testing Preview…</title>
+            <link rel="canonical" href="../testing/" />
+          </head>
+          <body>
+            <p><a href="../testing/">Continue to Testing Preview</a></p>
+          </body>
+          </html>
+          EOF
+          touch pages-site/.nojekyll pages-site/testing/.nojekyll
+
+      - name: Upload GitHub Pages artifact (Release + Testing)
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
+        with:
+          path: pages-site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
+
   # =================================================================
   # 3. SNAPSHOT PRE-RELEASE (Main Branch) & GOOGLE PLAY INTERNAL TRACK
   # =================================================================
@@ -430,6 +508,7 @@ jobs:
           Automated snapshot build from \`${{ needs.build-android.outputs.commitSha }}\`.
 
           - **Version:** \`${{ needs.build-android.outputs.versionName }}\` (code \`${{ needs.build-android.outputs.versionCode }}\`)
+          - **Live Web Testing Preview:** https://friesoft.org/tuxfighter/testing/
           - **Android:** APK (sideloading) + AAB (Google Play)
           - **iOS / iPadOS:** Unsigned IPA (\`.ipa\`, sideload via AltStore/SideStore/Sideloadly)
           - **Linux:** Flatpak bundle (\`.flatpak\`) & portable archive (\`.tar.gz\`)
@@ -486,7 +565,7 @@ jobs:
   notify:
     name: 📢 Build Summary
     runs-on: ubuntu-latest
-    needs: [validate, build-android, build-linux, build-windows, build-webgpu, build-ios, test-web-e2e, release-snapshot]
+    needs: [validate, build-android, build-linux, build-windows, build-webgpu, build-ios, test-web-e2e, deploy-pages-testing, release-snapshot]
     if: always()
     timeout-minutes: 5
 
@@ -502,4 +581,5 @@ jobs:
           echo "- Windows Desktop: \`${{ needs.build-windows.result }}\`" >> "$GITHUB_STEP_SUMMARY"
           echo "- Web (WebGPU + WebGL2): \`${{ needs.build-webgpu.result }}\`" >> "$GITHUB_STEP_SUMMARY"
           echo "- Web 3D E2E (Playwright): \`${{ needs.test-web-e2e.result }}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Web Testing Preview (/testing/): \`${{ needs.deploy-pages-testing.result }}\` — https://friesoft.org/tuxfighter/testing/" >> "$GITHUB_STEP_SUMMARY"
           echo "- Snapshot Release: \`${{ needs.release-snapshot.result }}\`" >> "$GITHUB_STEP_SUMMARY"

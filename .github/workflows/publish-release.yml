@@ -209,6 +209,7 @@ jobs:
         if: matrix.target == 'webgpu'
         env:
           RELEASE_VERSION: ${{ needs.build-android-release.outputs.tag }}
+          RELEASE_CHANNEL: release
         run: |
           RELEASE_DATE="$(date -u +%Y-%m-%d)"
           export RELEASE_DATE
@@ -216,11 +217,54 @@ jobs:
           mkdir -p dist
           tar -czf "dist/tuxfighter-webgpu-${{ needs.build-android-release.outputs.tag }}.tar.gz" -C platforms/web/dist .
 
+      - name: Assemble GitHub Pages site (Release + Testing)
+        if: matrix.target == 'webgpu'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          rm -rf pages-site snapshot-web
+          mkdir -p pages-site
+          cp -a platforms/web/dist/. pages-site/
+          rm -rf pages-site/testing pages-site/Testing
+          mkdir -p pages-site/testing pages-site/Testing
+
+          LATEST_SNAP=$(gh release list --repo "${{ github.repository }}" --limit 20 --json tagName,isPrerelease \
+            --jq '[.[] | select(.isPrerelease and (.tagName | startswith("snapshot-")))] | .[0].tagName // empty' || true)
+          SNAP_TAR=""
+          if [ -n "$LATEST_SNAP" ]; then
+            echo "Preserving latest main testing preview from snapshot: $LATEST_SNAP"
+            gh release download "$LATEST_SNAP" --repo "${{ github.repository }}" --pattern 'tuxfighter-webgpu*.tar.gz' --dir snapshot-web || true
+            SNAP_TAR=$(find snapshot-web -maxdepth 1 -name 'tuxfighter-webgpu*.tar.gz' 2>/dev/null | head -n 1 || true)
+          fi
+
+          if [ -n "$SNAP_TAR" ]; then
+            tar -xzf "$SNAP_TAR" -C pages-site/testing
+          else
+            echo "No snapshot web tarball found; mirroring release bundle into /testing/"
+            cp -a platforms/web/dist/. pages-site/testing/
+          fi
+
+          cat > pages-site/Testing/index.html <<'EOF'
+          <!DOCTYPE html>
+          <html lang="en">
+          <head>
+            <meta charset="utf-8" />
+            <meta http-equiv="refresh" content="0; url=../testing/" />
+            <title>Redirecting to TuxFighter Testing Preview…</title>
+            <link rel="canonical" href="../testing/" />
+          </head>
+          <body>
+            <p><a href="../testing/">Continue to Testing Preview</a></p>
+          </body>
+          </html>
+          EOF
+          touch pages-site/.nojekyll pages-site/testing/.nojekyll
+
       - name: Upload GitHub Pages artifact (WebGPU + WebGL2)
         if: matrix.target == 'webgpu'
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
         with:
-          path: platforms/web/dist
+          path: pages-site
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:

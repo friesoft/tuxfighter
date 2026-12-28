@@ -247,6 +247,12 @@
       color: #bae6fd;
     }
 
+    .pill.testing {
+      background: rgba(245, 158, 11, 0.16);
+      border-color: rgba(245, 158, 11, 0.48);
+      color: #fde68a;
+    }
+
     footer {
       text-align: center;
       font-size: 0.84rem;
@@ -418,15 +424,19 @@
       const footerVersion = document.getElementById("footer-version");
       const footerDate = document.getElementById("footer-date");
       const formattedDate = formatReleaseDate(releaseMeta.releaseDate, currentLang);
+      const isTesting = releaseMeta.channel === "testing";
+      const channelPrefix = isTesting ? (currentLang === "de" ? "Test · " : "Testing · ") : "";
+      const labeledVersion = `${channelPrefix}${releaseMeta.version}`;
 
       if (versionBadge) {
+        versionBadge.classList.toggle("testing", isTesting);
         versionBadge.textContent = formattedDate
-          ? `${releaseMeta.version} · ${formattedDate}`
-          : releaseMeta.version;
+          ? `${labeledVersion} · ${formattedDate}`
+          : labeledVersion;
         versionBadge.hidden = false;
       }
       if (footerVersion) {
-        footerVersion.textContent = releaseMeta.version;
+        footerVersion.textContent = labeledVersion;
       }
       if (footerDate && releaseMeta.releaseDate) {
         footerDate.setAttribute("datetime", releaseMeta.releaseDate);
