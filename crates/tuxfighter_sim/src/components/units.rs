@@ -312,6 +312,12 @@ pub struct SwarmUnit {
     pub last_hit_weapon: Option<WeaponKind>,
     /// > 0.0 right after taking projectile damage (triggers hit-squash & micro-shake).
     pub hit_flash_timer: f32,
+    /// Escalating enemy rank level (1 = base, 2..=5+ gain blast-resistant armor shields & stronger attacks).
+    pub level: u8,
+    /// Remaining blast-resistant armor shield HP on leveled enemies.
+    pub armor_shield: f32,
+    /// Maximum blast-resistant armor shield HP on leveled enemies.
+    pub max_armor_shield: f32,
 }
 
 /// Visual/mechanical class for telegraphed enemy counter-fire projectiles.
@@ -449,6 +455,105 @@ impl SwarmUnit {
             chill_timer: 0.0,
             last_hit_weapon: None,
             hit_flash_timer: 0.0,
+            level: 1,
+            armor_shield: 0.0,
+            max_armor_shield: 0.0,
+        }
+    }
+
+    /// Computes baseline enemy rank level (1..=12) for a 1-based stage index.
+    pub fn base_enemy_level_for_stage(stage_1based: usize) -> u8 {
+        match stage_1based {
+            0..=2 => 1,
+            3..=4 => 2,
+            5..=7 => 3,
+            8..=11 => 4,
+            12..=15 => 5,
+            n => (5 + (n - 15) / 2).min(12) as u8,
+        }
+    }
+
+    /// Applies enemy rank scaling (HP, speed, DPS, and blast-resistant armor shields starting at LV.2).
+    pub fn apply_enemy_level(&mut self, level: u8, hp_scale: f32) {
+        let lv = level.max(1);
+        self.level = lv;
+        let lv_extra = (lv - 1) as f32;
+        let hp_mult = hp_scale * (1.0 + 0.22 * lv_extra);
+        self.hp *= hp_mult;
+        self.max_hp *= hp_mult;
+        self.speed *= (1.0 + 0.045 * lv_extra).min(1.24);
+        self.dps *= 1.0 + 0.14 * lv_extra;
+        if self.team == Team::Enemy && lv >= 2 && !matches!(self.kind, UnitKind::Boss(_)) {
+            let shield_ratio = (0.16 + 0.06 * (lv - 2) as f32).min(0.42);
+            self.max_armor_shield = self.max_hp * shield_ratio;
+            self.armor_shield = self.max_armor_shield;
+        }
+    }
+
+    /// Splash and chain damage multiplier against an enemy with active armor shield.
+    pub fn blast_damage_multiplier(&self) -> f32 {
+        if self.armor_shield <= 0.0 {
+            1.0
+        } else {
+            (0.62 - 0.07 * (self.level.saturating_sub(2) as f32)).clamp(0.35, 0.62)
+        }
+    }
+
+    /// Direct-hit armor shred multiplier; precision weapons and `-O3` overclocked bolts crack armor fastest.
+    pub fn armor_shred_multiplier(&self, weapon: WeaponKind, overclocked: bool) -> f32 {
+        if self.armor_shield <= 0.0 {
+            return 1.0;
+        }
+        let base = match weapon {
+            WeaponKind::GccRailgun => 1.35,
+            WeaponKind::ShPeaShooter | WeaponKind::PingPistol => 1.15,
+            WeaponKind::GrepTriSpread => 1.0,
+            WeaponKind::RmRfPlasma => 0.92,
+            WeaponKind::SystemdMinigun => 0.85,
+        };
+        if overclocked { base * 1.22 } else { base }
+    }
+
+    /// Applies incoming damage respecting blast-resistant armor shields.
+    /// Returns `(total_effective_damage_dealt, shield_just_shattered)`.
+    pub fn apply_incoming_damage(
+        &mut self,
+        raw_dmg: f32,
+        weapon: WeaponKind,
+        overclocked: bool,
+        is_blast_or_chain: bool,
+    ) -> (f32, bool) {
+        if self.armor_shield > 0.0 {
+            let mult = if is_blast_or_chain {
+                self.blast_damage_multiplier()
+            } else {
+                self.armor_shred_multiplier(weapon, overclocked)
+            };
+            let dmg = (raw_dmg * mult).max(0.0);
+            let applied = if is_blast_or_chain {
+                let absorbed = self.armor_shield.min(dmg);
+                self.armor_shield -= absorbed;
+                let overflow = (dmg - absorbed).max(0.0);
+                let hp_hit = self.hp.min(overflow).max(0.0);
+                self.hp -= overflow;
+                absorbed + hp_hit
+            } else {
+                let shield_part = dmg * 0.75;
+                let bleed_part = dmg * 0.25;
+                let absorbed = self.armor_shield.min(shield_part);
+                self.armor_shield -= absorbed;
+                let overflow = (shield_part - absorbed).max(0.0) + bleed_part;
+                let hp_hit = self.hp.min(overflow).max(0.0);
+                self.hp -= overflow;
+                absorbed + hp_hit
+            };
+            let shattered = self.armor_shield <= 0.0;
+            (applied, shattered)
+        } else {
+            let dmg = raw_dmg.max(0.0);
+            let applied = self.hp.min(dmg).max(0.0);
+            self.hp -= dmg;
+            (applied, false)
         }
     }
 

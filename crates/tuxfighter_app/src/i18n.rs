@@ -567,3 +567,92 @@ pub fn tr_stage_debrief(lang: ResolvedLang, stage_1based: usize) -> &'static str
         }
     }
 }
+
+pub fn tr_campaign_act_name(lang: ResolvedLang, act_number: u8) -> &'static str {
+    let is_de = lang == ResolvedLang::De;
+    match (act_number, is_de) {
+        (1, true) => "AKT I · Boot Highway",
+        (1, false) => "ACT I · Boot Highway",
+        (2, true) => "AKT II · Cryo Data Center",
+        (2, false) => "ACT II · Cryo Data Center",
+        (3, true) => "AKT III · Neon Mainframe",
+        (3, false) => "ACT III · Neon Mainframe",
+        (4, true) => "AKT IV · Container Dockyard",
+        (4, false) => "ACT IV · Container Dockyard",
+        (5, true) => "AKT V · Quantum Citadel",
+        (5, false) => "ACT V · Quantum Citadel",
+        (_, true) => "ENDLESS OVERDRIVE",
+        (_, false) => "ENDLESS OVERDRIVE",
+    }
+}
+
+pub fn tr_campaign_act_goal(lang: ResolvedLang, act_number: u8) -> &'static str {
+    let is_de = lang == ResolvedLang::De;
+    match (act_number, is_de) {
+        (1, true) => "Durchbrich die Perimeter-Sperre",
+        (1, false) => "Break the Perimeter Lock",
+        (2, true) => "Stoppe den Supply-Chain Breach",
+        (2, false) => "Stop the Supply-Chain Breach",
+        (3, true) => "Reinige die Memory Corruptors",
+        (3, false) => "Purge the Memory Corruptors",
+        (4, true) => "Zerschmettere den Walled Garden",
+        (4, false) => "Shatter the Walled Garden",
+        (5, true) => "Besiege die Cloud Hydra & befreie das System",
+        (5, false) => "Defeat the Cloud Hydra & Free the System",
+        (_, true) => "Verteidige das befreite Netzwerk gegen Apex-Ränge",
+        (_, false) => "Defend the Liberated Network Against Apex Ranks",
+    }
+}
+
+pub fn tr_campaign_progress_debrief(
+    lang: ResolvedLang,
+    stage_1based: usize,
+    nodes_liberated: usize,
+    endless: bool,
+) -> String {
+    let is_de = lang == ResolvedLang::De;
+    let next_stage = stage_1based + 1;
+    let next_lv = tuxfighter_sim::components::SwarmUnit::base_enemy_level_for_stage(next_stage);
+    if endless || stage_1based >= 16 {
+        if is_de {
+            format!(
+                "ENDLESS FORTSCHRITT: Stage {stage_1based} gesichert! Nächste Welle: Apex-Gegner LV.{next_lv}."
+            )
+        } else {
+            format!(
+                "ENDLESS PROGRESS: Stage {stage_1based} secured! Next sector: Apex enemies LV.{next_lv}."
+            )
+        }
+    } else if nodes_liberated >= 15 {
+        if is_de {
+            format!(
+                "SYSTEM BEFREIT ({nodes_liberated}/15 Core Nodes)! Wage dich in Endless Overdrive (LV.{next_lv}+) für neue Rekorde!"
+            )
+        } else {
+            format!(
+                "SYSTEM LIBERATED ({nodes_liberated}/15 Core Nodes)! Push into Endless Overdrive (LV.{next_lv}+) for new records!"
+            )
+        }
+    } else {
+        let act = tuxfighter_sim::level::campaign_act_for_stage(next_stage.min(15));
+        let act_name = tr_campaign_act_name(lang, act.act_number);
+        let armor_note = if next_lv >= 2 {
+            if is_de {
+                format!(" · Gegner LV.{next_lv} (Armor Shield!)")
+            } else {
+                format!(" · Enemies LV.{next_lv} (Armor Shield!)")
+            }
+        } else {
+            String::new()
+        };
+        if is_de {
+            format!(
+                "MISSION: {nodes_liberated}/15 Core Nodes befreit · Nächstes Ziel: {act_name} (S{next_stage:02}){armor_note}"
+            )
+        } else {
+            format!(
+                "MISSION: {nodes_liberated}/15 Core Nodes liberated · Next: {act_name} (S{next_stage:02}){armor_note}"
+            )
+        }
+    }
+}

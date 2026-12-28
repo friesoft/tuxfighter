@@ -1763,3 +1763,62 @@ fn projectile_coalescing_preserves_dps_under_high_load() {
         "Coalesced volley DPS must match baseline (baseline={baseline_dmg}, coalesced={coalesced_dmg})"
     );
 }
+
+#[test]
+fn enemy_level_scales_with_stage_and_armor_resists_blast_until_cracked() {
+    assert_eq!(SwarmUnit::base_enemy_level_for_stage(1), 1);
+    assert_eq!(SwarmUnit::base_enemy_level_for_stage(2), 1);
+    assert_eq!(SwarmUnit::base_enemy_level_for_stage(3), 2);
+    assert_eq!(SwarmUnit::base_enemy_level_for_stage(6), 3);
+    assert_eq!(SwarmUnit::base_enemy_level_for_stage(10), 4);
+    assert_eq!(SwarmUnit::base_enemy_level_for_stage(15), 5);
+    assert!(SwarmUnit::base_enemy_level_for_stage(25) >= 10);
+
+    let mut unit = SwarmUnit::spawn_stats(Team::Enemy, UnitKind::DrmLock, false, 0.0);
+    let base_hp = unit.max_hp;
+    let base_speed = unit.speed;
+    let base_dps = unit.dps;
+    unit.apply_enemy_level(4, 1.5);
+    assert_eq!(unit.level, 4);
+    assert!(unit.max_hp > base_hp * 2.0);
+    assert!(unit.speed > base_speed);
+    assert!(unit.dps > base_dps);
+    assert!(unit.armor_shield > 0.0);
+
+    // Blast damage is mitigated while armor shield holds, whereas overclocked Railgun shreds it.
+    let mut blast_copy = unit.clone();
+    let (blast_dealt, _) =
+        blast_copy.apply_incoming_damage(100.0, WeaponKind::RmRfPlasma, false, true);
+    let mut rail_copy = unit.clone();
+    let (rail_dealt, _) =
+        rail_copy.apply_incoming_damage(100.0, WeaponKind::GccRailgun, true, false);
+    assert!(
+        blast_dealt < 60.0,
+        "Expected blast resistance, got {blast_dealt}"
+    );
+    assert!(
+        rail_dealt > blast_dealt * 2.0,
+        "Expected Railgun -O3 shred > blast"
+    );
+
+    // Once armor shield shatters, subsequent blast damage hits at full 1.0x!
+    let (_, shattered) = unit.apply_incoming_damage(500.0, WeaponKind::GccRailgun, true, false);
+    assert!(shattered);
+    assert!(unit.armor_shield <= 0.0);
+    assert_eq!(unit.blast_damage_multiplier(), 1.0);
+}
+
+#[test]
+fn campaign_acts_cover_all_fifteen_stages_and_endless() {
+    for stage in 1..=15 {
+        let act = crate::level::campaign_act_for_stage(stage);
+        let expected_act = ((stage - 1) / 3 + 1) as u8;
+        assert_eq!(act.act_number, expected_act);
+        assert_eq!(act.final_stage, (expected_act as usize) * 3);
+        assert!(!act.sector_name.is_empty());
+        assert!(!act.mission_goal.is_empty());
+    }
+    let endless = crate::level::campaign_act_for_stage(16);
+    assert_eq!(endless.act_number, 6);
+    assert_eq!(endless.roman, "∞");
+}

@@ -220,7 +220,10 @@ pub fn resolve_combat_and_victory(
                         bolt.cryo,
                     );
                     let mut effective_dmg = bolt.damage * trait_mult;
-                    if matches!(unit.kind, UnitKind::Boss(_)) && director.boss_shield_hp > 0.0 {
+                    let mut armor_shattered = false;
+                    let applied = if matches!(unit.kind, UnitKind::Boss(_))
+                        && director.boss_shield_hp > 0.0
+                    {
                         let shield_hit = bolt.damage * 0.65;
                         director.boss_shield_hp = (director.boss_shield_hp - shield_hit).max(0.0);
                         effective_dmg = bolt.damage * 0.35;
@@ -231,12 +234,28 @@ pub fn resolve_combat_and_victory(
                             stats.advisory_timer = 2.6;
                             feedback.write(SimFeedback::BossShieldBroken { pos: hit_pos });
                         }
-                    }
+                        let a = unit.hp.min(effective_dmg).max(0.0);
+                        unit.hp -= effective_dmg;
+                        a
+                    } else {
+                        let (a, shattered) = unit.apply_incoming_damage(
+                            effective_dmg,
+                            bolt.weapon,
+                            bolt.overclocked,
+                            false,
+                        );
+                        armor_shattered = shattered;
+                        a
+                    };
 
-                    let applied = unit.hp.min(effective_dmg).max(0.0);
-                    unit.hp -= effective_dmg;
                     unit.last_hit_weapon = Some(bolt.weapon);
                     unit.hit_flash_timer = 0.12;
+                    if armor_shattered {
+                        feedback.write(SimFeedback::ProjectileHit {
+                            pos: hit_pos,
+                            positive: true,
+                        });
+                    }
                     if bolt.cryo {
                         unit.chill_timer = unit.chill_timer.max(2.6);
                     }
@@ -269,7 +288,12 @@ pub fn resolve_combat_and_victory(
                     if let Some((arc_ent, _, arc_pos)) = arc_target
                         && let Ok((_, mut arc_unit, _)) = units_q.get_mut(arc_ent)
                     {
-                        arc_unit.hp -= bolt.damage * 0.60;
+                        let (_, shattered) = arc_unit.apply_incoming_damage(
+                            bolt.damage * 0.60,
+                            bolt.weapon,
+                            bolt.overclocked,
+                            true,
+                        );
                         arc_unit.last_hit_weapon = Some(bolt.weapon);
                         arc_unit.hit_flash_timer = 0.12;
                         if bolt.cryo {
@@ -279,6 +303,7 @@ pub fn resolve_combat_and_victory(
                             pos: arc_pos,
                             positive: true,
                         });
+                        let _ = shattered;
                     }
                 }
 
@@ -294,8 +319,18 @@ pub fn resolve_combat_and_victory(
                             continue;
                         }
                         if other_pos.current.distance_squared(hit_pos) <= r_sq {
-                            let applied = other_unit.hp.min(splash_dmg).max(0.0);
-                            other_unit.hp -= splash_dmg;
+                            let (applied, shattered) = other_unit.apply_incoming_damage(
+                                splash_dmg,
+                                bolt.weapon,
+                                bolt.overclocked,
+                                true,
+                            );
+                            if shattered {
+                                feedback.write(SimFeedback::ProjectileHit {
+                                    pos: other_pos.current,
+                                    positive: true,
+                                });
+                            }
                             other_unit.last_hit_weapon = Some(bolt.weapon);
                             other_unit.hit_flash_timer = 0.12;
                             if bolt.cryo {
@@ -1017,9 +1052,11 @@ pub fn resolve_combat_and_victory(
             if unit.team == Team::Enemy {
                 stats.enemies_defeated += 1;
                 stats.flow_streak = stats.flow_streak.saturating_add(1);
+                let level_commit_mult = 1.0 + 0.15 * (unit.level.saturating_sub(1) as f32);
                 let base_kill_commits = (2 * stats.flow_mult()) as f32;
                 stats.commits_earned +=
-                    (base_kill_commits * perks.commit_bonus_mult()).round() as u32;
+                    (base_kill_commits * perks.commit_bonus_mult() * level_commit_mult).round()
+                        as u32;
                 garrison.reinforce_progress = garrison.reinforce_progress.saturating_add(1);
 
                 // Vampire Shield perk: every 6 kills adds +1 Tux & 4s golden shield!

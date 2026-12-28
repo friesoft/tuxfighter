@@ -57,6 +57,8 @@ pub fn step_enemy_ai_and_counterfire(
 
         let chill_mult = if unit.chill_timer > 0.0 { 0.50 } else { 1.0 };
         let eff_dt = dt * freeze_mult * chill_mult;
+        let lv_extra = unit.level.saturating_sub(1) as f32;
+        let special_rate_mult = (1.0 + 0.07 * lv_extra).min(1.40);
         let max_x = (config.lane_half_width - unit.radius - 0.85).max(1.2);
         let in_combat_lane =
             pos.current.y > config.enemy_base_z + 2.0 && pos.current.y < config.player_z - 3.5;
@@ -68,7 +70,7 @@ pub fn step_enemy_ai_and_counterfire(
                     unit.hp = (unit.hp + 8.0 * eff_dt).min(unit.max_hp);
                 }
                 UnitKind::ZeroDaySpecter => {
-                    unit.special_cooldown -= eff_dt;
+                    unit.special_cooldown -= eff_dt * special_rate_mult;
                     if unit.special_cooldown <= 0.0 {
                         unit.special_cooldown = 3.4;
                         let side = if pos.current.x > player_x { 1.0 } else { -1.0 };
@@ -94,7 +96,7 @@ pub fn step_enemy_ai_and_counterfire(
                     }
                 }
                 UnitKind::BotnetHiveNode => {
-                    unit.special_cooldown -= eff_dt;
+                    unit.special_cooldown -= eff_dt * special_rate_mult;
                     if unit.special_cooldown <= 0.0 {
                         unit.special_cooldown = 5.5;
                         if alive_enemy_count + escort_spawns.len() < config.max_units_per_team {
@@ -122,7 +124,7 @@ pub fn step_enemy_ai_and_counterfire(
                     }
                 }
                 UnitKind::DnsPoisonSpore => {
-                    unit.special_cooldown -= eff_dt;
+                    unit.special_cooldown -= eff_dt * special_rate_mult;
                     if unit.special_cooldown <= 0.0 {
                         unit.special_cooldown = 4.8;
                         unit.attack_anim_timer = 0.45;
@@ -222,7 +224,8 @@ pub fn step_enemy_ai_and_counterfire(
             && pos.current.y > config.enemy_base_z + 2.0
             && pos.current.y < config.player_z - 4.5
         {
-            ai.fire_cooldown -= eff_dt * cf_mult;
+            let fire_rate_mult = (1.0 + 0.08 * lv_extra).min(1.45);
+            ai.fire_cooldown -= eff_dt * cf_mult * fire_rate_mult;
             if ai.fire_cooldown <= 0.0 {
                 ai.fire_cooldown = base_cd;
                 unit.attack_anim_timer = 0.45;
@@ -313,6 +316,48 @@ pub fn step_enemy_ai_and_counterfire(
                         feedback.write(SimFeedback::EnemyFired {
                             pos: muzzle_origin,
                             kind: EnemyAttackKind::ShieldBreaker,
+                        });
+                    }
+                    UnitKind::TelemetryDrone | UnitKind::PacketSiphonLeech if unit.level >= 3 => {
+                        for spread_x in [-1.05_f32, 1.05] {
+                            let vel_vec =
+                                Vec2::new((base_vel.x + spread_x).clamp(-6.2, 6.2), bolt_speed);
+                            fired_bolts.push((
+                                muzzle_origin,
+                                vel_vec,
+                                bolt_radius,
+                                is_boss,
+                                attack_kind,
+                                is_breaker,
+                            ));
+                        }
+                        feedback.write(SimFeedback::EnemyFired {
+                            pos: muzzle_origin,
+                            kind: attack_kind,
+                        });
+                    }
+                    UnitKind::Root2ShellElite
+                    | UnitKind::CryptoMinerRig
+                    | UnitKind::RansomwareWarden
+                        if unit.level >= 4 =>
+                    {
+                        for spread_x in [-1.35_f32, 1.35] {
+                            let vel_vec = Vec2::new(
+                                (base_vel.x + spread_x).clamp(-6.8, 6.8),
+                                bolt_speed * 1.08,
+                            );
+                            fired_bolts.push((
+                                muzzle_origin,
+                                vel_vec,
+                                bolt_radius,
+                                is_boss,
+                                attack_kind,
+                                is_breaker,
+                            ));
+                        }
+                        feedback.write(SimFeedback::EnemyFired {
+                            pos: muzzle_origin,
+                            kind: attack_kind,
                         });
                     }
                     _ => {

@@ -217,7 +217,12 @@ pub fn interpolate_battle_transforms(
             pop_vec = Vec3::new(ease * squash, ease / squash.max(0.5), ease * squash);
         }
 
-        let s = base_scale * strength_scale * team_boost;
+        let level_scale = if !is_friendly && !matches!(unit.kind, UnitKind::Boss(_)) {
+            1.0 + (unit.level.saturating_sub(1) as f32).min(4.0) * 0.065
+        } else {
+            1.0
+        };
+        let s = base_scale * strength_scale * team_boost * level_scale;
         let (atk_z, atk_y, atk_pitch, atk_squash, hit_x) =
             if is_friendly && unit.attack_anim_timer > 0.0 {
                 let frac = (unit.attack_anim_timer / 0.32).clamp(0.0, 1.0);

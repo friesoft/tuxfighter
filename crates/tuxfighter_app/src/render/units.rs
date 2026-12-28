@@ -204,28 +204,62 @@ pub fn attach_sim_visuals(
                     MeshMaterial3d(assets.mat_hardened_halo.clone()),
                     Transform::from_xyz(0.0, 0.08, 0.0),
                 ));
+            } else if !is_friendly && unit.level >= 2 {
+                let halo_mat = match unit.level {
+                    2 => assets.mat_rail.clone(),
+                    3 => assets.mat_bolt_gold.clone(),
+                    _ => assets.mat_enemy_root2shell.clone(),
+                };
+                parent.spawn((
+                    EnemyArmorHalo,
+                    NotShadowCaster,
+                    Mesh3d(assets.halo_torus_mesh.clone()),
+                    MeshMaterial3d(halo_mat),
+                    Transform::from_xyz(0.0, 0.09, 0.0).with_scale(Vec3::splat(1.12)),
+                    if unit.armor_shield > 0.0 {
+                        Visibility::Inherited
+                    } else {
+                        Visibility::Hidden
+                    },
+                ));
             }
 
-            if matches!(
+            let is_heavy = matches!(
                 unit.kind,
                 UnitKind::KernelOgre
                     | UnitKind::BufferOverflowRam
                     | UnitKind::BotnetHiveNode
                     | UnitKind::RansomwareWarden
                     | UnitKind::CryptoMinerRig
-            ) {
+            );
+            let show_leveled_bar = !is_friendly
+                && !matches!(unit.kind, UnitKind::Boss(_))
+                && (unit.level >= 4 || (!IS_PURE_WEBGL2 && unit.level >= 3));
+            if is_heavy || show_leveled_bar {
+                let bar_y = if is_heavy { 1.92 } else { 1.48 };
+                let bar_scale_x = if is_heavy { 1.0 } else { 0.72 };
                 parent.spawn((
                     NotShadowCaster,
                     Mesh3d(assets.unit_hp_bg_mesh.clone()),
                     MeshMaterial3d(assets.mat_hp_bg.clone()),
-                    Transform::from_xyz(0.0, 1.92, 0.0),
+                    Transform::from_xyz(0.0, bar_y, 0.0).with_scale(Vec3::new(
+                        bar_scale_x,
+                        1.0,
+                        1.0,
+                    )),
                 ));
                 parent.spawn((
                     NotShadowCaster,
-                    UnitHpFillVisual { half_width: 0.71 },
+                    UnitHpFillVisual {
+                        half_width: 0.71 * bar_scale_x,
+                    },
                     Mesh3d(assets.unit_hp_fill_mesh.clone()),
                     MeshMaterial3d(assets.mat_hp_fill.clone()),
-                    Transform::from_xyz(0.0, 1.92, -0.03),
+                    Transform::from_xyz(0.0, bar_y, -0.03).with_scale(Vec3::new(
+                        bar_scale_x,
+                        1.0,
+                        1.0,
+                    )),
                 ));
             } else if matches!(unit.kind, UnitKind::Boss(_)) {
                 parent.spawn((
@@ -1135,8 +1169,12 @@ pub fn attach_pickup_visuals(
     }
 }
 
-/// Continuously updates floating 3D world-space health bars above heavy `KernelOgre`s, `Boss`es,
-/// and destructible solid `LaneObstacle` barricades!
+/// Ground ring marker shown beneath leveled enemies (LV.2+) while their blast-resistant armor shield holds.
+#[derive(Component)]
+pub struct EnemyArmorHalo;
+
+/// Continuously updates floating 3D world-space health bars above heavy/leveled enemies, `Boss`es,
+/// and destructible solid `LaneObstacle` barricades, and hides shattered `EnemyArmorHalo` rings!
 #[allow(clippy::type_complexity)]
 pub fn sync_unit_hp_bars(
     time: Res<Time>,
@@ -1150,31 +1188,23 @@ pub fn sync_unit_hp_bars(
         ),
     >,
     mut hp_q: Query<(&UnitHpFillVisual, &mut Transform), Without<ObstacleHpFillVisual>>,
+    mut armor_halo_q: Query<&mut Visibility, With<EnemyArmorHalo>>,
     mut obs_hp_q: Query<(&ObstacleHpFillVisual, &mut Transform), Without<UnitHpFillVisual>>,
 ) {
     let t = time.elapsed_secs();
     for (unit, children) in &units_q {
-        if !matches!(
-            unit.kind,
-            UnitKind::KernelOgre
-                | UnitKind::BufferOverflowRam
-                | UnitKind::BotnetHiveNode
-                | UnitKind::RansomwareWarden
-                | UnitKind::CryptoMinerRig
-                | UnitKind::Boss(_)
-        ) {
-            continue;
-        }
         let frac = (unit.hp / unit.max_hp.max(1.0)).clamp(0.0, 1.0);
-        let base_scale_x = if matches!(unit.kind, UnitKind::Boss(_)) {
-            1.45
-        } else {
-            1.0
-        };
         for child in children.iter() {
             if let Ok((bar, mut tf)) = hp_q.get_mut(child) {
+                let base_scale_x = (bar.half_width / 0.71).clamp(0.5, 1.6);
                 tf.scale.x = (base_scale_x * frac).max(0.001);
                 tf.translation.x = bar.half_width * (1.0 - frac);
+            } else if let Ok(mut vis) = armor_halo_q.get_mut(child) {
+                *vis = if unit.armor_shield > 0.0 {
+                    Visibility::Inherited
+                } else {
+                    Visibility::Hidden
+                };
             }
         }
     }

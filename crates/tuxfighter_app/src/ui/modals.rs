@@ -26,7 +26,10 @@ use super::{
     VictoryStarIcon, VictoryStarsRow,
 };
 use crate::achievements::AchievementToastQueue;
-use crate::i18n::{ActiveLanguage, UiKey, tr, tr_kernel_module_desc, tr_stage_debrief};
+use crate::i18n::{
+    ActiveLanguage, UiKey, tr, tr_campaign_progress_debrief, tr_kernel_module_desc,
+    tr_stage_debrief,
+};
 use crate::save::{
     SaveProfile, compute_run_score, enemy_showroom_info, save_profile, weapon_showroom_info,
 };
@@ -2507,7 +2510,14 @@ pub fn update_victory_debrief(
         };
     }
     if show_victory && let Ok(mut text) = text_q.single_mut() {
-        **text = tr_stage_debrief(res.active_lang.lang, res.stats.level_index.max(1)).to_string();
+        let mission = tr_campaign_progress_debrief(
+            res.active_lang.lang,
+            res.stats.level_index.max(1),
+            res.profile.nodes_liberated(),
+            res.endless.active,
+        );
+        let note = tr_stage_debrief(res.active_lang.lang, res.stats.level_index.max(1));
+        **text = format!("{mission}\n\n{note}");
     }
 }
 
@@ -2569,27 +2579,35 @@ pub fn update_intro_and_distro_wheel(
         && let Ok(mut body) = intro_body_q.single_mut()
     {
         **body = if is_de {
-            "ZIEL:\n\
-             Führe dein Tux-Team durch jede Stage und besiege die Gegnerwellen sowie den Boss!\n\n\
+            "MISSION — WARUM DU KÄMPFST:\n\
+             Malware und Lock-Bots haben 15 Core Nodes über 5 Sektoren gekapert!\n\
+             Befreie alle 5 Akte (Boot Highway, Cryo Data Center, Neon Mainframe, Container Dockyard & Quantum Citadel), besiege die 5 Bosse bis zur Cloud Hydra und befreie das System!\n\n\
+             WARUM WEITERSPIELEN:\n\
+             • Schalte 6 Heroes, permanente Upgrades, coole 3D Tux-Hüte, Schals & 45 Sterne frei.\n\
+             • Nach Stage 15 wartet Endless Overdrive mit Mutatoren, Kernel Modules & Highscore-Rangliste.\n\
+             • Ab Stage 03 leveln Gegner auf LV.2–LV.5+ hoch und tragen leuchtende Armor Shields (weniger Splash-/Chain-Schaden!). Knacke sie schnell mit Railgun, -O3 Boost-Pfeilen oder Fork-Bombs.\n\n\
              STEUERUNG:\n\
              • Ziehen (Touch/Maus) oder A / D / Pfeiltasten zum Steuern — dein Team feuert automatisch.\n\
              • Blaue Tore (+N, x2) vergrößern dein Team; rote Tore & Fallen meiden!\n\
              • Schieße auf blaue Waffenkisten für stärkere Blaster und auf Wände für Bonus-Treffer.\n\
-             • Kurzes Tippen/Klicken auf Gegner (oder BOMB-Button / R) wirft eine splitternde Fork-Bomb!\n\
-             • Schüsse durch leuchtende cyanfarbene -O3 Straßenpfeile werden übertaktet (+38% DMG & +1 Pierce).\n\
-             • Drücke Q (oder den Schild-Button) für 4 Sekunden Vollschutz!\n\
-             • Mit zwei Fingern (Pinch) oder Mausrad kannst du leicht hinein- und herauszoomen."
+             • Kurzes Tippen/Klicken auf Gegner (oder BOMB / R) wirft eine splitternde Fork-Bomb!\n\
+             • Schüsse durch leuchtende cyanfarbene -O3 Pfeile werden übertaktet (+50% DMG & knacken Armor).\n\
+             • Drücke Q (oder Schild-Button) für 4s Vollschutz; rette blockierende Autos per RESCUE!"
         } else {
-            "GOAL:\n\
-             Lead your Tux squad through every stage and defeat the waves and boss!\n\n\
+            "MISSION — WHY YOU FIGHT:\n\
+             Malware and Lock-Bots hijacked 15 Core Nodes across 5 Sectors!\n\
+             Fight through all 5 Acts (Boot Highway, Cryo Data Center, Neon Mainframe, Container Dockyard & Quantum Citadel), defeat all 5 Bosses up to the Cloud Hydra, and free the system!\n\n\
+             WHY KEEP PLAYING:\n\
+             • Unlock 6 Heroes, permanent Upgrades, 3D Tux Hats, Scarves & 45 Gold Stars.\n\
+             • After Stage 15, conquer Endless Overdrive with Mutators, Kernel Modules & High Score Ranking.\n\
+             • From Stage 03 onward, enemies level up (LV.2–LV.5+) with glowing Armor Shields that resist splash/chain damage! Crack them fast with Railgun, -O3 Boost pads, or Fork-Bombs.\n\n\
              CONTROLS:\n\
              • Drag (Touch/Mouse) or press A / D / Arrows to steer — your squad auto-fires.\n\
              • Pass through blue Gates (+N, x2) to grow your squad; avoid red Gates and traps!\n\
              • Shoot glowing blue Weapon Crates for stronger blasters and break walls for bonus blasts.\n\
              • Quick-tap/click enemies (or hit BOMB / R) to lob a splitting Fork-Bomb!\n\
-             • Fire through glowing cyan -O3 street arrows to overclock shots (+38% DMG & +1 Pierce).\n\
-             • Tap Shield (or press Q) for 4 seconds of full protection!\n\
-             • Pinch with two fingers (or use the scroll wheel) to zoom slightly in or out."
+             • Fire through glowing cyan -O3 arrows to overclock shots (+50% DMG & shred armor).\n\
+             • Tap Shield (or press Q) for 4s full protection; sideline blocking cars with RESCUE!"
         }
         .to_string();
     }

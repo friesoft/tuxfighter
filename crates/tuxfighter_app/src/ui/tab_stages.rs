@@ -20,6 +20,61 @@ pub(crate) fn spawn_tab_stages(scroll: &mut ChildSpawnerCommands, ui_assets: &Ui
             },
         ))
         .with_children(|col| {
+            // Campaign Mission Card: communicates the overarching 15-Node goal & active Act + Enemy LV!
+            col.spawn((
+                super::sliced_chrome_axes(ui_assets.chrome_panel_accent.clone(), 28.0, 18.0),
+                Node {
+                    width: Val::Percent(100.0),
+                    padding: UiRect::axes(Val::Px(18.0), Val::Px(12.0)),
+                    flex_direction: FlexDirection::Column,
+                    row_gap: Val::Px(6.0),
+                    ..default()
+                },
+            ))
+            .with_children(|mission| {
+                mission.spawn((
+                    CampaignMissionTitleText,
+                    Text::new("MISSION: Liberate 15 Core Nodes (0/15)"),
+                    TextFont {
+                        font_size: FontSize::Px(14.0),
+                        ..default()
+                    },
+                    TextColor(Color::srgb(1.0, 0.90, 0.42)),
+                ));
+                mission.spawn((
+                    CampaignMissionSubText,
+                    Text::new("ACT I · Boot Highway — Break the Perimeter Lock · Enemies LV.1"),
+                    TextFont {
+                        font_size: FontSize::Px(11.5),
+                        ..default()
+                    },
+                    TextColor(Color::srgb(0.86, 0.95, 1.0)),
+                ));
+                mission
+                    .spawn((
+                        Node {
+                            width: Val::Percent(100.0),
+                            height: Val::Px(8.0),
+                            border_radius: BorderRadius::all(Val::Px(4.0)),
+                            overflow: Overflow::clip(),
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgba(0.06, 0.12, 0.22, 0.85)),
+                    ))
+                    .with_children(|track| {
+                        track.spawn((
+                            CampaignProgressBarFill,
+                            Node {
+                                width: Val::Percent(0.0),
+                                height: Val::Percent(100.0),
+                                border_radius: BorderRadius::all(Val::Px(4.0)),
+                                ..default()
+                            },
+                            BackgroundColor(Color::srgb(0.24, 0.90, 1.0)),
+                        ));
+                    });
+            });
+
             // Primary row: jump into the active campaign stage or start a fresh New Game
             col.spawn(Node {
                 width: Val::Percent(100.0),
@@ -452,6 +507,15 @@ pub(crate) fn spawn_tab_dev(scroll: &mut ChildSpawnerCommands, ui_assets: &UiAss
 }
 
 #[derive(Component)]
+pub struct CampaignMissionTitleText;
+
+#[derive(Component)]
+pub struct CampaignMissionSubText;
+
+#[derive(Component)]
+pub struct CampaignProgressBarFill;
+
+#[derive(Component)]
 pub struct CurrentStagePlayBtnText;
 
 #[derive(Component)]
@@ -463,7 +527,7 @@ pub struct StageStarLabel(pub usize);
 #[derive(Component, Clone, Copy)]
 pub struct StageStarIcon(pub usize, pub u8);
 
-/// Keeps every 6-Sector World Map stage button updated with its persistent 3-Star PNG icons!
+/// Keeps every 6-Sector World Map stage button and Campaign Mission Card updated!
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn sync_world_map_stars(
     profile: Res<SaveProfile>,
@@ -475,6 +539,8 @@ pub fn sync_world_map_stars(
         (
             Without<CurrentStagePlayBtnText>,
             Without<NewGameStageBtnText>,
+            Without<CampaignMissionTitleText>,
+            Without<CampaignMissionSubText>,
         ),
     >,
     mut play_q: Query<
@@ -483,6 +549,8 @@ pub fn sync_world_map_stars(
             With<CurrentStagePlayBtnText>,
             Without<StageStarLabel>,
             Without<NewGameStageBtnText>,
+            Without<CampaignMissionTitleText>,
+            Without<CampaignMissionSubText>,
         ),
     >,
     mut new_game_q: Query<
@@ -491,8 +559,31 @@ pub fn sync_world_map_stars(
             With<NewGameStageBtnText>,
             Without<StageStarLabel>,
             Without<CurrentStagePlayBtnText>,
+            Without<CampaignMissionTitleText>,
+            Without<CampaignMissionSubText>,
         ),
     >,
+    mut mission_title_q: Query<
+        &mut Text,
+        (
+            With<CampaignMissionTitleText>,
+            Without<StageStarLabel>,
+            Without<CurrentStagePlayBtnText>,
+            Without<NewGameStageBtnText>,
+            Without<CampaignMissionSubText>,
+        ),
+    >,
+    mut mission_sub_q: Query<
+        &mut Text,
+        (
+            With<CampaignMissionSubText>,
+            Without<StageStarLabel>,
+            Without<CurrentStagePlayBtnText>,
+            Without<NewGameStageBtnText>,
+            Without<CampaignMissionTitleText>,
+        ),
+    >,
+    mut progress_fill_q: Query<&mut Node, With<CampaignProgressBarFill>>,
     mut star_icon_q: Query<(&StageStarIcon, &mut ImageNode)>,
 ) {
     let is_de = active_lang.is_de();
@@ -509,8 +600,34 @@ pub fn sync_world_map_stars(
             "NEW GAME".to_string()
         };
     }
-    if !profile.is_changed() {
+    if !profile.is_changed() && !active_lang.is_changed() {
         return;
+    }
+    let liberated = profile.nodes_liberated();
+    let stage_1 = (profile.current_stage + 1).min(15);
+    let act = tuxfighter_sim::level::campaign_act_for_stage(stage_1);
+    let act_name = crate::i18n::tr_campaign_act_name(active_lang.lang, act.act_number);
+    let act_goal = crate::i18n::tr_campaign_act_goal(active_lang.lang, act.act_number);
+    let enemy_lv = tuxfighter_sim::components::SwarmUnit::base_enemy_level_for_stage(stage_1);
+    if let Ok(mut t) = mission_title_q.single_mut() {
+        **t = if liberated >= 15 {
+            if is_de {
+                "SYSTEM BEFREIT! (15/15 Core Nodes) — Endless Overdrive bereit!".to_string()
+            } else {
+                "SYSTEM LIBERATED! (15/15 Core Nodes) — Endless Overdrive ready!".to_string()
+            }
+        } else if is_de {
+            format!("MISSION: Befreie 15 Core Nodes ({liberated}/15)")
+        } else {
+            format!("MISSION: Liberate 15 Core Nodes ({liberated}/15)")
+        };
+    }
+    if let Ok(mut t) = mission_sub_q.single_mut() {
+        let lv_word = if is_de { "Gegner" } else { "Enemies" };
+        **t = format!("{act_name} — {act_goal} · {lv_word} LV.{enemy_lv}");
+    }
+    if let Ok(mut node) = progress_fill_q.single_mut() {
+        node.width = Val::Percent(((liberated as f32 / 15.0) * 100.0).clamp(0.0, 100.0));
     }
     if let Ok(mut t) = play_q.single_mut() {
         **t = format!("PLAY STAGE {:02}", profile.current_stage + 1);

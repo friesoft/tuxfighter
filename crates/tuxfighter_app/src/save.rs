@@ -862,10 +862,19 @@ impl SaveProfile {
         newly
     }
 
-    /// Returns a crisp, motivating "Next Reward" goal string for the Title screen!
+    /// Number of campaign stages (out of 15 Core Nodes) cleared with at least 1 star.
+    pub fn nodes_liberated(&self) -> usize {
+        (0..15).filter(|&i| self.stars_for_stage(i) > 0).count()
+    }
+
+    /// Returns a crisp, motivating "Next Goal" string spanning Hats, Campaign Acts, Scarves,
+    /// Heroes, Endless Overdrive, and 45-Star mastery!
     pub fn next_unlock_goal(&self, is_de: bool) -> String {
         let kills = self.lifetime_enemies_defeated;
         let stars = self.total_stars();
+        let liberated = self.nodes_liberated();
+        let endless_depth = self.highest_endless_stage.saturating_sub(15);
+
         if kills < 15 {
             if is_de {
                 format!("NÄCHSTE BELOHNUNG: Coole Sonnenbrille ({kills}/15 Gegner)")
@@ -896,10 +905,89 @@ impl SaveProfile {
             } else {
                 format!("NEXT UNLOCK: Royal Crown Tux ({stars}/6 Stars)")
             }
+        } else if self.stars_for_stage(2) == 0 {
+            if is_de {
+                format!("AKT I ZIEL: Befreie S03 ({liberated}/15 Core Nodes)")
+            } else {
+                format!("ACT I GOAL: Liberate S03 ({liberated}/15 Core Nodes)")
+            }
+        } else if self.stars_for_stage(5) == 0 {
+            if is_de {
+                format!("AKT II ZIEL: Stoppe S06 ({liberated}/15 Core Nodes)")
+            } else {
+                format!("ACT II GOAL: Stop S06 Breach ({liberated}/15 Core Nodes)")
+            }
+        } else if stars < 12 {
+            if is_de {
+                format!("SCHAL-ZIEL: Crimson Root ({stars}/12 Sterne · {liberated}/15 Nodes)")
+            } else {
+                format!("SCARF GOAL: Crimson Root ({stars}/12 Stars · {liberated}/15 Nodes)")
+            }
+        } else if self.stars_for_stage(8) == 0 {
+            if is_de {
+                format!("AKT III ZIEL: Reinige S09 ({liberated}/15 Core Nodes)")
+            } else {
+                format!("ACT III GOAL: Purge S09 ({liberated}/15 Core Nodes)")
+            }
+        } else if self.unlocked_heroes.len() < 6 && self.total_commits < 1200 {
+            let have = self.unlocked_heroes.len();
+            if is_de {
+                format!(
+                    "TEAM-ZIEL: Neuer Hero ({have}/6 · {} Coins · {liberated}/15 Nodes)",
+                    self.total_commits
+                )
+            } else {
+                format!(
+                    "SQUAD GOAL: Unlock Hero ({have}/6 · {} Coins · {liberated}/15 Nodes)",
+                    self.total_commits
+                )
+            }
+        } else if stars < 18 {
+            if is_de {
+                format!("SCHAL-ZIEL: Royal Arch ({stars}/18 Sterne · {liberated}/15 Nodes)")
+            } else {
+                format!("SCARF GOAL: Royal Arch ({stars}/18 Stars · {liberated}/15 Nodes)")
+            }
+        } else if self.stars_for_stage(11) == 0 {
+            if is_de {
+                format!("AKT IV ZIEL: Brich S12 ({liberated}/15 Core Nodes)")
+            } else {
+                format!("ACT IV GOAL: Shatter S12 ({liberated}/15 Core Nodes)")
+            }
+        } else if self.stars_for_stage(14) == 0 || liberated < 15 {
+            if is_de {
+                format!("FINALE: Besiege Cloud Hydra S15 ({liberated}/15 Core Nodes)")
+            } else {
+                format!("FINALE: Defeat Cloud Hydra S15 ({liberated}/15 Core Nodes)")
+            }
+        } else if endless_depth < 5 {
+            if is_de {
+                format!("ENDLESS ZIEL: Tiefe {endless_depth}/5 · {stars}/45 Sterne")
+            } else {
+                format!("ENDLESS GOAL: Depth {endless_depth}/5 · {stars}/45 Stars")
+            }
+        } else if endless_depth < 10 {
+            if is_de {
+                format!("ENDLESS ZIEL: Tiefe {endless_depth}/10 · {stars}/45 Sterne")
+            } else {
+                format!("ENDLESS GOAL: Depth {endless_depth}/10 · {stars}/45 Stars")
+            }
+        } else if endless_depth < 20 {
+            if is_de {
+                format!("APEX ZIEL: Endless Tiefe {endless_depth}/20 · {stars}/45 Sterne")
+            } else {
+                format!("APEX GOAL: Endless Depth {endless_depth}/20 · {stars}/45 Stars")
+            }
+        } else if stars < 45 {
+            if is_de {
+                format!("MEISTER-ZIEL: Gold-Sterne {stars}/45 · Tiefe {endless_depth}")
+            } else {
+                format!("MASTERY GOAL: Gold Stars {stars}/45 · Depth {endless_depth}")
+            }
         } else if is_de {
-            format!("ALLE HÜTE FREIGESCHALTET! ({stars} Sterne · {kills} Gegner)")
+            format!("SYSTEM FREI & GEMEISTERT! (45/45 Sterne · Endless {endless_depth})")
         } else {
-            format!("ALL HATS UNLOCKED! ({stars} Stars · {kills} Enemies)")
+            format!("SYSTEM FREE & MASTERED! (45/45 Stars · Endless {endless_depth})")
         }
     }
 }
@@ -1341,5 +1429,45 @@ mod tests {
         let parsed: SaveProfile = serde_json::from_value(val).expect("deserialize legacy");
         assert!(parsed.player_name.is_empty());
         assert!(parsed.run_history.is_empty());
+    }
+
+    #[test]
+    fn next_unlock_goal_progresses_through_hats_campaign_and_endless() {
+        let mut p = SaveProfile::default();
+        p.stage_stars.resize(15, 0);
+        assert!(p.next_unlock_goal(false).contains("Cool Shades"));
+
+        p.lifetime_enemies_defeated = 20;
+        assert!(p.next_unlock_goal(false).contains("Wizard Hat"));
+
+        p.stage_stars[0] = 3;
+        assert!(p.next_unlock_goal(false).contains("Viking Helmet"));
+
+        p.lifetime_enemies_defeated = 60;
+        p.stage_stars[1] = 3;
+        assert!(p.next_unlock_goal(false).contains("ACT I GOAL"));
+        assert_eq!(p.nodes_liberated(), 2);
+
+        p.stage_stars[2] = 3;
+        assert!(p.next_unlock_goal(false).contains("ACT II GOAL"));
+
+        p.stage_stars[5] = 3;
+        assert!(p.next_unlock_goal(false).contains("ACT III GOAL"));
+
+        // Clear all 15 stages with 2 stars each (30 stars) and verify Endless goal appears!
+        p.stage_stars.fill(2);
+        p.total_commits = 2000;
+        assert_eq!(p.nodes_liberated(), 15);
+        assert!(p.next_unlock_goal(false).contains("ENDLESS GOAL"));
+
+        // Push Endless depth to 20 and max all 45 stars!
+        p.highest_endless_stage = 35;
+        assert!(p.next_unlock_goal(false).contains("MASTERY GOAL"));
+        p.stage_stars.fill(3);
+        assert!(p.next_unlock_goal(false).contains("SYSTEM FREE & MASTERED"));
+        assert!(
+            p.next_unlock_goal(true)
+                .contains("SYSTEM FREI & GEMEISTERT")
+        );
     }
 }

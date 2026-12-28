@@ -782,8 +782,18 @@ pub fn update_hud_status(
     }
 
     if let Ok(mut text) = stage_badge_q.single_mut() {
+        let lv = director.enemy_level;
         if director.boss_spawned {
-            **text = "BOSS".to_string();
+            **text = if lv >= 2 {
+                format!("BOSS · LV.{lv}")
+            } else {
+                "BOSS".to_string()
+            };
+        } else if lv >= 2 {
+            **text = format!(
+                "W{}/{} · LV.{lv}",
+                director.current_wave, director.total_waves
+            );
         } else {
             **text = format!("W{}/{}", director.current_wave, director.total_waves);
         }
@@ -870,6 +880,7 @@ pub struct HudTitleRes<'w> {
     wheel: Res<'w, DistroWheelModal>,
     showroom: Res<'w, ShowroomModal>,
     active_lang: Res<'w, ActiveLanguage>,
+    profile: Res<'w, crate::save::SaveProfile>,
     stats: Res<'w, MatchStats>,
     garrison: Res<'w, DefenseGarrison>,
     powerups: Res<'w, ActivePowerUps>,
@@ -942,11 +953,25 @@ pub fn update_weapon_and_title_ui(
         };
     }
     if is_title && let Ok(mut t) = title_stage_q.single_mut() {
-        let trimmed = res.stats.stage_name.trim();
-        if trimmed.starts_with("Stage ") || trimmed.starts_with("Endless") {
-            **t = trimmed.to_string();
+        let stage_1 = res.stats.level_index.max(1);
+        let liberated = res.profile.nodes_liberated();
+        let is_de = res.active_lang.is_de();
+        if liberated >= 15 {
+            **t = if is_de {
+                format!("SYSTEM FREI (15/15) · Stage {stage_1:02}")
+            } else {
+                format!("SYSTEM FREE (15/15) · Stage {stage_1:02}")
+            };
         } else {
-            **t = format!("Stage {:02}: {}", res.stats.level_index.max(1), trimmed);
+            let act = tuxfighter_sim::level::campaign_act_for_stage(stage_1);
+            let act_word = if is_de { "AKT" } else { "ACT" };
+            let trimmed = res.stats.stage_name.trim();
+            let stage_label = if trimmed.starts_with("Stage ") || trimmed.starts_with("Endless") {
+                trimmed.to_string()
+            } else {
+                format!("Stage {stage_1:02}: {trimmed}")
+            };
+            **t = format!("{act_word} {} ({liberated}/15) · {stage_label}", act.roman);
         }
     }
 

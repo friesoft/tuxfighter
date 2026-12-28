@@ -179,6 +179,63 @@ impl LevelDef {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CampaignActInfo {
+    pub act_number: u8,
+    pub roman: &'static str,
+    pub sector_name: &'static str,
+    pub mission_goal: &'static str,
+    pub final_stage: usize,
+}
+
+/// Returns the overarching Campaign Act & mission objective for a 1-based stage index.
+pub fn campaign_act_for_stage(stage_1based: usize) -> CampaignActInfo {
+    match stage_1based {
+        0..=3 => CampaignActInfo {
+            act_number: 1,
+            roman: "I",
+            sector_name: "Boot Highway",
+            mission_goal: "Break the Perimeter Lock",
+            final_stage: 3,
+        },
+        4..=6 => CampaignActInfo {
+            act_number: 2,
+            roman: "II",
+            sector_name: "Cryo Data Center",
+            mission_goal: "Stop the Supply-Chain Breach",
+            final_stage: 6,
+        },
+        7..=9 => CampaignActInfo {
+            act_number: 3,
+            roman: "III",
+            sector_name: "Neon Mainframe",
+            mission_goal: "Purge the Memory Corruptors",
+            final_stage: 9,
+        },
+        10..=12 => CampaignActInfo {
+            act_number: 4,
+            roman: "IV",
+            sector_name: "Container Dockyard",
+            mission_goal: "Shatter the Walled Garden",
+            final_stage: 12,
+        },
+        13..=15 => CampaignActInfo {
+            act_number: 5,
+            roman: "V",
+            sector_name: "Quantum Citadel",
+            mission_goal: "Defeat the Cloud Hydra & Free the System",
+            final_stage: 15,
+        },
+        _ => CampaignActInfo {
+            act_number: 6,
+            roman: "∞",
+            sector_name: "Endless Overdrive",
+            mission_goal: "Defend the Liberated Network Against Apex Ranks",
+            final_stage: 15,
+        },
+    }
+}
+
 /// Spawns all entities for a stage into the simulation world.
 #[allow(clippy::too_many_arguments)]
 pub fn spawn_level(
@@ -220,9 +277,34 @@ pub fn spawn_level(
     let base_hp_scale = match level_index_1based {
         1 => 0.68,
         2 => 0.92,
-        n => 1.12 + (n.saturating_sub(3) as f32) * 0.22,
+        3 => 1.15,
+        n => {
+            let d = (n - 3) as f32;
+            1.15 + d * 0.28 + d * d * 0.032
+        }
     };
     let enemy_hp_scale = base_hp_scale * upgrades.enemy_hp_mult();
+    let enemy_level = crate::components::SwarmUnit::base_enemy_level_for_stage(level_index_1based);
+    stats.last_advisory = Some(if level_index_1based >= 16 {
+        format!(
+            "ENDLESS STAGE {:02} · Apex Enemies LV.{}!",
+            level_index_1based, enemy_level
+        )
+    } else {
+        let act = campaign_act_for_stage(level_index_1based);
+        if enemy_level >= 2 {
+            format!(
+                "ACT {} ({:02}/15): {} · Enemies LV.{} (ARMORED!)",
+                act.roman, level_index_1based, act.mission_goal, enemy_level
+            )
+        } else {
+            format!(
+                "ACT {} ({:02}/15): {}",
+                act.roman, level_index_1based, act.mission_goal
+            )
+        }
+    });
+    stats.advisory_timer = 3.4;
     *director = WaveDirector {
         active: true,
         stage_index: level_index_1based,
@@ -251,6 +333,7 @@ pub fn spawn_level(
         regresshion_timer: (level.regresshion_interval * 0.90).clamp(22.0, 32.0),
         regresshion_interval: (level.regresshion_interval * 0.90).clamp(24.0, 34.0),
         enemy_hp_scale,
+        enemy_level,
         boss_kind: BossKind::for_stage(level_index_1based),
         boss_modifier: level.boss_modifier,
         boss_timer: 9.5,

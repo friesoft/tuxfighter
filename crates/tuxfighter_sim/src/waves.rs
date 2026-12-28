@@ -64,10 +64,21 @@ pub fn spawn_enemy_waves(
     if director.active {
         let horizon_pos = Vec2::new(0.0, config.enemy_base_z);
         let max_active_enemies = (12 + director.stage_index.min(10)).clamp(14, 22);
+        let weapon_adapt_mult = if director.stage_index >= 5 {
+            1.0 + (garrison.weapon.tier().saturating_sub(2) as f32 * 0.07).min(0.28)
+        } else {
+            1.0
+        };
         let wave_hp_mult = match director.current_wave {
             1 => director.enemy_hp_scale * 0.72,
             2 => director.enemy_hp_scale * 0.92,
             w => director.enemy_hp_scale * (1.04 + (w.saturating_sub(3) as f32) * 0.16),
+        } * weapon_adapt_mult;
+        let base_lv = director.enemy_level.max(1);
+        let promo_bonus = if director.stage_index >= 3 && director.current_wave >= 3 {
+            1_u8
+        } else {
+            0_u8
         };
 
         if !director.boss_spawned {
@@ -114,7 +125,11 @@ pub fn spawn_enemy_waves(
 
                     let wave_num = director.current_wave;
                     let total = director.total_waves;
-                    let headline = format!("WAVE {wave_num}/{total} — Heavy Hostiles Pushing!");
+                    let headline = if base_lv >= 2 {
+                        format!("WAVE {wave_num}/{total} · LV.{base_lv} — Heavy Hostiles Pushing!")
+                    } else {
+                        format!("WAVE {wave_num}/{total} — Heavy Hostiles Pushing!")
+                    };
                     stats.last_advisory = Some(headline);
                     stats.advisory_timer = 2.6;
 
@@ -152,6 +167,7 @@ pub fn spawn_enemy_waves(
                             horizon_pos,
                             big_kind,
                             wave_hp_mult * 1.15,
+                            base_lv.saturating_add(promo_bonus).min(12),
                             config,
                             &mut rng.0,
                         );
@@ -177,6 +193,7 @@ pub fn spawn_enemy_waves(
 
                     let mut boss_unit =
                         SwarmUnit::spawn_stats(Team::Enemy, UnitKind::Boss(boss_kind), false, 0.0);
+                    boss_unit.level = base_lv;
                     boss_unit.hp = boss_hp;
                     boss_unit.max_hp = boss_hp;
                     let spd = boss_unit.speed;
@@ -260,12 +277,20 @@ pub fn spawn_enemy_waves(
                                 } else {
                                     (UnitKind::TelemetryDrone, EnemyAiRole::Artillery)
                                 };
+                                let unit_lv = if is_front {
+                                    base_lv.saturating_add(promo_bonus).min(12)
+                                } else if director.stage_index >= 7 && i % 4 == 0 {
+                                    base_lv.saturating_add(1).min(12)
+                                } else {
+                                    base_lv
+                                };
                                 spawn_formation_enemy(
                                     &mut commands,
                                     Vec2::new(x, z),
                                     kind,
                                     role,
                                     wave_hp_mult,
+                                    unit_lv,
                                     config,
                                     &mut rng.0,
                                 );
@@ -295,12 +320,18 @@ pub fn spawn_enemy_waves(
                                 } else {
                                     UnitKind::TelemetryDrone
                                 };
+                                let unit_lv = if director.stage_index >= 7 && i % 4 == 0 {
+                                    base_lv.saturating_add(1).min(12)
+                                } else {
+                                    base_lv
+                                };
                                 spawn_formation_enemy(
                                     &mut commands,
                                     Vec2::new(x, z),
                                     kind,
                                     EnemyAiRole::Flanker,
                                     wave_hp_mult,
+                                    unit_lv,
                                     config,
                                     &mut rng.0,
                                 );
@@ -331,12 +362,18 @@ pub fn spawn_enemy_waves(
                                 } else {
                                     UnitKind::TelemetryDrone
                                 };
+                                let unit_lv = if director.stage_index >= 7 && i % 4 == 0 {
+                                    base_lv.saturating_add(1).min(12)
+                                } else {
+                                    base_lv
+                                };
                                 spawn_formation_enemy(
                                     &mut commands,
                                     Vec2::new(x, z),
                                     kind,
                                     EnemyAiRole::Skirmisher,
                                     wave_hp_mult,
+                                    unit_lv,
                                     config,
                                     &mut rng.0,
                                 );
@@ -374,6 +411,7 @@ pub fn spawn_enemy_waves(
                         horizon_pos,
                         heavy_kind,
                         wave_hp_mult * 1.1,
+                        base_lv.saturating_add(promo_bonus).min(12),
                         config,
                         &mut rng.0,
                     );
@@ -400,6 +438,7 @@ pub fn spawn_enemy_waves(
                         horizon_pos,
                         kind,
                         wave_hp_mult,
+                        base_lv,
                         config,
                         &mut rng.0,
                     );
@@ -451,6 +490,7 @@ pub fn spawn_enemy_waves(
                         horizon_pos,
                         kind,
                         wave_hp_mult,
+                        base_lv.saturating_add(promo_bonus).min(12),
                         config,
                         &mut rng.0,
                     );
@@ -478,6 +518,7 @@ pub fn spawn_enemy_waves(
                         horizon_pos,
                         UnitKind::TelemetryDrone,
                         wave_hp_mult,
+                        base_lv,
                         config,
                         &mut rng.0,
                     );
@@ -521,6 +562,7 @@ pub fn spawn_enemy_waves(
                 base_pos.current,
                 kind,
                 1.0,
+                1,
                 config,
                 &mut rng.0,
             );
@@ -550,6 +592,7 @@ pub fn spawn_enemy_waves(
                 base_pos.current,
                 kind,
                 1.0,
+                1,
                 config,
                 &mut rng.0,
             );
@@ -576,6 +619,7 @@ pub fn spawn_enemy_waves(
                 base_pos.current,
                 UnitKind::TelemetryDrone,
                 1.0,
+                1,
                 config,
                 &mut rng.0,
             );
@@ -679,19 +723,20 @@ fn trigger_boss_modifier(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn spawn_formation_enemy(
     commands: &mut Commands,
     raw_pos: Vec2,
     kind: UnitKind,
     role: EnemyAiRole,
     hp_scale: f32,
+    enemy_level: u8,
     config: &SimConfig,
     rng: &mut rand_chacha::ChaCha8Rng,
 ) {
     let phase = rng.random_range(0.0..std::f32::consts::TAU);
     let mut unit = SwarmUnit::spawn_stats(Team::Enemy, kind, false, phase);
-    unit.hp *= hp_scale;
-    unit.max_hp *= hp_scale;
+    unit.apply_enemy_level(enemy_level, hp_scale);
 
     let max_x = (config.lane_half_width - unit.radius - 0.85).max(1.2);
     let pos = Vec2::new(raw_pos.x.clamp(-max_x, max_x), raw_pos.y);
@@ -714,6 +759,7 @@ fn spawn_scaled_enemy(
     horizon_pos: Vec2,
     kind: UnitKind,
     hp_scale: f32,
+    enemy_level: u8,
     config: &SimConfig,
     rng: &mut rand_chacha::ChaCha8Rng,
 ) {
@@ -728,7 +774,16 @@ fn spawn_scaled_enemy(
         UnitKind::Root2ShellElite => EnemyAiRole::Artillery,
         _ => EnemyAiRole::Vanguard,
     };
-    spawn_formation_enemy(commands, pos, kind, role, hp_scale, config, rng);
+    spawn_formation_enemy(
+        commands,
+        pos,
+        kind,
+        role,
+        hp_scale,
+        enemy_level,
+        config,
+        rng,
+    );
 }
 
 /// Spawns and resolves telegraphed, dodgeable Boss Hazard Zones on the player's lane!
@@ -752,11 +807,18 @@ pub fn tick_boss_hazard_zones(
     // 1. Distinct Stage Boss mechanics + telegraphed crimson strike ring while Boss is alive!
     if director.active && director.boss_spawned && !director.boss_defeated {
         let boss_style = director.stage_index % 3;
+        let cadence_mult = if director.enemy_level >= 5 {
+            0.78
+        } else if director.enemy_level >= 3 {
+            0.88
+        } else {
+            1.0
+        };
         director.boss_shield_timer -= dt;
 
         // Style 1 (Stage 1, 4, 7, 10): Boss Shield Core — burst through to trigger stagger damage!
         if boss_style == 1 && director.boss_shield_hp <= 0.0 && director.boss_shield_timer <= 0.0 {
-            director.boss_shield_timer = 11.5;
+            director.boss_shield_timer = 11.5 * cadence_mult;
             let shield = (240.0 + director.stage_index as f32 * 45.0) * director.enemy_hp_scale;
             director.boss_shield_hp = shield;
             director.boss_shield_max = shield;
@@ -767,7 +829,7 @@ pub fn tick_boss_hazard_zones(
 
         // Style 2 (Stage 2, 5, 8): Rolling Bowling Bombs with clear dodge lanes!
         if boss_style == 2 && director.boss_shield_timer <= 0.0 {
-            director.boss_shield_timer = 5.4;
+            director.boss_shield_timer = 5.4 * cadence_mult;
             let gap_x = player_x.clamp(-config.lane_half_width + 2.5, config.lane_half_width - 2.5);
             for offset in [-3.4_f32, 3.4] {
                 let bx = (gap_x + offset)
@@ -817,7 +879,7 @@ pub fn tick_boss_hazard_zones(
 
         director.juggernaut_timer -= dt;
         if director.juggernaut_timer <= 0.0 && zones_q.iter().len() < 2 {
-            director.juggernaut_timer = 5.2;
+            director.juggernaut_timer = 5.2 * cadence_mult;
             let clamped_x =
                 player_x.clamp(-config.lane_half_width + 2.4, config.lane_half_width - 2.4);
             commands.spawn((
