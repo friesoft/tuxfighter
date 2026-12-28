@@ -219,6 +219,28 @@ pub struct RotatingOrnament {
 pub struct RelayCoreVisual;
 
 #[derive(Component)]
+pub struct RelayHaloVisual;
+
+#[derive(Component)]
+pub struct RelayHpBarRoot;
+
+#[derive(Component)]
+pub struct RelayHpFillVisual {
+    pub half_width: f32,
+}
+
+#[derive(Component)]
+pub struct RelaySignVisual {
+    pub cached_key: String,
+}
+
+#[derive(Component)]
+pub struct OverclockedBoltVisual;
+
+#[derive(Component)]
+pub struct BoltOuterGlow;
+
+#[derive(Component)]
 pub struct DefenderShieldVisual;
 
 #[derive(Component)]

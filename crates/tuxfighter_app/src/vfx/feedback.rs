@@ -226,7 +226,44 @@ pub fn spawn_feedback_vfx(
                     &mut budget,
                 );
             }
-            SimFeedback::RelayCaptured { pos } | SimFeedback::CveNeutralized { pos } => {
+            SimFeedback::RelayCaptured { pos } => {
+                shake.add_trauma(0.36);
+                spawn_floating_popup(
+                    &mut commands,
+                    *pos,
+                    "TURRET ONLINE!",
+                    Color::srgb(0.35, 0.96, 1.0),
+                    &mut popup_budget,
+                );
+                spawn_ring(
+                    &mut commands,
+                    &assets.ring_mesh,
+                    assets.mat_cyan.clone(),
+                    *pos,
+                    0.50,
+                    4.4,
+                    1.2,
+                );
+                spawn_ring(
+                    &mut commands,
+                    &assets.ring_mesh,
+                    assets.mat_gold.clone(),
+                    *pos,
+                    0.36,
+                    3.2,
+                    2.2,
+                );
+                spawn_burst(
+                    &mut commands,
+                    &assets.spark_mesh,
+                    assets.mat_gold.clone(),
+                    *pos,
+                    14,
+                    7.6,
+                    &mut budget,
+                );
+            }
+            SimFeedback::CveNeutralized { pos } => {
                 shake.add_trauma(0.32);
                 spawn_ring(
                     &mut commands,
@@ -299,6 +336,13 @@ pub fn spawn_feedback_vfx(
             }
             SimFeedback::DefenderDeployed { pos } => {
                 // Heroic cyan landing shockwave + gold celebration sparks when a new Defender drops in!
+                spawn_floating_popup(
+                    &mut commands,
+                    *pos,
+                    "+1 TUX",
+                    Color::srgb(0.42, 0.96, 1.0),
+                    &mut popup_budget,
+                );
                 spawn_ring(
                     &mut commands,
                     &assets.ring_mesh,
@@ -1110,6 +1154,24 @@ pub fn spawn_feedback_vfx(
                 }
             }
             SimFeedback::BoltOverclocked { pos } => {
+                spawn_flash_orb(
+                    &mut commands,
+                    &assets.flash_orb_mesh,
+                    assets.mat_cyan.clone(),
+                    Vec3::new(pos.x, 0.88, pos.y),
+                    0.10,
+                    0.25,
+                    0.70,
+                );
+                spawn_burst(
+                    &mut commands,
+                    &assets.spark_mesh,
+                    assets.mat_gold.clone(),
+                    *pos,
+                    3,
+                    5.4,
+                    &mut budget,
+                );
                 spawn_burst(
                     &mut commands,
                     &assets.spark_mesh,
@@ -1117,6 +1179,53 @@ pub fn spawn_feedback_vfx(
                     *pos,
                     3,
                     4.8,
+                    &mut budget,
+                );
+            }
+            SimFeedback::RelayTurretFired { from, .. } => {
+                spawn_flash_orb(
+                    &mut commands,
+                    &assets.flash_orb_mesh,
+                    assets.mat_cyan.clone(),
+                    Vec3::new(from.x, 2.6, from.y),
+                    0.12,
+                    0.28,
+                    0.78,
+                );
+                spawn_burst(
+                    &mut commands,
+                    &assets.spark_mesh,
+                    assets.mat_cyan.clone(),
+                    *from,
+                    4,
+                    5.2,
+                    &mut budget,
+                );
+            }
+            SimFeedback::RelaySupplyDrop { pos, commits } => {
+                spawn_floating_popup(
+                    &mut commands,
+                    *pos,
+                    &format!("+{commits}c +ULT"),
+                    Color::srgb(1.0, 0.88, 0.30),
+                    &mut popup_budget,
+                );
+                spawn_ring(
+                    &mut commands,
+                    &assets.ring_mesh,
+                    assets.mat_gold.clone(),
+                    *pos,
+                    0.48,
+                    3.2,
+                    1.6,
+                );
+                spawn_burst(
+                    &mut commands,
+                    &assets.spark_mesh,
+                    assets.mat_gold.clone(),
+                    *pos,
+                    8,
+                    6.2,
                     &mut budget,
                 );
             }

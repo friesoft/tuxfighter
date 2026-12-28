@@ -349,6 +349,8 @@ pub fn spawn_level(
                 max_hp: relay.max_hp * 1.4,
                 radius: 1.05,
                 spawn_timer: 5.5,
+                fire_timer: 0.55,
+                hit_timer: 0.0,
             },
             SimPosition::new(Vec2::new(relay.pos[0], relay.pos[1])),
         ));

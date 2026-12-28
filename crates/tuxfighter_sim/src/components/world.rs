@@ -197,6 +197,8 @@ pub struct CaptureRelay {
     pub max_hp: f32,
     pub radius: f32,
     pub spawn_timer: f32,
+    pub fire_timer: f32,
+    pub hit_timer: f32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]

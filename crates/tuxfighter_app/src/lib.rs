@@ -121,6 +121,7 @@ impl Plugin for TuxFighterAppPlugin {
                     render::animate_scrolling_world,
                     render::sync_dynamic_materials,
                     render::sync_unit_hp_bars,
+                    render::sync_relay_and_overclock_visuals,
                     render::sync_boss_hazard_visuals,
                     render::sync_squad_shield_dome,
                     render::sync_tux_scarf_material,

@@ -40,7 +40,7 @@ pub struct CombatRes<'w> {
 pub fn resolve_combat_and_victory(
     mut commands: Commands,
     mut res: CombatRes,
-    launcher_q: Query<&PlayerLauncher>,
+    mut launcher_q: Query<&mut PlayerLauncher>,
     mut projectiles_q: Query<(Entity, &mut Projectile, &SimPosition, &mut SimVelocity)>,
     mut units_q: Query<
         (Entity, &mut SwarmUnit, &mut SimPosition),
@@ -365,6 +365,7 @@ pub fn resolve_combat_and_victory(
                 }
                 if segment_circle_hit(p0, p1, rpos.current, relay.radius + bolt.radius + 0.2) {
                     relay.hp -= bolt.damage * 1.4;
+                    relay.hit_timer = 0.14;
                     feedback.write(SimFeedback::ProjectileHit {
                         pos: rpos.current,
                         positive: true,
@@ -739,9 +740,16 @@ pub fn resolve_combat_and_victory(
         }
     }
 
-    // 3. Intermediate Capture Relays: capturing adds +3 Tuxes to the unified Squad and periodically
-    //    reinforces +1 Tux!
+    // 3. Intermediate Capture Relays: capturing converts them into friendly Auto-Laser Turrets that
+    //    fire piercing overclocked bolts at enemies and periodically reinforce (+1 Tux) or drop
+    //    bonus Coins + Ultimate charge when the squad is already at max capacity (99)!
+    let relay_fire_interval = if endless.has_mutator(StageMutator::RelayRush) {
+        0.48
+    } else {
+        0.68
+    };
     for (mut relay, relay_pos) in &mut relays_q {
+        relay.hit_timer = (relay.hit_timer - dt).max(0.0);
         if relay.owner == Team::Enemy {
             for (_, mut unit, pos) in &mut units_q {
                 if unit.team != Team::Friendly || unit.hp <= 0.0 {
@@ -750,6 +758,7 @@ pub fn resolve_combat_and_victory(
                 let reach = relay.radius + unit.radius + 0.25;
                 if pos.current.distance_squared(relay_pos.current) <= reach * reach {
                     relay.hp -= unit.effective_dps() * dt * 2.4;
+                    relay.hit_timer = 0.14;
                     unit.hp -= 12.0 * dt;
                 }
             }
@@ -757,23 +766,107 @@ pub fn resolve_combat_and_victory(
                 relay.owner = Team::Friendly;
                 relay.hp = relay.max_hp;
                 relay.spawn_timer = relay_spawn_interval;
+                relay.fire_timer = 0.35;
+                relay.hit_timer = 0.25;
                 stats.relays_captured += 1;
-                stats.commits_earned += 35;
-                garrison.active_count = (garrison.active_count + 3).min(garrison.max_slots);
-                stats.last_advisory = Some("RELAY CAPTURED! +3 Tuxes joined Squad!".to_string());
+
+                let room = garrison.max_slots.saturating_sub(garrison.active_count);
+                let added = 3_usize.min(room);
+                let overflow = 3 - added;
+                garrison.active_count += added;
+                stats.commits_earned += 35 + (overflow as u32) * 15;
+                if overflow > 0
+                    && let Ok(mut launcher) = launcher_q.single_mut()
+                {
+                    launcher.ultimate_charge = (launcher.ultimate_charge + (overflow as f32) * 6.0)
+                        .min(launcher.ultimate_max);
+                }
+
+                stats.last_advisory = Some("TURRET CAPTURED! Auto-Laser Online!".to_string());
                 stats.advisory_timer = 2.4;
                 feedback.write(SimFeedback::RelayCaptured {
                     pos: relay_pos.current,
                 });
             }
         } else {
+            relay.fire_timer -= dt;
+            if relay.fire_timer <= 0.0 {
+                relay.fire_timer = relay_fire_interval;
+                let max_range_sq = 24.0 * 24.0;
+                let mut best_target: Option<(f32, f32, Vec2)> = None;
+                for (_, unit, epos) in &units_q {
+                    if unit.team != Team::Enemy || unit.hp <= 0.0 {
+                        continue;
+                    }
+                    let d_sq = epos.current.distance_squared(relay_pos.current);
+                    if d_sq > max_range_sq {
+                        continue;
+                    }
+                    let better = best_target.is_none_or(|(best_y, best_d_sq, _)| {
+                        epos.current.y > best_y + 0.5
+                            || ((epos.current.y - best_y).abs() <= 0.5 && d_sq < best_d_sq)
+                    });
+                    if better {
+                        best_target = Some((epos.current.y, d_sq, epos.current));
+                    }
+                }
+                if let Some((_, _, target_pos)) = best_target {
+                    let dir = (target_pos - relay_pos.current).normalize_or_zero();
+                    if dir.length_squared() > 0.1 {
+                        let speed = 44.0;
+                        commands.spawn((
+                            Projectile {
+                                weapon: crate::components::WeaponKind::GccRailgun,
+                                damage: 26.0 * (1.0 + stats.level_index as f32 * 0.10),
+                                radius: 0.34,
+                                speed,
+                                hardened: true,
+                                memory_safe: false,
+                                giant: false,
+                                ferris_bolt: false,
+                                pierce_left: 1,
+                                splash_radius: 0.0,
+                                hit_entities: Vec::new(),
+                                lifetime: 1.2,
+                                from_teamup: false,
+                                bounces_left: 0,
+                                cryo: false,
+                                chain_lightning: false,
+                                overdrive_rainbow: true,
+                                overclocked: true,
+                            },
+                            SimPosition::new(relay_pos.current + dir * 0.85),
+                            SimVelocity(dir * speed),
+                        ));
+                        relay.hit_timer = 0.16;
+                        feedback.write(SimFeedback::RelayTurretFired {
+                            from: relay_pos.current,
+                            to: target_pos,
+                        });
+                    }
+                }
+            }
+
             relay.spawn_timer -= dt;
             if relay.spawn_timer <= 0.0 {
                 relay.spawn_timer = relay_spawn_interval;
                 if garrison.active_count < garrison.max_slots {
                     garrison.active_count += 1;
+                    relay.hit_timer = 0.20;
                     feedback.write(SimFeedback::DefenderDeployed {
                         pos: relay_pos.current,
+                    });
+                } else {
+                    let bonus_commits = 15_u32;
+                    stats.commits_earned = stats.commits_earned.saturating_add(bonus_commits);
+                    if let Ok(mut launcher) = launcher_q.single_mut() {
+                        launcher.ultimate_charge =
+                            (launcher.ultimate_charge + 8.0).min(launcher.ultimate_max);
+                    }
+                    relay.hit_timer = 0.22;
+                    feedback.write(SimFeedback::RelaySupplyDrop {
+                        pos: relay_pos.current,
+                        commits: bonus_commits,
                     });
                 }
             }

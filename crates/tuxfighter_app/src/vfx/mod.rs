@@ -449,10 +449,14 @@ pub fn emit_projectile_trails(
         if budget == 0 {
             return;
         }
-        let (mat, scale) = match bolt.weapon {
-            WeaponKind::RmRfPlasma => (assets.mat_orange_fire.clone(), Vec3::splat(0.62)),
-            WeaponKind::GccRailgun => (assets.mat_gold.clone(), Vec3::new(0.36, 0.36, 1.05)),
-            _ => continue,
+        let (mat, scale) = if bolt.overclocked {
+            (assets.mat_gold.clone(), Vec3::new(0.42, 0.42, 1.15))
+        } else {
+            match bolt.weapon {
+                WeaponKind::RmRfPlasma => (assets.mat_orange_fire.clone(), Vec3::splat(0.62)),
+                WeaponKind::GccRailgun => (assets.mat_gold.clone(), Vec3::new(0.36, 0.36, 1.05)),
+                _ => continue,
+            }
         };
         budget -= 1;
         commands.spawn((

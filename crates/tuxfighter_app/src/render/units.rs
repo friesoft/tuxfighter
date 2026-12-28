@@ -9,12 +9,13 @@ use tuxfighter_sim::heroes::HeroLoadout;
 
 use super::animations::GltfScenePending;
 use super::assets::{
-    BaseVisualAttached, BattleRenderAssets, CrateVisualAttached, CursedCrateVisualAttached,
-    DefenderShieldVisual, DefenderVisualAttached, ForkBombTargetRing, ForkBombVisualAttached,
-    GatePaneVisual, GateSignVisual, GateVisualAttached, GearVisualAttached, MonolithHpFillVisual,
-    ObstacleHpFillVisual, ObstacleVisualAttached, ProjectileVisualAttached, RelayCoreVisual,
-    RelayVisualAttached, RotatingOrnament, SpawnPopAnim, SpeedPadVisualAttached, UnitHpFillVisual,
-    UnitVisualAttached, WeaponCrateVisualAttached,
+    BaseVisualAttached, BattleRenderAssets, BoltOuterGlow, CrateVisualAttached,
+    CursedCrateVisualAttached, DefenderShieldVisual, DefenderVisualAttached, ForkBombTargetRing,
+    ForkBombVisualAttached, GatePaneVisual, GateSignVisual, GateVisualAttached, GearVisualAttached,
+    MonolithHpFillVisual, ObstacleHpFillVisual, ObstacleVisualAttached, OverclockedBoltVisual,
+    ProjectileVisualAttached, RelayCoreVisual, RelayHaloVisual, RelayHpBarRoot, RelayHpFillVisual,
+    RelaySignVisual, RelayVisualAttached, RotatingOrnament, SpawnPopAnim, SpeedPadVisualAttached,
+    UnitHpFillVisual, UnitVisualAttached, WeaponCrateVisualAttached,
 };
 use super::gltf_assets::{GltfModelLibrary, is_flying_unit};
 use crate::textures::make_gate_banner_texture;
@@ -396,20 +397,72 @@ pub fn attach_sim_visuals(
             0.05,
             pad.half_extents.y * 2.0,
         ));
-        commands.entity(entity).try_insert((
-            SpeedPadVisualAttached,
-            Mesh3d(strip),
-            MeshMaterial3d(assets.mat_speed_pad.clone()),
-            Transform::from_xyz(pos.current.x, 0.04, pos.current.y),
-        ));
+        let rail_mesh = meshes.add(Cuboid::new(0.14, 0.16, pad.half_extents.y * 2.0));
+        let sign_mesh = meshes.add(Rectangle::new((pad.half_extents.x * 2.0).max(2.2), 0.72));
+        let (_, sign_mat) = get_or_create_gate_sign_material(
+            &mut assets,
+            &mut images,
+            &mut materials,
+            "BOOST +50%",
+            [72, 240, 255, 255],
+            [8, 28, 52, 245],
+        );
+        commands
+            .entity(entity)
+            .try_insert((
+                SpeedPadVisualAttached,
+                Mesh3d(strip),
+                MeshMaterial3d(assets.mat_speed_pad.clone()),
+                Transform::from_xyz(pos.current.x, 0.04, pos.current.y),
+            ))
+            .with_children(|parent| {
+                for side in [-1.0_f32, 1.0_f32] {
+                    parent.spawn((
+                        NotShadowCaster,
+                        Mesh3d(rail_mesh.clone()),
+                        MeshMaterial3d(assets.mat_bolt_cyan.clone()),
+                        Transform::from_xyz(side * pad.half_extents.x, 0.08, 0.0),
+                    ));
+                }
+                parent.spawn((
+                    NotShadowCaster,
+                    Mesh3d(sign_mesh),
+                    MeshMaterial3d(sign_mat),
+                    Transform::from_xyz(0.0, 0.36, -pad.half_extents.y - 0.18)
+                        .with_rotation(Quat::from_rotation_x(-0.65)),
+                ));
+            });
     }
 
     for (entity, relay, pos) in &new_relays {
         let orb = meshes.add(Sphere::new(relay.radius * 0.52).mesh().uv(24, 16));
-        let core_mat = if relay.owner == Team::Friendly {
+        let is_friendly = relay.owner == Team::Friendly;
+        let core_mat = if is_friendly {
             assets.mat_relay_friendly.clone()
         } else {
             assets.mat_relay_enemy.clone()
+        };
+        let hp_w = 2.2_f32;
+        let hp_bg_mesh = meshes.add(Cuboid::new(hp_w + 0.12, 0.22, 0.08));
+        let hp_fill_mesh = meshes.add(Cuboid::new(hp_w, 0.15, 0.11));
+        let sign_mesh = meshes.add(Rectangle::new(2.6, 0.72));
+        let (sign_label, accent, bg) = if is_friendly {
+            ("ALLY TURRET", [72, 240, 255, 255], [8, 30, 56, 248])
+        } else {
+            ("CAPTURE", [255, 92, 118, 255], [56, 10, 22, 248])
+        };
+        let (sign_key, sign_mat) = get_or_create_gate_sign_material(
+            &mut assets,
+            &mut images,
+            &mut materials,
+            sign_label,
+            accent,
+            bg,
+        );
+        let hp_vis = if is_friendly {
+            Visibility::Hidden
+        } else {
+            Visibility::Inherited
         };
         commands
             .entity(entity)
@@ -429,8 +482,46 @@ pub fn attach_sim_visuals(
                 parent.spawn((
                     RelayCoreVisual,
                     Mesh3d(orb),
-                    MeshMaterial3d(core_mat),
+                    MeshMaterial3d(core_mat.clone()),
                     Transform::from_xyz(0.0, 2.6, 0.0),
+                ));
+                parent.spawn((
+                    RelayHaloVisual,
+                    RotatingOrnament { speed: 3.2 },
+                    NotShadowCaster,
+                    Mesh3d(assets.halo_torus_mesh.clone()),
+                    MeshMaterial3d(core_mat),
+                    Transform::from_xyz(0.0, 2.6, 0.0)
+                        .with_rotation(Quat::from_rotation_x(0.45))
+                        .with_scale(Vec3::splat(1.45)),
+                ));
+                parent.spawn((
+                    RelayHpBarRoot,
+                    NotShadowCaster,
+                    Mesh3d(hp_bg_mesh),
+                    MeshMaterial3d(assets.mat_hp_bg.clone()),
+                    Transform::from_xyz(0.0, 3.65, 0.08),
+                    hp_vis,
+                ));
+                parent.spawn((
+                    RelayHpFillVisual {
+                        half_width: hp_w * 0.5,
+                    },
+                    NotShadowCaster,
+                    Mesh3d(hp_fill_mesh),
+                    MeshMaterial3d(assets.mat_hp_fill.clone()),
+                    Transform::from_xyz(0.0, 3.65, 0.12),
+                    hp_vis,
+                ));
+                parent.spawn((
+                    RelaySignVisual {
+                        cached_key: sign_key,
+                    },
+                    NotShadowCaster,
+                    Mesh3d(sign_mesh),
+                    MeshMaterial3d(sign_mat),
+                    Transform::from_xyz(0.0, 4.25, 0.10)
+                        .with_rotation(Quat::from_rotation_x(-0.28)),
                 ));
             });
     }
@@ -684,30 +775,47 @@ pub fn attach_projectile_visuals(
     }
 
     for (entity, bolt, pos) in &new_bolts {
-        let outer_mat = match bolt.weapon {
-            WeaponKind::PingPistol => assets.mat_bolt_ping.clone(),
-            WeaponKind::GrepTriSpread => assets.mat_bolt_grep.clone(),
-            WeaponKind::GccRailgun => assets.mat_bolt_gold.clone(),
-            WeaponKind::SystemdMinigun => assets.mat_bolt_systemd.clone(),
-            WeaponKind::RmRfPlasma => assets.mat_bolt_plasma.clone(),
-            WeaponKind::ShPeaShooter => {
-                if bolt.hardened {
-                    assets.mat_bolt_gold.clone()
-                } else if bolt.ferris_bolt {
-                    assets.mat_bolt_ferris.clone()
-                } else {
-                    assets.mat_bolt_cyan.clone()
+        let outer_mat = if bolt.overclocked {
+            assets.mat_bolt_gold.clone()
+        } else {
+            match bolt.weapon {
+                WeaponKind::PingPistol => assets.mat_bolt_ping.clone(),
+                WeaponKind::GrepTriSpread => assets.mat_bolt_grep.clone(),
+                WeaponKind::GccRailgun => assets.mat_bolt_gold.clone(),
+                WeaponKind::SystemdMinigun => assets.mat_bolt_systemd.clone(),
+                WeaponKind::RmRfPlasma => assets.mat_bolt_plasma.clone(),
+                WeaponKind::ShPeaShooter => {
+                    if bolt.hardened {
+                        assets.mat_bolt_gold.clone()
+                    } else if bolt.ferris_bolt {
+                        assets.mat_bolt_ferris.clone()
+                    } else {
+                        assets.mat_bolt_cyan.clone()
+                    }
                 }
             }
         };
-        commands
-            .entity(entity)
-            .try_insert((
-                ProjectileVisualAttached,
-                Transform::from_xyz(pos.current.x, 0.92, pos.current.y),
-                Visibility::default(),
-            ))
-            .with_children(|parent| match bolt.weapon {
+        let mut ec = commands.entity(entity);
+        ec.try_insert((
+            ProjectileVisualAttached,
+            Transform::from_xyz(pos.current.x, 0.92, pos.current.y),
+            Visibility::default(),
+        ));
+        if bolt.overclocked {
+            ec.try_insert(OverclockedBoltVisual);
+        }
+        ec.with_children(|parent| {
+            if bolt.overclocked {
+                parent.spawn((
+                    NotShadowCaster,
+                    RotatingOrnament { speed: 16.0 },
+                    Mesh3d(assets.halo_torus_mesh.clone()),
+                    MeshMaterial3d(assets.mat_bolt_cyan.clone()),
+                    Transform::from_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2))
+                        .with_scale(Vec3::splat(0.56)),
+                ));
+            }
+            match bolt.weapon {
                 WeaponKind::PingPistol => {
                     // High-contrast dark rim + glowing sonar ping ring + white-hot core!
                     parent.spawn((
@@ -718,6 +826,7 @@ pub fn attach_projectile_visuals(
                     ));
                     parent.spawn((
                         NotShadowCaster,
+                        BoltOuterGlow,
                         Mesh3d(assets.halo_torus_mesh.clone()),
                         MeshMaterial3d(outer_mat),
                         Transform::from_scale(Vec3::new(0.58, 0.38, 0.58)),
@@ -733,6 +842,7 @@ pub fn attach_projectile_visuals(
                     // Blazing explosive plasma orb + fast-spinning outer energy ring!
                     parent.spawn((
                         NotShadowCaster,
+                        BoltOuterGlow,
                         Mesh3d(assets.plasma_orb_mesh.clone()),
                         MeshMaterial3d(outer_mat.clone()),
                         Transform::from_scale(Vec3::splat(1.18)),
@@ -745,6 +855,7 @@ pub fn attach_projectile_visuals(
                     ));
                     parent.spawn((
                         NotShadowCaster,
+                        BoltOuterGlow,
                         RotatingOrnament { speed: 14.0 },
                         Mesh3d(assets.halo_torus_mesh.clone()),
                         MeshMaterial3d(outer_mat),
@@ -765,6 +876,7 @@ pub fn attach_projectile_visuals(
                     ));
                     parent.spawn((
                         NotShadowCaster,
+                        BoltOuterGlow,
                         Mesh3d(assets.bolt_mesh.clone()),
                         MeshMaterial3d(outer_mat.clone()),
                         Transform::from_rotation(Quat::from_rotation_x(
@@ -783,6 +895,7 @@ pub fn attach_projectile_visuals(
                     ));
                     parent.spawn((
                         NotShadowCaster,
+                        BoltOuterGlow,
                         Mesh3d(assets.halo_torus_mesh.clone()),
                         MeshMaterial3d(outer_mat),
                         Transform::from_xyz(0.0, 0.0, -0.35)
@@ -802,6 +915,7 @@ pub fn attach_projectile_visuals(
                     ));
                     parent.spawn((
                         NotShadowCaster,
+                        BoltOuterGlow,
                         Mesh3d(assets.hat_cone_mesh.clone()),
                         MeshMaterial3d(outer_mat.clone()),
                         Transform::from_xyz(0.0, 0.0, -0.48)
@@ -810,6 +924,7 @@ pub fn attach_projectile_visuals(
                     ));
                     parent.spawn((
                         NotShadowCaster,
+                        BoltOuterGlow,
                         Mesh3d(assets.bolt_mesh.clone()),
                         MeshMaterial3d(outer_mat),
                         Transform::from_xyz(0.0, 0.0, 0.08)
@@ -823,7 +938,8 @@ pub fn attach_projectile_visuals(
                             .with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
                     ));
                 }
-            });
+            }
+        });
     }
 }
 
@@ -1106,5 +1222,155 @@ pub fn attach_and_sync_fork_bomb_visuals(
         }
         let s = ring.radius * 0.96 * pulse;
         tf.scale = Vec3::new(s, 0.16, s);
+    }
+}
+
+/// Transforms bolts that cross a `-O3` SpeedPad mid-flight into blazing gold-and-cyan super-bolts,
+/// and syncs live `CaptureRelay` HP bars, recoil pulses, orbital halo rings, and status signs!
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn sync_relay_and_overclock_visuals(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut assets: ResMut<BattleRenderAssets>,
+    mut images: ResMut<Assets<Image>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    new_overclocked: Query<
+        (Entity, &Projectile, &Children),
+        (
+            With<ProjectileVisualAttached>,
+            Without<OverclockedBoltVisual>,
+        ),
+    >,
+    relays_q: Query<(&CaptureRelay, &Children)>,
+    mut bolt_glow_q: Query<
+        &mut MeshMaterial3d<StandardMaterial>,
+        (
+            With<BoltOuterGlow>,
+            Without<RelayHaloVisual>,
+            Without<RelaySignVisual>,
+        ),
+    >,
+    mut relay_core_q: Query<
+        &mut Transform,
+        (
+            With<RelayCoreVisual>,
+            Without<RelayHaloVisual>,
+            Without<RelayHpFillVisual>,
+        ),
+    >,
+    mut relay_halo_q: Query<
+        (&mut MeshMaterial3d<StandardMaterial>, &mut Transform),
+        (
+            With<RelayHaloVisual>,
+            Without<BoltOuterGlow>,
+            Without<RelaySignVisual>,
+            Without<RelayCoreVisual>,
+            Without<RelayHpFillVisual>,
+        ),
+    >,
+    mut relay_hp_bg_q: Query<&mut Visibility, (With<RelayHpBarRoot>, Without<RelayHpFillVisual>)>,
+    mut relay_hp_fill_q: Query<
+        (&RelayHpFillVisual, &mut Transform, &mut Visibility),
+        (
+            Without<RelayHpBarRoot>,
+            Without<RelayCoreVisual>,
+            Without<RelayHaloVisual>,
+        ),
+    >,
+    mut relay_sign_q: Query<
+        (&mut RelaySignVisual, &mut MeshMaterial3d<StandardMaterial>),
+        (Without<BoltOuterGlow>, Without<RelayHaloVisual>),
+    >,
+) {
+    // 1. Mid-flight overclock transformation when a bolt crosses a SpeedPad!
+    for (ent, bolt, children) in &new_overclocked {
+        if !bolt.overclocked {
+            continue;
+        }
+        commands
+            .entity(ent)
+            .try_insert(OverclockedBoltVisual)
+            .with_children(|parent| {
+                parent.spawn((
+                    NotShadowCaster,
+                    RotatingOrnament { speed: 16.0 },
+                    Mesh3d(assets.halo_torus_mesh.clone()),
+                    MeshMaterial3d(assets.mat_bolt_cyan.clone()),
+                    Transform::from_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2))
+                        .with_scale(Vec3::splat(0.56)),
+                ));
+            });
+        for child in children.iter() {
+            if let Ok(mut mat) = bolt_glow_q.get_mut(child) {
+                mat.0 = assets.mat_bolt_gold.clone();
+            }
+        }
+    }
+
+    // 2. Live CaptureRelay HP bar, recoil pulse, orbital ring, and CAPTURE -> ALLY TURRET sign!
+    let elapsed = time.elapsed_secs();
+    for (relay, children) in &relays_q {
+        let is_friendly = relay.owner == Team::Friendly;
+        let hit_pop = (relay.hit_timer / 0.16).clamp(0.0, 1.0);
+        let idle_pulse = if is_friendly {
+            1.0 + (elapsed * 5.0).sin() * 0.06
+        } else {
+            1.0 + (elapsed * 3.0).sin() * 0.03
+        };
+        let core_scale = idle_pulse + hit_pop * 0.24;
+        let desired_mat = if is_friendly {
+            assets.mat_relay_friendly.clone()
+        } else {
+            assets.mat_relay_enemy.clone()
+        };
+        let hp_frac = (relay.hp / relay.max_hp.max(1.0)).clamp(0.0, 1.0);
+        let hp_vis = if is_friendly {
+            Visibility::Hidden
+        } else {
+            Visibility::Inherited
+        };
+        let (sign_label, accent, bg) = if is_friendly {
+            ("ALLY TURRET", [72, 240, 255, 255], [8, 30, 56, 248])
+        } else {
+            ("CAPTURE", [255, 92, 118, 255], [56, 10, 22, 248])
+        };
+        let expected_key = format!(
+            "{sign_label}|{:02x}{:02x}{:02x}",
+            accent[0], accent[1], accent[2]
+        );
+
+        for child in children.iter() {
+            if let Ok(mut tf) = relay_core_q.get_mut(child) {
+                tf.scale = Vec3::splat(core_scale);
+            }
+            if let Ok((mut mat, mut tf)) = relay_halo_q.get_mut(child) {
+                if mat.0 != desired_mat {
+                    mat.0 = desired_mat.clone();
+                }
+                tf.scale = Vec3::splat((1.45 + hit_pop * 0.35) * idle_pulse);
+            }
+            if let Ok(mut vis) = relay_hp_bg_q.get_mut(child) {
+                *vis = hp_vis;
+            }
+            if let Ok((bar, mut tf, mut vis)) = relay_hp_fill_q.get_mut(child) {
+                *vis = hp_vis;
+                tf.scale.x = hp_frac.max(0.001);
+                tf.translation.x = -bar.half_width * (1.0 - hp_frac);
+            }
+            if let Ok((mut sign, mut mat)) = relay_sign_q.get_mut(child)
+                && sign.cached_key != expected_key
+            {
+                let (new_key, new_mat) = get_or_create_gate_sign_material(
+                    &mut assets,
+                    &mut images,
+                    &mut materials,
+                    sign_label,
+                    accent,
+                    bg,
+                );
+                sign.cached_key = new_key;
+                mat.0 = new_mat;
+            }
+        }
     }
 }

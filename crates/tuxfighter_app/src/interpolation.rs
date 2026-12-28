@@ -143,19 +143,24 @@ pub fn interpolate_battle_transforms(
         let yaw = (-vel.0.x).atan2(-vel.0.y);
         tf.rotation = Quat::from_rotation_y(yaw);
         let giant_s = if bolt.giant { 1.38 } else { 1.0 };
+        let oc_scale = if bolt.overclocked {
+            Vec3::new(1.22, 1.22, 1.55)
+        } else {
+            Vec3::ONE
+        };
         tf.scale = match bolt.weapon {
             tuxfighter_sim::components::WeaponKind::GccRailgun => {
-                Vec3::new(1.0, 1.0, 1.45) * giant_s
+                Vec3::new(1.0, 1.0, 1.45) * giant_s * oc_scale
             }
             tuxfighter_sim::components::WeaponKind::RmRfPlasma => {
                 let pulse = 1.0 + (elapsed * 18.0 + p.x).sin() * 0.14;
-                Vec3::splat(1.38 * pulse * giant_s)
+                Vec3::splat(1.38 * pulse * giant_s) * oc_scale
             }
             tuxfighter_sim::components::WeaponKind::PingPistol => {
                 let pulse = 1.0 + (elapsed * 22.0 + p.y).sin() * 0.16;
-                Vec3::splat(pulse * giant_s)
+                Vec3::splat(pulse * giant_s) * oc_scale
             }
-            _ => Vec3::splat(giant_s),
+            _ => Vec3::splat(giant_s) * oc_scale,
         };
     }
 

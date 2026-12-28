@@ -346,6 +346,21 @@ pub fn play_sim_feedback_audio(
                 spawn_sfx_pitched(&mut commands, sfx.powerup_chime.clone(), vol * 0.85, 1.0);
                 trigger_haptic(HapticKind::MediumThump, haptics);
             }
+            SimFeedback::RelayTurretFired { .. } => {
+                if sfx.fire_throttle <= 0.0 {
+                    sfx.fire_throttle = 0.09;
+                    spawn_sfx_pitched(
+                        &mut commands,
+                        sfx.fire_ping.clone(),
+                        vol * 0.26,
+                        1.45 * jitter,
+                    );
+                }
+            }
+            SimFeedback::RelaySupplyDrop { .. } => {
+                spawn_sfx_pitched(&mut commands, sfx.gate_good.clone(), vol * 0.72, 1.22);
+                trigger_haptic(HapticKind::LightTick, haptics);
+            }
             SimFeedback::PowerDownHit { .. } => {
                 spawn_sfx_pitched(&mut commands, sfx.gate_bad.clone(), vol * 0.90, 0.92);
                 trigger_haptic(HapticKind::MediumThump, haptics);

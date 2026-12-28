@@ -525,9 +525,9 @@ pub fn step_crowd_physics(
                     && (pos.current.y - pad_center.y).abs() <= pad_half.y + 0.35
                 {
                     bolt.overclocked = true;
-                    vel.0 *= boost.clamp(1.35, 1.75);
+                    vel.0 *= boost.clamp(1.40, 1.75);
                     bolt.speed = vel.0.length();
-                    bolt.damage *= 1.38;
+                    bolt.damage *= 1.50;
                     bolt.pierce_left = bolt.pierce_left.saturating_add(1);
                     bolt.overdrive_rainbow = true;
                     bolt.radius *= 1.18;
@@ -627,6 +627,15 @@ pub fn step_crowd_physics(
                 {
                     unit.speed_boost_timer = pad_boost_duration;
                     speed_mult = speed_mult.max(boost);
+                }
+            }
+        } else {
+            for &(pad_center, pad_half, _) in &pads {
+                if (pos.current.x - pad_center.x).abs() <= pad_half.x
+                    && (pos.current.y - pad_center.y).abs() <= pad_half.y
+                {
+                    speed_mult *= 0.55;
+                    break;
                 }
             }
         }

@@ -1248,10 +1248,34 @@ fn speed_pad_overclocks_player_projectiles() {
     let p = app.world().get::<Projectile>(bolt).unwrap();
     let v = app.world().get::<SimVelocity>(bolt).unwrap();
     assert!(p.overclocked, "Bolt crossing SpeedPad must be overclocked");
-    assert!(p.damage > 27.0, "Overclocked bolt must gain bonus damage");
+    assert!(p.damage >= 29.5, "Overclocked bolt must gain +50% damage");
     assert_eq!(p.pierce_left, 1, "Overclocked bolt must gain +1 pierce");
     assert!(v.0.y < -45.0, "Overclocked bolt must accelerate");
     assert!(p.overdrive_rainbow, "Overclocked bolt must glow rainbow");
+
+    let e_on = app
+        .world_mut()
+        .spawn((
+            SwarmUnit::spawn_stats(Team::Enemy, UnitKind::KernelOgre, false, 0.0),
+            SimPosition::new(Vec2::new(0.0, 2.0)),
+            SimVelocity(Vec2::ZERO),
+        ))
+        .id();
+    let e_off = app
+        .world_mut()
+        .spawn((
+            SwarmUnit::spawn_stats(Team::Enemy, UnitKind::KernelOgre, false, 0.0),
+            SimPosition::new(Vec2::new(6.0, 2.0)),
+            SimVelocity(Vec2::ZERO),
+        ))
+        .id();
+    step_fixed(&mut app);
+    let y_on = app.world().get::<SimPosition>(e_on).unwrap().current.y;
+    let y_off = app.world().get::<SimPosition>(e_off).unwrap().current.y;
+    assert!(
+        y_on < y_off,
+        "Enemy advancing across SpeedPad must be slowed (on={y_on}, off={y_off})"
+    );
 }
 
 #[test]
@@ -1588,5 +1612,65 @@ fn civilian_car_blocks_both_teams_shots_and_rescue_sidelines_it() {
     assert!(
         app.world().get::<SwarmUnit>(enemy).unwrap().hp < enemy_start_hp,
         "Once sidelined/rescuing, the car must no longer block player shots"
+    );
+}
+
+#[test]
+fn captured_relay_fires_turret_and_grants_supply_when_squad_full() {
+    let mut app = test_app();
+    let max_slots = app.world().resource::<DefenseGarrison>().max_slots;
+    app.world_mut()
+        .resource_mut::<DefenseGarrison>()
+        .active_count = max_slots;
+    let launcher = app.world_mut().spawn(PlayerLauncher::default()).id();
+    let relay = app
+        .world_mut()
+        .spawn((
+            CaptureRelay {
+                owner: Team::Friendly,
+                hp: 100.0,
+                max_hp: 100.0,
+                radius: 1.05,
+                spawn_timer: 0.01,
+                fire_timer: 0.01,
+                hit_timer: 0.0,
+            },
+            SimPosition::new(Vec2::new(3.0, 0.0)),
+        ))
+        .id();
+    app.world_mut().spawn((
+        SwarmUnit::spawn_stats(Team::Enemy, UnitKind::KernelOgre, false, 0.0),
+        SimPosition::new(Vec2::new(3.0, -6.0)),
+        SimVelocity(Vec2::ZERO),
+    ));
+
+    let before_commits = app.world().resource::<MatchStats>().commits_earned;
+    step_fixed(&mut app);
+
+    let fired_count = app
+        .world_mut()
+        .query::<&Projectile>()
+        .iter(app.world())
+        .filter(|p| p.overclocked && p.weapon == WeaponKind::GccRailgun)
+        .count();
+    assert!(
+        fired_count >= 1,
+        "Captured friendly relay must fire overclocked piercing turret bolts at enemies"
+    );
+    assert!(
+        app.world().resource::<MatchStats>().commits_earned >= before_commits + 15,
+        "Full-squad relay supply tick must award +15 bonus Coins"
+    );
+    assert!(
+        app.world()
+            .get::<PlayerLauncher>(launcher)
+            .unwrap()
+            .ultimate_charge
+            >= 8.0,
+        "Full-squad relay supply tick must charge Ultimate"
+    );
+    assert!(
+        app.world().get::<CaptureRelay>(relay).unwrap().hit_timer > 0.0,
+        "Firing relay must pulse hit_timer for visual feedback"
     );
 }

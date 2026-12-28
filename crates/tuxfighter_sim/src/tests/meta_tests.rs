@@ -242,6 +242,8 @@ fn capture_relay_flips_friendly_and_spawns_reinforcements() {
                 max_hp: 100.0,
                 radius: 1.2,
                 spawn_timer: 1.0,
+                fire_timer: 0.55,
+                hit_timer: 0.0,
             },
             SimPosition::new(Vec2::new(0.0, 0.0)),
         ))

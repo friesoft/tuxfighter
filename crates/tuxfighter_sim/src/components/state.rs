@@ -679,6 +679,14 @@ pub enum SimFeedback {
         passengers: u8,
         commits: u32,
     },
+    RelayTurretFired {
+        from: Vec2,
+        to: Vec2,
+    },
+    RelaySupplyDrop {
+        pos: Vec2,
+        commits: u32,
+    },
 }
 
 /// Interactive 45-second playable warm-up lane (Stage 0: First Boot) so new players learn
