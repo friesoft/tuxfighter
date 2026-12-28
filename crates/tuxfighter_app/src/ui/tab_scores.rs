@@ -58,7 +58,13 @@ pub(crate) fn spawn_tab_scores(scroll: &mut ChildSpawnerCommands, ui_assets: &Ui
                 ))
                 .observe(
                     |_click: On<PointerClick>, mut name_input: ResMut<NameInputState>| {
-                        name_input.editing = !name_input.editing;
+                        if name_input.editing {
+                            name_input.editing = false;
+                            name_input.prompt_requested = false;
+                        } else {
+                            name_input.editing = true;
+                            name_input.prompt_requested = true;
+                        }
                     },
                 )
                 .with_children(|field| {
@@ -89,6 +95,7 @@ pub(crate) fn spawn_tab_scores(scroll: &mut ChildSpawnerCommands, ui_assets: &Ui
                      mut name_input: ResMut<NameInputState>| {
                         profile.set_player_name("", last_run.0);
                         name_input.editing = false;
+                        name_input.prompt_requested = false;
                         save_profile(&profile);
                     },
                 )
@@ -227,23 +234,104 @@ pub(crate) fn spawn_tab_scores(scroll: &mut ChildSpawnerCommands, ui_assets: &Ui
 #[derive(Component, Clone, Copy)]
 pub struct ScoreViewBtnText(pub ScoreBoardView);
 
-/// Handles optional player-name text entry across Keyboard + mobile/web IME while editing.
-#[allow(clippy::too_many_arguments)]
+/// Handles optional player-name text entry across Desktop Keyboard/IME and mobile/web native prompts.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn handle_player_name_input(
     state: Res<State<MatchState>>,
     repo_open: Res<RepositoryMenuOpen>,
     active_tab: Res<RepositoryActiveTab>,
+    active_lang: Res<ActiveLanguage>,
     mut name_input: ResMut<NameInputState>,
     mut profile: ResMut<SaveProfile>,
     last_run: Res<LastRecordedRun>,
     mut key_events: MessageReader<KeyboardInput>,
     mut ime_events: MessageReader<Ime>,
     mut window_q: Query<&mut Window, With<PrimaryWindow>>,
+    name_field_q: Query<
+        (&ComputedNode, &UiGlobalTransform, &InheritedVisibility),
+        With<PlayerNameFieldBox>,
+    >,
+    mut last_web_hitbox: Local<Option<(i32, i32, i32, i32, String, bool)>>,
 ) {
+    // Step A: Poll platform prompt results even when `name_input.editing` is false (e.g. iOS Safari
+    // synchronous DOM `touchend` opens & submits the native `<dialog>` directly).
+    if let Some(result) = crate::settings::take_platform_text_input_result() {
+        match result {
+            crate::settings::PlatformTextInputResult::Submitted(new_name) => {
+                profile.set_player_name(&new_name, last_run.0);
+                save_profile(&profile);
+                name_input.editing = false;
+                name_input.prompt_requested = false;
+            }
+            crate::settings::PlatformTextInputResult::Cancelled => {
+                name_input.editing = false;
+                name_input.prompt_requested = false;
+            }
+        }
+    }
+
+    // Step B: Cancel editing when leaving Ranking tab / Match End screens.
     let can_edit = (repo_open.0 && active_tab.0 == RepoTab::Scores)
         || matches!(*state.get(), MatchState::Victory | MatchState::KernelPanic);
     if !can_edit && name_input.editing {
         name_input.editing = false;
+        name_input.prompt_requested = false;
+    }
+
+    // Step C: Sync active player-name field hitbox (CSS px) to web host for first-tap iOS Safari `<dialog>`.
+    let is_de = active_lang.is_de();
+    let visible_rect = if can_edit {
+        name_field_q.iter().find_map(|(computed, global_tf, vis)| {
+            if !vis.get() || computed.size.x <= 1.0 || computed.size.y <= 1.0 {
+                return None;
+            }
+            let inv = computed.inverse_scale_factor;
+            let size = computed.size * inv;
+            let center = global_tf.translation * inv;
+            Some((
+                center.x - size.x * 0.5,
+                center.y - size.y * 0.5,
+                size.x,
+                size.y,
+            ))
+        })
+    } else {
+        None
+    };
+    if let Some((x, y, w, h)) = visible_rect {
+        let key = (
+            x.round() as i32,
+            y.round() as i32,
+            w.round() as i32,
+            h.round() as i32,
+            profile.player_name.clone(),
+            is_de,
+        );
+        if last_web_hitbox.as_ref() != Some(&key) {
+            *last_web_hitbox = Some(key);
+            crate::settings::sync_web_name_field_hitbox(Some((
+                x,
+                y,
+                w,
+                h,
+                &profile.player_name,
+                MAX_PLAYER_NAME_LEN,
+                is_de,
+            )));
+        }
+    } else if last_web_hitbox.is_some() {
+        *last_web_hitbox = None;
+        crate::settings::sync_web_name_field_hitbox(None);
+    }
+
+    // Step D: Open platform-native keyboard prompt when requested by a Bevy UI click.
+    if name_input.prompt_requested {
+        name_input.prompt_requested = false;
+        crate::settings::request_platform_player_name_prompt(
+            &profile.player_name,
+            MAX_PLAYER_NAME_LEN,
+            is_de,
+        );
     }
 
     if let Ok(mut window) = window_q.single_mut()

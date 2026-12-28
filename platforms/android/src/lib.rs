@@ -142,6 +142,12 @@ mod android_bridge {
                 };
                 tuxfighter_app::settings::register_platform_back_sink(back_sink);
             }
+            if let Ok(vm4) = env.get_java_vm() {
+                tuxfighter_app::settings::register_platform_text_input_sink(AndroidTextInputSink {
+                    vm: vm4,
+                    activity: global_activity.clone(),
+                });
+            }
             register_platform_achievement_sink(AndroidPlayGamesSink {
                 vm,
                 activity: global_activity,
@@ -164,6 +170,32 @@ mod android_bridge {
                 "onRustSetBackHandledInApp",
                 "(Z)V",
                 &[JValue::Bool(u8::from(handled))],
+            );
+        }
+    }
+
+    struct AndroidTextInputSink {
+        vm: JavaVM,
+        activity: GlobalRef,
+    }
+
+    impl tuxfighter_app::settings::PlatformTextInputSink for AndroidTextInputSink {
+        fn open_player_name_prompt(&self, current_name: &str, max_len: usize, is_de: bool) {
+            let Ok(mut env) = self.vm.attach_current_thread() else {
+                return;
+            };
+            let Ok(jname) = env.new_string(current_name) else {
+                return;
+            };
+            let _ = env.call_method(
+                self.activity.as_obj(),
+                "onRustOpenPlayerNamePrompt",
+                "(Ljava/lang/String;IZ)V",
+                &[
+                    JValue::Object(&jname),
+                    JValue::Int(max_len.min(i32::MAX as usize) as i32),
+                    JValue::Bool(u8::from(is_de)),
+                ],
             );
         }
     }
@@ -242,5 +274,24 @@ pub extern "system" fn Java_org_friesoft_tuxfighter_MainActivity_nativeOnBackPre
     } else {
         push_platform_back_pressed();
         1
+    }
+}
+
+/// JNI callback delivering the result from Android's native player-name `AlertDialog`.
+#[cfg(target_os = "android")]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_org_friesoft_tuxfighter_MainActivity_nativeOnPlayerNameResult(
+    mut env: jni::JNIEnv,
+    _class: jni::objects::JClass,
+    submitted: jni::sys::jboolean,
+    name: jni::objects::JString,
+) {
+    use tuxfighter_app::settings::{PlatformTextInputResult, push_platform_text_input_result};
+
+    if submitted != 0 {
+        let value = env.get_string(&name).map(String::from).unwrap_or_default();
+        push_platform_text_input_result(PlatformTextInputResult::Submitted(value));
+    } else {
+        push_platform_text_input_result(PlatformTextInputResult::Cancelled);
     }
 }

@@ -145,6 +145,79 @@ static void tuxfighter_ios_register_inset_observers(void) {
     });
 }
 
+static void tuxfighter_ios_open_name_prompt(const char *current_name_utf8, uint32_t max_len, bool is_de) {
+    NSString *initial = current_name_utf8 ? [NSString stringWithUTF8String:current_name_utf8] : @"";
+    if (!initial) {
+        initial = @"";
+    }
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UIWindow *targetWindow = nil;
+        UIApplication *app = [UIApplication sharedApplication];
+        if (@available(iOS 13.0, *)) {
+            for (UIScene *scene in app.connectedScenes) {
+                if (scene.activationState == UISceneActivationStateForegroundActive &&
+                    [scene isKindOfClass:[UIWindowScene class]]) {
+                    UIWindowScene *ws = (UIWindowScene *)scene;
+                    for (UIWindow *win in ws.windows) {
+                        if (win.isKeyWindow) {
+                            targetWindow = win;
+                            break;
+                        }
+                    }
+                    if (!targetWindow && ws.windows.count > 0) {
+                        targetWindow = ws.windows.firstObject;
+                    }
+                    if (targetWindow) {
+                        break;
+                    }
+                }
+            }
+        }
+        if (!targetWindow) {
+            targetWindow = app.windows.firstObject;
+        }
+        UIViewController *topVC = targetWindow.rootViewController;
+        while (topVC.presentedViewController) {
+            topVC = topVC.presentedViewController;
+        }
+        if (!topVC || [topVC isKindOfClass:[UIAlertController class]]) {
+            return;
+        }
+
+        NSString *title = is_de ? @"Spielername" : @"Player Name";
+        NSString *msg = is_de ? @"Optionaler Name für die Rangliste" : @"Optional name shown in Ranking";
+        NSString *cancelLabel = is_de ? @"Abbrechen" : @"Cancel";
+        NSString *saveLabel = is_de ? @"Speichern" : @"Save";
+
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:title
+                                                                       message:msg
+                                                                preferredStyle:UIAlertControllerStyleAlert];
+        [alert addTextFieldWithConfigurationHandler:^(UITextField *textField) {
+            textField.placeholder = @"Name (optional)";
+            textField.text = max_len > 0 && initial.length > max_len ? [initial substringToIndex:max_len] : initial;
+            textField.clearButtonMode = UITextFieldViewModeWhileEditing;
+            textField.returnKeyType = UIReturnKeyDone;
+            textField.autocorrectionType = UITextAutocorrectionTypeNo;
+        }];
+
+        [alert addAction:[UIAlertAction actionWithTitle:cancelLabel
+                                                  style:UIAlertActionStyleCancel
+                                                handler:^(__unused UIAlertAction *action) {
+                                                    tuxfighter_ios_submit_player_name(false, NULL);
+                                                }]];
+        [alert addAction:[UIAlertAction actionWithTitle:saveLabel
+                                                  style:UIAlertActionStyleDefault
+                                                handler:^(__unused UIAlertAction *action) {
+                                                    NSString *raw = alert.textFields.firstObject.text ?: @"";
+                                                    if (max_len > 0 && raw.length > max_len) {
+                                                        raw = [raw substringToIndex:max_len];
+                                                    }
+                                                    tuxfighter_ios_submit_player_name(true, raw.UTF8String);
+                                                }]];
+        [topVC presentViewController:alert animated:YES completion:nil];
+    });
+}
+
 int main(int argc, char *argv[]) {
     (void)argc;
     (void)argv;
@@ -158,6 +231,7 @@ int main(int argc, char *argv[]) {
             saveDir ? saveDir.UTF8String : NULL,
             tuxfighter_ios_trigger_haptic
         );
+        tuxfighter_ios_register_text_input_callback(tuxfighter_ios_open_name_prompt);
 
         tuxfighter_ios_register_inset_observers();
         tuxfighter_ios_main();

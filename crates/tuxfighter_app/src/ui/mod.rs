@@ -503,6 +503,7 @@ pub enum ScoreBoardView {
 #[derive(Resource, Default)]
 pub struct NameInputState {
     pub editing: bool,
+    pub prompt_requested: bool,
 }
 
 #[derive(Resource, Default)]

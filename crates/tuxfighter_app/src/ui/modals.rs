@@ -681,7 +681,13 @@ pub(crate) fn spawn_match_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                             .observe(
                                 |_click: On<PointerClick>,
                                  mut name_input: ResMut<NameInputState>| {
-                                    name_input.editing = !name_input.editing;
+                                    if name_input.editing {
+                                        name_input.editing = false;
+                                        name_input.prompt_requested = false;
+                                    } else {
+                                        name_input.editing = true;
+                                        name_input.prompt_requested = true;
+                                    }
                                 },
                             )
                             .with_children(|field| {

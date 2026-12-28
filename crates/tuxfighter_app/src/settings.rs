@@ -326,3 +326,159 @@ pub fn apply_present_mode(settings: Res<AppSettings>, mut windows: Query<&mut Wi
         }
     }
 }
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PlatformTextInputResult {
+    Submitted(String),
+    Cancelled,
+}
+
+pub trait PlatformTextInputSink: Send + Sync + 'static {
+    fn open_player_name_prompt(&self, current_name: &str, max_len: usize, is_de: bool);
+}
+
+static TEXT_INPUT_SINK: OnceLock<Box<dyn PlatformTextInputSink>> = OnceLock::new();
+static TEXT_INPUT_RESULT: OnceLock<Mutex<Option<PlatformTextInputResult>>> = OnceLock::new();
+
+pub fn register_platform_text_input_sink(sink: impl PlatformTextInputSink) {
+    let _ = TEXT_INPUT_SINK.set(Box::new(sink));
+}
+
+pub fn push_platform_text_input_result(result: PlatformTextInputResult) {
+    let slot = TEXT_INPUT_RESULT.get_or_init(|| Mutex::new(None));
+    if let Ok(mut guard) = slot.lock() {
+        *guard = Some(result);
+    }
+}
+
+/// Triggers the platform-native text-input prompt (web `<dialog>`, Android `AlertDialog`,
+/// or iOS `UIAlertController`) and returns `true` if a platform prompt was invoked.
+pub fn request_platform_player_name_prompt(
+    current_name: &str,
+    max_len: usize,
+    is_de: bool,
+) -> bool {
+    #[cfg(target_arch = "wasm32")]
+    {
+        use wasm_bindgen::{JsCast, JsValue};
+        if let Some(window) = web_sys::window()
+            && let Ok(prop) =
+                js_sys::Reflect::get(&window, &JsValue::from_str("__tuxfighterOpenNameDialog"))
+            && let Ok(func) = prop.dyn_into::<js_sys::Function>()
+        {
+            let _ = func.call3(
+                &JsValue::NULL,
+                &JsValue::from_str(current_name),
+                &JsValue::from_f64(max_len as f64),
+                &JsValue::from_bool(is_de),
+            );
+            return true;
+        }
+    }
+    if let Some(sink) = TEXT_INPUT_SINK.get() {
+        sink.open_player_name_prompt(current_name, max_len, is_de);
+        return true;
+    }
+    false
+}
+
+/// Polls any completed player-name submission/cancellation from the native or web prompt.
+pub fn take_platform_text_input_result() -> Option<PlatformTextInputResult> {
+    if let Some(slot) = TEXT_INPUT_RESULT.get()
+        && let Ok(mut guard) = slot.lock()
+        && let Some(res) = guard.take()
+    {
+        return Some(res);
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    {
+        use wasm_bindgen::JsValue;
+        if let Some(window) = web_sys::window() {
+            let key = JsValue::from_str("__tuxfighterNameResult");
+            if let Ok(val) = js_sys::Reflect::get(&window, &key)
+                && !val.is_null()
+                && !val.is_undefined()
+            {
+                let _ = js_sys::Reflect::set(&window, &key, &JsValue::NULL);
+                let submitted = js_sys::Reflect::get(&val, &JsValue::from_str("submitted"))
+                    .ok()
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+                if submitted {
+                    let value = js_sys::Reflect::get(&val, &JsValue::from_str("value"))
+                        .ok()
+                        .and_then(|v| v.as_string())
+                        .unwrap_or_default();
+                    return Some(PlatformTextInputResult::Submitted(value));
+                }
+                return Some(PlatformTextInputResult::Cancelled);
+            }
+        }
+    }
+
+    None
+}
+
+/// Publishes the active player-name field rect (CSS px) to `platforms/web/index.html` so a
+/// trusted DOM `touchend`/`click` can open `<dialog>` synchronously on iOS Safari.
+pub fn sync_web_name_field_hitbox(rect: Option<(f32, f32, f32, f32, &str, usize, bool)>) {
+    #[cfg(target_arch = "wasm32")]
+    {
+        use wasm_bindgen::JsValue;
+        let Some(window) = web_sys::window() else {
+            return;
+        };
+        let key = JsValue::from_str("__tuxfighterNameField");
+        if let Some((x, y, w, h, value, max_len, is_de)) = rect {
+            let obj = js_sys::Object::new();
+            let _ =
+                js_sys::Reflect::set(&obj, &JsValue::from_str("x"), &JsValue::from_f64(x as f64));
+            let _ =
+                js_sys::Reflect::set(&obj, &JsValue::from_str("y"), &JsValue::from_f64(y as f64));
+            let _ =
+                js_sys::Reflect::set(&obj, &JsValue::from_str("w"), &JsValue::from_f64(w as f64));
+            let _ =
+                js_sys::Reflect::set(&obj, &JsValue::from_str("h"), &JsValue::from_f64(h as f64));
+            let _ =
+                js_sys::Reflect::set(&obj, &JsValue::from_str("value"), &JsValue::from_str(value));
+            let _ = js_sys::Reflect::set(
+                &obj,
+                &JsValue::from_str("maxLen"),
+                &JsValue::from_f64(max_len as f64),
+            );
+            let _ =
+                js_sys::Reflect::set(&obj, &JsValue::from_str("isDe"), &JsValue::from_bool(is_de));
+            let _ = js_sys::Reflect::set(&window, &key, &obj);
+        } else {
+            let _ = js_sys::Reflect::set(&window, &key, &JsValue::NULL);
+        }
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = rect;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn text_input_result_round_trips_submitted_and_cancelled() {
+        let _ = take_platform_text_input_result();
+        push_platform_text_input_result(PlatformTextInputResult::Submitted("TuxFan".to_string()));
+        assert_eq!(
+            take_platform_text_input_result(),
+            Some(PlatformTextInputResult::Submitted("TuxFan".to_string()))
+        );
+        assert_eq!(take_platform_text_input_result(), None);
+
+        push_platform_text_input_result(PlatformTextInputResult::Cancelled);
+        assert_eq!(
+            take_platform_text_input_result(),
+            Some(PlatformTextInputResult::Cancelled)
+        );
+        assert_eq!(take_platform_text_input_result(), None);
+    }
+}

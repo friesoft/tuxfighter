@@ -62,11 +62,15 @@ class MainActivity : GameActivity() {
         }
     }
 
+    private var activeNameDialog: android.app.AlertDialog? = null
+
     private external fun nativeRegisterActivityBridge(localeLanguage: String, saveDir: String)
 
     private external fun nativeOnBackPressed(): Boolean
 
     private external fun nativeUpdateBackGestureProgress(progress: Float, swipeEdge: Int)
+
+    private external fun nativeOnPlayerNameResult(submitted: Boolean, name: String)
 
     private external fun nativeUpdateFoldableLayout(
         postureCode: Int,
@@ -100,6 +104,83 @@ class MainActivity : GameActivity() {
     fun onRustSetBackHandledInApp(handled: Boolean) {
         runOnUiThread {
             backCallback.isEnabled = handled
+        }
+    }
+
+    @Suppress("unused")
+    fun onRustOpenPlayerNamePrompt(currentName: String, maxLen: Int, isDe: Boolean) {
+        runOnUiThread {
+            if (activeNameDialog?.isShowing == true) {
+                return@runOnUiThread
+            }
+            val limit = maxLen.coerceAtLeast(1)
+            val editText = android.widget.EditText(this).apply {
+                setSingleLine(true)
+                filters = arrayOf(android.text.InputFilter.LengthFilter(limit))
+                imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+                hint = if (isDe) "Name (optional)" else "Name (optional)"
+                setText(currentName.take(limit))
+                setSelection(text.length)
+            }
+            val padH = (20f * resources.displayMetrics.density).toInt()
+            val padV = (10f * resources.displayMetrics.density).toInt()
+            val container = android.widget.FrameLayout(this).apply {
+                setPadding(padH, padV, padH, 0)
+                addView(editText)
+            }
+            var delivered = false
+            fun finish(submitted: Boolean) {
+                if (delivered) {
+                    return
+                }
+                delivered = true
+                nativeOnPlayerNameResult(submitted, if (submitted) editText.text.toString() else "")
+            }
+
+            val dialog = android.app.AlertDialog.Builder(this)
+                .setTitle(if (isDe) "Spielername" else "Player Name")
+                .setMessage(
+                    if (isDe) {
+                        "Optionaler Name für die Rangliste"
+                    } else {
+                        "Optional name shown in Ranking"
+                    }
+                )
+                .setView(container)
+                .setPositiveButton(if (isDe) "Speichern" else "Save") { _, _ ->
+                    finish(true)
+                }
+                .setNegativeButton(if (isDe) "Abbrechen" else "Cancel") { _, _ ->
+                    finish(false)
+                }
+                .setOnCancelListener {
+                    finish(false)
+                }
+                .setOnDismissListener {
+                    activeNameDialog = null
+                    finish(false)
+                }
+                .create()
+
+            editText.setOnEditorActionListener { _, actionId, _ ->
+                if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE) {
+                    finish(true)
+                    dialog.dismiss()
+                    true
+                } else {
+                    false
+                }
+            }
+
+            dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
+            activeNameDialog = dialog
+            dialog.show()
+            editText.post {
+                editText.requestFocus()
+                dialog.window?.let { win ->
+                    WindowInsetsControllerCompat(win, editText).show(WindowInsetsCompat.Type.ime())
+                }
+            }
         }
     }
 

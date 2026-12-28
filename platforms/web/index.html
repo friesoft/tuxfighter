@@ -261,6 +261,67 @@
     footer a {
       color: var(--accent);
     }
+
+    dialog:modal {
+      overscroll-behavior: contain;
+    }
+
+    dialog::backdrop {
+      overflow: hidden;
+      overscroll-behavior: contain;
+      background: rgba(4, 8, 18, 0.72);
+      backdrop-filter: blur(4px);
+    }
+
+    #name-dialog {
+      width: min(380px, 100% - 2rem);
+      padding: 1.25rem 1.35rem;
+      border-radius: 16px;
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      background: var(--surface);
+      color: var(--text);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+    }
+
+    #name-dialog h1 {
+      margin: 0 0 0.35rem;
+      font-size: 1.15rem;
+      color: var(--accent);
+    }
+
+    .name-dialog-form {
+      display: grid;
+      gap: 0.75rem;
+    }
+
+    .name-dialog-form label {
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+
+    #name-dialog-input {
+      width: 100%;
+      padding: 0.65rem 0.8rem;
+      border-radius: 10px;
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      background: #08101f;
+      color: var(--text);
+      font: inherit;
+      font-size: 16px;
+    }
+
+    #name-dialog-input:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+      border-color: var(--accent);
+    }
+
+    .name-dialog-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 0.5rem;
+      margin-top: 0.25rem;
+    }
   </style>
 </head>
 <body>
@@ -342,6 +403,18 @@
       <span id="footer-release" hidden> · <span id="footer-version"></span> (<time id="footer-date"></time>)</span>
     </footer>
   </main>
+
+  <dialog id="name-dialog" closedby="any" aria-labelledby="name-dialog-title">
+    <h1 id="name-dialog-title">Player Name</h1>
+    <form method="dialog" class="name-dialog-form">
+      <label for="name-dialog-input" id="name-dialog-label">Optional name shown in Ranking</label>
+      <input id="name-dialog-input" type="text" maxlength="18" autocomplete="nickname" enterkeyhint="done" autofocus />
+      <div class="name-dialog-actions">
+        <button type="button" class="btn" id="name-dialog-cancel">Cancel</button>
+        <button type="submit" value="save" class="btn primary" id="name-dialog-save">Save</button>
+      </div>
+    </form>
+  </dialog>
 
   <script type="module">
     const I18N = {
@@ -645,6 +718,135 @@
       badge.textContent = "3D Init Failed";
       loadingOverlay.hidden = true;
       fallbackOverlay.hidden = false;
+    }
+
+    const nameDialog = document.getElementById("name-dialog");
+    const nameDialogTitle = document.getElementById("name-dialog-title");
+    const nameDialogLabel = document.getElementById("name-dialog-label");
+    const nameDialogInput = document.getElementById("name-dialog-input");
+    const nameDialogCancel = document.getElementById("name-dialog-cancel");
+    const nameDialogSave = document.getElementById("name-dialog-save");
+    const gameCanvas = document.getElementById("tuxfighter-canvas");
+
+    if (nameDialog && nameDialogInput) {
+      window.__tuxfighterNameResult = null;
+      window.__tuxfighterNameField = null;
+
+      nameDialogCancel?.addEventListener("click", () => {
+        nameDialog.close("cancel");
+      });
+
+      // Fallback for browsers without <dialog closedby="any"> support (e.g. Safari).
+      if (!("closedBy" in HTMLDialogElement.prototype)) {
+        const outsideDialog = (e) => {
+          const r = nameDialog.getBoundingClientRect();
+          return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+        };
+        let pressedOutside = false;
+        nameDialog.addEventListener("pointerdown", (e) => {
+          pressedOutside = outsideDialog(e);
+        });
+        nameDialog.addEventListener("pointerup", (e) => {
+          if (pressedOutside && outsideDialog(e)) {
+            nameDialog.close("cancel");
+          }
+        });
+      }
+
+      nameDialog.addEventListener("close", () => {
+        const rv = nameDialog.returnValue;
+        nameDialog.returnValue = "";
+        window.__tuxfighterNameResult = rv === "save"
+          ? { submitted: true, value: nameDialogInput.value }
+          : { submitted: false, value: "" };
+        gameCanvas?.focus?.();
+      });
+
+      window.__tuxfighterOpenNameDialog = (currentName, maxLen, isDe) => {
+        if (nameDialog.open) {
+          return;
+        }
+        const de = Boolean(isDe);
+        if (nameDialogTitle) {
+          nameDialogTitle.textContent = de ? "Spielername" : "Player Name";
+        }
+        if (nameDialogLabel) {
+          nameDialogLabel.textContent = de
+            ? "Optionaler Name für die Rangliste"
+            : "Optional name shown in Ranking";
+        }
+        if (nameDialogCancel) {
+          nameDialogCancel.textContent = de ? "Abbrechen" : "Cancel";
+        }
+        if (nameDialogSave) {
+          nameDialogSave.textContent = de ? "Speichern" : "Save";
+        }
+        const limit = Number.isFinite(maxLen) && maxLen > 0 ? Math.floor(maxLen) : 18;
+        nameDialogInput.maxLength = limit;
+        nameDialogInput.value = typeof currentName === "string" ? currentName.slice(0, limit) : "";
+        nameDialog.showModal();
+        nameDialogInput.focus();
+        const end = nameDialogInput.value.length;
+        nameDialogInput.setSelectionRange?.(end, end);
+      };
+
+      const hitNameField = (clientX, clientY) => {
+        const field = window.__tuxfighterNameField;
+        if (!field || !gameCanvas) {
+          return null;
+        }
+        const rect = gameCanvas.getBoundingClientRect();
+        const lx = clientX - rect.left;
+        const ly = clientY - rect.top;
+        const pad = 6;
+        if (
+          lx >= field.x - pad &&
+          lx <= field.x + field.w + pad &&
+          ly >= field.y - pad &&
+          ly <= field.y + field.h + pad
+        ) {
+          return field;
+        }
+        return null;
+      };
+
+      let touchStartPos = null;
+      gameCanvas?.addEventListener("touchstart", (e) => {
+        if (e.changedTouches.length === 1) {
+          const t = e.changedTouches[0];
+          touchStartPos = { x: t.clientX, y: t.clientY };
+        } else {
+          touchStartPos = null;
+        }
+      }, { passive: true });
+
+      gameCanvas?.addEventListener("touchend", (e) => {
+        if (!touchStartPos || e.changedTouches.length !== 1 || nameDialog.open) {
+          touchStartPos = null;
+          return;
+        }
+        const t = e.changedTouches[0];
+        const moved = Math.hypot(t.clientX - touchStartPos.x, t.clientY - touchStartPos.y);
+        touchStartPos = null;
+        if (moved > 12) {
+          return;
+        }
+        const field = hitNameField(t.clientX, t.clientY);
+        if (field) {
+          e.preventDefault();
+          window.__tuxfighterOpenNameDialog(field.value, field.maxLen, field.isDe);
+        }
+      }, { passive: false });
+
+      gameCanvas?.addEventListener("click", (e) => {
+        if (nameDialog.open) {
+          return;
+        }
+        const field = hitNameField(e.clientX, e.clientY);
+        if (field) {
+          window.__tuxfighterOpenNameDialog(field.value, field.maxLen, field.isDe);
+        }
+      });
     }
 
     bootTuxFighter();

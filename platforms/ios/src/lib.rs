@@ -1,10 +1,12 @@
-use std::ffi::{CStr, c_char};
+use std::ffi::{CStr, CString, c_char};
 
 use tuxfighter_app::audio::{PlatformHapticSink, register_platform_haptic_sink};
 use tuxfighter_app::i18n::set_platform_locale_hint;
 use tuxfighter_app::save::set_platform_save_dir;
 use tuxfighter_app::settings::{
-    FoldPosture, FoldableBridgeUpdate, SafeInsets, push_foldable_bridge_update,
+    FoldPosture, FoldableBridgeUpdate, PlatformTextInputResult, PlatformTextInputSink, SafeInsets,
+    push_foldable_bridge_update, push_platform_text_input_result,
+    register_platform_text_input_sink,
 };
 
 struct IosHapticSink {
@@ -14,6 +16,17 @@ struct IosHapticSink {
 impl PlatformHapticSink for IosHapticSink {
     fn vibrate(&self, duration_ms: u32, amplitude: u8) {
         (self.callback)(duration_ms, amplitude);
+    }
+}
+
+struct IosTextInputSink {
+    callback: extern "C" fn(*const c_char, u32, bool),
+}
+
+impl PlatformTextInputSink for IosTextInputSink {
+    fn open_player_name_prompt(&self, current_name: &str, max_len: usize, is_de: bool) {
+        let cname = CString::new(current_name.replace('\0', "")).unwrap_or_default();
+        (self.callback)(cname.as_ptr(), max_len.min(u32::MAX as usize) as u32, is_de);
     }
 }
 
@@ -45,6 +58,41 @@ pub unsafe extern "C" fn tuxfighter_ios_init(
     }
     if let Some(callback) = haptic_cb {
         register_platform_haptic_sink(IosHapticSink { callback });
+    }
+}
+
+/// Registers the UIKit callback used to present the native player-name keyboard prompt.
+#[unsafe(no_mangle)]
+pub extern "C" fn tuxfighter_ios_register_text_input_callback(
+    cb: Option<extern "C" fn(*const c_char, u32, bool)>,
+) {
+    if let Some(callback) = cb {
+        register_platform_text_input_sink(IosTextInputSink { callback });
+    }
+}
+
+/// Delivers the result from iOS's native `UIAlertController` player-name prompt into Bevy.
+///
+/// # Safety
+/// `name_utf8` must be either null or a valid null-terminated UTF-8 C string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tuxfighter_ios_submit_player_name(
+    submitted: bool,
+    name_utf8: *const c_char,
+) {
+    if submitted {
+        let value = if !name_utf8.is_null() {
+            // SAFETY: caller guarantees valid null-terminated C string when non-null.
+            unsafe { CStr::from_ptr(name_utf8) }
+                .to_str()
+                .unwrap_or_default()
+                .to_string()
+        } else {
+            String::new()
+        };
+        push_platform_text_input_result(PlatformTextInputResult::Submitted(value));
+    } else {
+        push_platform_text_input_result(PlatformTextInputResult::Cancelled);
     }
 }
 
