@@ -20,23 +20,26 @@ pub(crate) fn spawn_tab_stages(scroll: &mut ChildSpawnerCommands, ui_assets: &Ui
             },
         ))
         .with_children(|col| {
-            // Campaign Mission Card: communicates the overarching 15-Node goal & active Act + Enemy LV!
+            // Campaign Mission Card: clean rounded dark-slate panel so text never overflows borders.
             col.spawn((
-                super::sliced_chrome_axes(ui_assets.chrome_panel_accent.clone(), 28.0, 18.0),
                 Node {
                     width: Val::Percent(100.0),
-                    padding: UiRect::axes(Val::Px(18.0), Val::Px(12.0)),
+                    padding: UiRect::axes(Val::Px(14.0), Val::Px(12.0)),
+                    border: UiRect::all(Val::Px(1.0)),
+                    border_radius: BorderRadius::all(Val::Px(12.0)),
                     flex_direction: FlexDirection::Column,
                     row_gap: Val::Px(6.0),
                     ..default()
                 },
+                BackgroundColor(Color::srgba(0.06, 0.12, 0.22, 0.94)),
+                BorderColor::all(Color::srgba(0.24, 0.72, 0.96, 0.55)),
             ))
             .with_children(|mission| {
                 mission.spawn((
                     CampaignMissionTitleText,
                     Text::new("MISSION: Liberate 15 Core Nodes (0/15)"),
                     TextFont {
-                        font_size: FontSize::Px(14.0),
+                        font_size: FontSize::Px(13.5),
                         ..default()
                     },
                     TextColor(Color::srgb(1.0, 0.90, 0.42)),
@@ -59,7 +62,7 @@ pub(crate) fn spawn_tab_stages(scroll: &mut ChildSpawnerCommands, ui_assets: &Ui
                             overflow: Overflow::clip(),
                             ..default()
                         },
-                        BackgroundColor(Color::srgba(0.06, 0.12, 0.22, 0.85)),
+                        BackgroundColor(Color::srgba(0.03, 0.06, 0.12, 0.90)),
                     ))
                     .with_children(|track| {
                         track.spawn((
@@ -75,94 +78,46 @@ pub(crate) fn spawn_tab_stages(scroll: &mut ChildSpawnerCommands, ui_assets: &Ui
                     });
             });
 
-            // Primary row: jump into the active campaign stage or start a fresh New Game
-            col.spawn(Node {
-                width: Val::Percent(100.0),
-                flex_wrap: FlexWrap::Wrap,
-                column_gap: Val::Px(8.0),
-                row_gap: Val::Px(8.0),
-                ..default()
-            })
-            .with_children(|top_row| {
-                top_row
-                    .spawn((
-                        super::sliced_chrome_axes(ui_assets.chrome_btn_primary.clone(), 24.0, 16.0),
-                        Node {
-                            flex_grow: 2.0,
-                            flex_basis: Val::Px(220.0),
-                            height: Val::Px(52.0),
-                            padding: UiRect::axes(Val::Px(22.0), Val::Px(10.0)),
-                            align_items: AlignItems::Center,
-                            justify_content: JustifyContent::Center,
-                            column_gap: Val::Px(8.0),
-                            ..default()
-                        },
-                    ))
-                    .observe(
-                        |_click: On<PointerClick>,
-                         profile: Res<SaveProfile>,
-                         mut repo_open: ResMut<super::RepositoryMenuOpen>,
-                         mut queue: ResMut<StageActionQueue>| {
-                            repo_open.0 = false;
-                            queue.load_stage = Some(profile.current_stage);
-                        },
-                    )
-                    .with_children(|btn| {
-                        btn.spawn((
-                            ImageNode::new(ui_assets.icon_bolt.clone()),
-                            Node {
-                                width: Val::Px(18.0),
-                                height: Val::Px(18.0),
-                                ..default()
-                            },
-                        ));
-                        btn.spawn((
-                            CurrentStagePlayBtnText,
-                            Text::new("PLAY STAGE 01"),
-                            TextFont {
-                                font_size: FontSize::Px(15.0),
-                                ..default()
-                            },
-                            TextColor(Color::WHITE),
-                        ));
-                    });
-
-                top_row
-                    .spawn((
-                        super::sliced_chrome_axes(ui_assets.chrome_btn_danger.clone(), 24.0, 16.0),
-                        Node {
-                            flex_grow: 1.0,
-                            flex_basis: Val::Px(150.0),
-                            height: Val::Px(52.0),
-                            padding: UiRect::axes(Val::Px(18.0), Val::Px(10.0)),
-                            align_items: AlignItems::Center,
-                            justify_content: JustifyContent::Center,
-                            ..default()
-                        },
-                    ))
-                    .observe(
-                        |_click: On<PointerClick>,
-                         mut confirm: ResMut<super::NewGameConfirmState>,
-                         mut queue: ResMut<StageActionQueue>| {
-                            if confirm.0 {
-                                confirm.0 = false;
-                                queue.start_new_game = true;
-                            } else {
-                                confirm.0 = true;
-                            }
-                        },
-                    )
-                    .with_children(|btn| {
-                        btn.spawn((
-                            NewGameStageBtnText,
-                            Text::new("NEW GAME"),
-                            TextFont {
-                                font_size: FontSize::Px(14.0),
-                                ..default()
-                            },
-                            TextColor(Color::WHITE),
-                        ));
-                    });
+            // Unmistakable full-width primary CTA: play the active campaign stage.
+            col.spawn((
+                super::sliced_chrome_axes(ui_assets.chrome_btn_primary.clone(), 24.0, 16.0),
+                Node {
+                    width: Val::Percent(100.0),
+                    height: Val::Px(50.0),
+                    padding: UiRect::axes(Val::Px(22.0), Val::Px(10.0)),
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    column_gap: Val::Px(8.0),
+                    ..default()
+                },
+            ))
+            .observe(
+                |_click: On<PointerClick>,
+                 profile: Res<SaveProfile>,
+                 mut repo_open: ResMut<super::RepositoryMenuOpen>,
+                 mut queue: ResMut<StageActionQueue>| {
+                    repo_open.0 = false;
+                    queue.load_stage = Some(profile.current_stage);
+                },
+            )
+            .with_children(|btn| {
+                btn.spawn((
+                    ImageNode::new(ui_assets.icon_bolt.clone()),
+                    Node {
+                        width: Val::Px(18.0),
+                        height: Val::Px(18.0),
+                        ..default()
+                    },
+                ));
+                btn.spawn((
+                    CurrentStagePlayBtnText,
+                    Text::new("PLAY STAGE 01"),
+                    TextFont {
+                        font_size: FontSize::Px(15.0),
+                        ..default()
+                    },
+                    TextColor(Color::WHITE),
+                ));
             });
 
             col.spawn(Node {
@@ -265,7 +220,7 @@ pub(crate) fn spawn_tab_stages(scroll: &mut ChildSpawnerCommands, ui_assets: &Ui
                         Node {
                             flex_grow: 1.0,
                             flex_basis: Val::Px(220.0),
-                            padding: UiRect::axes(Val::Px(20.0), Val::Px(14.0)),
+                            padding: UiRect::axes(Val::Px(20.0), Val::Px(12.0)),
                             align_items: AlignItems::Center,
                             justify_content: JustifyContent::Center,
                             column_gap: Val::Px(8.0),
@@ -289,7 +244,7 @@ pub(crate) fn spawn_tab_stages(scroll: &mut ChildSpawnerCommands, ui_assets: &Ui
                         btn.spawn((
                             Text::new("ENDLESS MODE"),
                             TextFont {
-                                font_size: FontSize::Px(14.0),
+                                font_size: FontSize::Px(13.5),
                                 ..default()
                             },
                             TextColor(Color::WHITE),
@@ -302,7 +257,7 @@ pub(crate) fn spawn_tab_stages(scroll: &mut ChildSpawnerCommands, ui_assets: &Ui
                         Node {
                             flex_grow: 1.0,
                             flex_basis: Val::Px(220.0),
-                            padding: UiRect::axes(Val::Px(20.0), Val::Px(14.0)),
+                            padding: UiRect::axes(Val::Px(20.0), Val::Px(12.0)),
                             align_items: AlignItems::Center,
                             justify_content: JustifyContent::Center,
                             column_gap: Val::Px(8.0),
@@ -326,12 +281,51 @@ pub(crate) fn spawn_tab_stages(scroll: &mut ChildSpawnerCommands, ui_assets: &Ui
                         btn.spawn((
                             Text::new("DAILY CHALLENGE"),
                             TextFont {
-                                font_size: FontSize::Px(14.0),
+                                font_size: FontSize::Px(13.5),
                                 ..default()
                             },
                             TextColor(Color::srgb(0.16, 0.08, 0.02)),
                         ));
                     });
+            });
+
+            // Secondary reset action tucked cleanly at the bottom away from primary PLAY CTA.
+            col.spawn((
+                Node {
+                    width: Val::Percent(100.0),
+                    padding: UiRect::axes(Val::Px(14.0), Val::Px(10.0)),
+                    margin: UiRect::top(Val::Px(4.0)),
+                    border: UiRect::all(Val::Px(1.0)),
+                    border_radius: BorderRadius::all(Val::Px(10.0)),
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    ..default()
+                },
+                BackgroundColor(Color::srgba(0.24, 0.07, 0.09, 0.85)),
+                BorderColor::all(Color::srgba(0.92, 0.32, 0.36, 0.50)),
+            ))
+            .observe(
+                |_click: On<PointerClick>,
+                 mut confirm: ResMut<super::NewGameConfirmState>,
+                 mut queue: ResMut<StageActionQueue>| {
+                    if confirm.0 {
+                        confirm.0 = false;
+                        queue.start_new_game = true;
+                    } else {
+                        confirm.0 = true;
+                    }
+                },
+            )
+            .with_children(|btn| {
+                btn.spawn((
+                    NewGameStageBtnText,
+                    Text::new("NEW GAME"),
+                    TextFont {
+                        font_size: FontSize::Px(12.5),
+                        ..default()
+                    },
+                    TextColor(Color::srgb(1.0, 0.82, 0.82)),
+                ));
             });
         });
 }

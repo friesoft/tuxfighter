@@ -162,6 +162,7 @@ pub fn spawn_hud(
                         },
                     ));
                     btn.spawn((
+                        super::HudMenuBtnLabel,
                         LocalizedLabel(UiKey::MenuBtn),
                         Text::new("MENU"),
                         TextFont {
@@ -177,7 +178,7 @@ pub fn spawn_hud(
                     DefenderBadgePill,
                     super::sliced_chrome_axes(ui_assets.chrome_pill_badge.clone(), 22.0, 12.0),
                     Node {
-                        padding: UiRect::axes(Val::Px(14.0), Val::Px(7.0)),
+                        padding: UiRect::axes(Val::Px(11.0), Val::Px(6.0)),
                         align_items: AlignItems::Center,
                         column_gap: Val::Px(4.0),
                         ..default()
@@ -209,14 +210,9 @@ pub fn spawn_hud(
                 super::sliced_chrome_axes(ui_assets.chrome_panel_accent.clone(), 36.0, 20.0),
                 Node {
                     margin: UiRect::top(Val::Px(-6.0)),
-                    padding: UiRect::new(
-                        Val::Px(22.0),
-                        Val::Px(22.0),
-                        Val::Px(10.0),
-                        Val::Px(12.0),
-                    ),
+                    padding: UiRect::new(Val::Px(14.0), Val::Px(14.0), Val::Px(8.0), Val::Px(10.0)),
                     align_items: AlignItems::Center,
-                    column_gap: Val::Px(9.0),
+                    column_gap: Val::Px(7.0),
                     ..default()
                 },
             ))
@@ -224,19 +220,20 @@ pub fn spawn_hud(
                 // Ornate golden-navy Stage Shield medallion (unsliced emblem).
                 crest
                     .spawn((
+                        super::StageMedallionBox,
                         ImageNode::new(ui_assets.chrome_stage_badge.clone())
                             .with_visual_box(bevy::ui::VisualBox::BorderBox),
                         Node {
-                            min_width: Val::Px(54.0),
-                            min_height: Val::Px(54.0),
+                            min_width: Val::Px(48.0),
+                            min_height: Val::Px(48.0),
                             flex_direction: FlexDirection::Column,
                             align_items: AlignItems::Center,
                             justify_content: JustifyContent::Center,
                             padding: UiRect::new(
-                                Val::Px(6.0),
-                                Val::Px(6.0),
+                                Val::Px(5.0),
+                                Val::Px(5.0),
                                 Val::Px(2.0),
-                                Val::Px(6.0),
+                                Val::Px(5.0),
                             ),
                             ..default()
                         },
@@ -245,7 +242,7 @@ pub fn spawn_hud(
                         medallion.spawn((
                             Text::new("STAGE"),
                             TextFont {
-                                font_size: FontSize::Px(7.5),
+                                font_size: FontSize::Px(7.0),
                                 ..default()
                             },
                             TextColor(Color::srgb(0.84, 0.94, 1.0)),
@@ -254,7 +251,7 @@ pub fn spawn_hud(
                             StageNumberText,
                             Text::new("01"),
                             TextFont {
-                                font_size: FontSize::Px(20.0),
+                                font_size: FontSize::Px(18.0),
                                 ..default()
                             },
                             TextColor(Color::srgb(1.0, 0.90, 0.42)),
@@ -272,15 +269,15 @@ pub fn spawn_hud(
                     .with_children(|info| {
                         info.spawn(Node {
                             align_items: AlignItems::Center,
-                            column_gap: Val::Px(5.0),
+                            column_gap: Val::Px(4.0),
                             ..default()
                         })
                         .with_children(|row| {
                             row.spawn((
                                 ImageNode::new(ui_assets.icon_fortress.clone()),
                                 Node {
-                                    width: Val::Px(13.0),
-                                    height: Val::Px(13.0),
+                                    width: Val::Px(12.0),
+                                    height: Val::Px(12.0),
                                     ..default()
                                 },
                             ));
@@ -288,17 +285,18 @@ pub fn spawn_hud(
                                 StageBadgeText,
                                 Text::new("W1/3"),
                                 TextFont {
-                                    font_size: FontSize::Px(12.5),
+                                    font_size: FontSize::Px(11.5),
                                     ..default()
                                 },
                                 TextColor(Color::srgb(0.76, 0.95, 1.0)),
                             ));
                         });
                         info.spawn((
+                            super::StageHpBarTrack,
                             Node {
-                                width: Val::Px(82.0),
-                                height: Val::Px(9.0),
-                                border_radius: BorderRadius::all(Val::Px(5.0)),
+                                width: Val::Px(76.0),
+                                height: Val::Px(8.0),
+                                border_radius: BorderRadius::all(Val::Px(4.0)),
                                 overflow: Overflow::clip(),
                                 ..default()
                             },
@@ -352,9 +350,9 @@ pub fn spawn_hud(
                     .spawn((
                         super::sliced_chrome_axes(ui_assets.chrome_pill_badge.clone(), 22.0, 12.0),
                         Node {
-                            padding: UiRect::axes(Val::Px(14.0), Val::Px(7.0)),
+                            padding: UiRect::axes(Val::Px(11.0), Val::Px(6.0)),
                             align_items: AlignItems::Center,
-                            column_gap: Val::Px(5.0),
+                            column_gap: Val::Px(4.0),
                             ..default()
                         },
                     ))
@@ -371,7 +369,7 @@ pub fn spawn_hud(
                             CommitsPillText,
                             Text::new("0"),
                             TextFont {
-                                font_size: FontSize::Px(13.0),
+                                font_size: FontSize::Px(12.5),
                                 ..default()
                             },
                             TextColor(Color::srgb(1.0, 0.88, 0.38)),
@@ -380,13 +378,13 @@ pub fn spawn_hud(
             });
         });
 
-    // Transient event alert pill (hidden during normal play; only flashes briefly on CVE/Power-Up!).
+    // Transient event alert pill (hidden during normal play, Title, Tutorial, Showcase & Match End).
     commands
         .spawn((
             TransientAdvisoryBox,
             Node {
                 position_type: PositionType::Absolute,
-                top: Val::Px(56.0),
+                top: Val::Px(74.0),
                 left: Val::Px(16.0),
                 right: Val::Px(16.0),
                 justify_content: JustifyContent::Center,
@@ -398,7 +396,7 @@ pub fn spawn_hud(
             wrap.spawn((
                 super::sliced_chrome_axes(ui_assets.chrome_pill_badge.clone(), 22.0, 12.0),
                 Node {
-                    padding: UiRect::axes(Val::Px(20.0), Val::Px(9.0)),
+                    padding: UiRect::axes(Val::Px(18.0), Val::Px(8.0)),
                     ..default()
                 },
             ))
@@ -407,7 +405,7 @@ pub fn spawn_hud(
                     AdvisoryText,
                     Text::new(""),
                     TextFont {
-                        font_size: FontSize::Px(13.0),
+                        font_size: FontSize::Px(12.5),
                         ..default()
                     },
                     TextColor(Color::srgb(1.0, 0.90, 0.44)),
@@ -419,9 +417,10 @@ pub fn spawn_hud(
     commands
         .spawn((
             AchievementToastBox,
+            GlobalZIndex(55),
             Node {
                 position_type: PositionType::Absolute,
-                top: Val::Px(92.0),
+                top: Val::Px(78.0),
                 left: Val::Px(16.0),
                 right: Val::Px(16.0),
                 justify_content: JustifyContent::Center,
@@ -433,7 +432,7 @@ pub fn spawn_hud(
             wrap.spawn((
                 super::sliced_chrome_axes(ui_assets.chrome_btn_gold.clone(), 24.0, 16.0),
                 Node {
-                    padding: UiRect::axes(Val::Px(22.0), Val::Px(11.0)),
+                    padding: UiRect::axes(Val::Px(18.0), Val::Px(9.0)),
                     ..default()
                 },
             ))
@@ -442,7 +441,7 @@ pub fn spawn_hud(
                     AchievementToastText,
                     Text::new(""),
                     TextFont {
-                        font_size: FontSize::Px(14.0),
+                        font_size: FontSize::Px(12.5),
                         ..default()
                     },
                     TextColor(Color::srgb(0.16, 0.08, 0.02)),
@@ -450,7 +449,7 @@ pub fn spawn_hud(
             });
         });
 
-    // Bottom-left compact 64x64 sculpted painted weapon icon badge (tap to inspect equipped weapon!).
+    // Bottom-left compact sculpted painted weapon icon badge (tap to inspect equipped weapon!).
     commands
         .spawn((
             WeaponBadgePill,
@@ -459,9 +458,9 @@ pub fn spawn_hud(
                 position_type: PositionType::Absolute,
                 bottom: Val::Px(18.0),
                 left: Val::Px(12.0),
-                width: Val::Px(64.0),
-                height: Val::Px(64.0),
-                padding: UiRect::all(Val::Px(8.0)),
+                width: Val::Px(58.0),
+                height: Val::Px(58.0),
+                padding: UiRect::all(Val::Px(6.0)),
                 flex_direction: FlexDirection::Column,
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
@@ -489,8 +488,8 @@ pub fn spawn_hud(
                 WeaponBadgeIcon,
                 ImageNode::new(ui_assets.weapon_sh_blaster.clone()),
                 Node {
-                    width: Val::Px(36.0),
-                    height: Val::Px(36.0),
+                    width: Val::Px(32.0),
+                    height: Val::Px(32.0),
                     ..default()
                 },
             ));
@@ -502,6 +501,48 @@ pub fn spawn_hud(
                     ..default()
                 },
                 TextColor(Color::srgb(0.95, 0.96, 0.99)),
+            ));
+        });
+
+    // Dedicated floating Rescue Car button positioned cleanly ABOVE the bottom-right action row
+    // so it never clips off the left edge or collides with WeaponBadgePill on narrow phones!
+    commands
+        .spawn((
+            super::RescueCarButton,
+            super::sliced_chrome_axes(ui_assets.chrome_btn_primary.clone(), 22.0, 14.0),
+            Node {
+                position_type: PositionType::Absolute,
+                bottom: Val::Px(74.0),
+                right: Val::Px(12.0),
+                padding: UiRect::axes(Val::Px(15.0), Val::Px(9.0)),
+                align_items: AlignItems::Center,
+                column_gap: Val::Px(5.0),
+                display: Display::None,
+                ..default()
+            },
+        ))
+        .observe(
+            |_click: On<PointerClick>, mut input: ResMut<PlayerInputState>| {
+                input.rescue_car = true;
+            },
+        )
+        .with_children(|btn| {
+            btn.spawn((
+                ImageNode::new(ui_assets.icon_shield.clone()),
+                Node {
+                    width: Val::Px(15.0),
+                    height: Val::Px(15.0),
+                    ..default()
+                },
+            ));
+            btn.spawn((
+                super::RescueCarButtonText,
+                Text::new("RESCUE"),
+                TextFont {
+                    font_size: FontSize::Px(12.0),
+                    ..default()
+                },
+                TextColor(Color::WHITE),
             ));
         });
 
@@ -522,49 +563,12 @@ pub fn spawn_hud(
         .with_children(|actions| {
             actions
                 .spawn((
-                    super::RescueCarButton,
-                    super::sliced_chrome_axes(ui_assets.chrome_btn_primary.clone(), 22.0, 14.0),
-                    Node {
-                        padding: UiRect::axes(Val::Px(15.0), Val::Px(10.0)),
-                        align_items: AlignItems::Center,
-                        column_gap: Val::Px(5.0),
-                        display: Display::None,
-                        ..default()
-                    },
-                ))
-                .observe(
-                    |_click: On<PointerClick>, mut input: ResMut<PlayerInputState>| {
-                        input.rescue_car = true;
-                    },
-                )
-                .with_children(|btn| {
-                    btn.spawn((
-                        ImageNode::new(ui_assets.icon_shield.clone()),
-                        Node {
-                            width: Val::Px(16.0),
-                            height: Val::Px(16.0),
-                            ..default()
-                        },
-                    ));
-                    btn.spawn((
-                        super::RescueCarButtonText,
-                        Text::new("RESCUE"),
-                        TextFont {
-                            font_size: FontSize::Px(12.5),
-                            ..default()
-                        },
-                        TextColor(Color::WHITE),
-                    ));
-                });
-
-            actions
-                .spawn((
                     super::ForkBombButton,
                     super::sliced_chrome_axes(ui_assets.chrome_btn_gold.clone(), 22.0, 14.0),
                     Node {
-                        padding: UiRect::axes(Val::Px(16.0), Val::Px(10.0)),
+                        padding: UiRect::axes(Val::Px(13.0), Val::Px(9.0)),
                         align_items: AlignItems::Center,
-                        column_gap: Val::Px(5.0),
+                        column_gap: Val::Px(4.0),
                         ..default()
                     },
                 ))
@@ -577,8 +581,8 @@ pub fn spawn_hud(
                     btn.spawn((
                         ImageNode::new(ui_assets.icon_bomb.clone()),
                         Node {
-                            width: Val::Px(16.0),
-                            height: Val::Px(16.0),
+                            width: Val::Px(15.0),
+                            height: Val::Px(15.0),
                             ..default()
                         },
                     ));
@@ -586,7 +590,7 @@ pub fn spawn_hud(
                         super::ForkBombButtonText,
                         Text::new("BOMB"),
                         TextFont {
-                            font_size: FontSize::Px(12.5),
+                            font_size: FontSize::Px(12.0),
                             ..default()
                         },
                         TextColor(Color::srgb(0.16, 0.08, 0.02)),
@@ -598,9 +602,9 @@ pub fn spawn_hud(
                     super::ShieldButton,
                     super::sliced_chrome_axes(ui_assets.chrome_btn_secondary.clone(), 22.0, 14.0),
                     Node {
-                        padding: UiRect::axes(Val::Px(16.0), Val::Px(10.0)),
+                        padding: UiRect::axes(Val::Px(13.0), Val::Px(9.0)),
                         align_items: AlignItems::Center,
-                        column_gap: Val::Px(5.0),
+                        column_gap: Val::Px(4.0),
                         ..default()
                     },
                 ))
@@ -613,8 +617,8 @@ pub fn spawn_hud(
                     btn.spawn((
                         ImageNode::new(ui_assets.icon_shield.clone()),
                         Node {
-                            width: Val::Px(16.0),
-                            height: Val::Px(16.0),
+                            width: Val::Px(15.0),
+                            height: Val::Px(15.0),
                             ..default()
                         },
                     ));
@@ -622,7 +626,7 @@ pub fn spawn_hud(
                         super::ShieldButtonText,
                         Text::new("SHIELD"),
                         TextFont {
-                            font_size: FontSize::Px(12.5),
+                            font_size: FontSize::Px(12.0),
                             ..default()
                         },
                         TextColor(Color::WHITE),
@@ -634,9 +638,9 @@ pub fn spawn_hud(
                     UltimateButton,
                     super::sliced_chrome_axes(ui_assets.chrome_btn_primary.clone(), 22.0, 14.0),
                     Node {
-                        padding: UiRect::axes(Val::Px(16.0), Val::Px(10.0)),
+                        padding: UiRect::axes(Val::Px(13.0), Val::Px(9.0)),
                         align_items: AlignItems::Center,
-                        column_gap: Val::Px(5.0),
+                        column_gap: Val::Px(4.0),
                         ..default()
                     },
                 ))
@@ -649,8 +653,8 @@ pub fn spawn_hud(
                     btn.spawn((
                         ImageNode::new(ui_assets.icon_bolt.clone()),
                         Node {
-                            width: Val::Px(16.0),
-                            height: Val::Px(16.0),
+                            width: Val::Px(15.0),
+                            height: Val::Px(15.0),
                             ..default()
                         },
                     ));
@@ -658,7 +662,7 @@ pub fn spawn_hud(
                         UltimateButtonText,
                         Text::new("ULT 0%"),
                         TextFont {
-                            font_size: FontSize::Px(12.5),
+                            font_size: FontSize::Px(12.0),
                             ..default()
                         },
                         TextColor(Color::WHITE),
@@ -677,13 +681,21 @@ pub fn spawn_hud(
     commands.insert_resource(ui_assets);
 }
 
+#[derive(bevy::ecs::system::SystemParam)]
+pub struct HudStatusRes<'w> {
+    diagnostics: Res<'w, DiagnosticsStore>,
+    settings: Res<'w, AppSettings>,
+    layout: Res<'w, DisplayLayoutInfo>,
+    stats: Res<'w, MatchStats>,
+    director: Res<'w, WaveDirector>,
+    state: Res<'w, State<MatchState>>,
+    tutorial: Res<'w, TutorialState>,
+    showcase: Res<'w, tuxfighter_sim::components::ShowcasePause>,
+}
+
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_hud_status(
-    diagnostics: Res<DiagnosticsStore>,
-    settings: Res<AppSettings>,
-    layout: Res<DisplayLayoutInfo>,
-    stats: Res<MatchStats>,
-    director: Res<WaveDirector>,
+    res: HudStatusRes,
     mut top_bar_q: Query<
         &mut Node,
         (
@@ -772,18 +784,18 @@ pub fn update_hud_status(
     >,
 ) {
     if let Ok(mut top_node) = top_bar_q.single_mut() {
-        top_node.top = Val::Px(10.0 + layout.safe_insets.top);
-        top_node.left = Val::Px(10.0 + layout.safe_insets.left);
-        top_node.right = Val::Px(10.0 + layout.safe_insets.right);
+        top_node.top = Val::Px(10.0 + res.layout.safe_insets.top);
+        top_node.left = Val::Px(10.0 + res.layout.safe_insets.left);
+        top_node.right = Val::Px(10.0 + res.layout.safe_insets.right);
     }
 
     if let Ok(mut text) = stage_num_q.single_mut() {
-        **text = format!("{:02}", stats.level_index);
+        **text = format!("{:02}", res.stats.level_index);
     }
 
     if let Ok(mut text) = stage_badge_q.single_mut() {
-        let lv = director.enemy_level;
-        if director.boss_spawned {
+        let lv = res.director.enemy_level;
+        if res.director.boss_spawned {
             **text = if lv >= 2 {
                 format!("BOSS · LV.{lv}")
             } else {
@@ -792,57 +804,63 @@ pub fn update_hud_status(
         } else if lv >= 2 {
             **text = format!(
                 "W{}/{} · LV.{lv}",
-                director.current_wave, director.total_waves
+                res.director.current_wave, res.director.total_waves
             );
         } else {
-            **text = format!("W{}/{}", director.current_wave, director.total_waves);
+            **text = format!(
+                "W{}/{}",
+                res.director.current_wave, res.director.total_waves
+            );
         }
     }
 
     if let Ok((mut fill, mut bg)) = hp_fill_q.single_mut() {
-        if director.boss_spawned {
-            let pct =
-                ((director.boss_hp / director.boss_max_hp.max(1.0)) * 100.0).clamp(0.0, 100.0);
+        if res.director.boss_spawned {
+            let pct = ((res.director.boss_hp / res.director.boss_max_hp.max(1.0)) * 100.0)
+                .clamp(0.0, 100.0);
             fill.width = Val::Percent(pct);
             bg.0 = Color::srgb(0.98, 0.24, 0.34);
         } else {
-            fill.width = Val::Percent((director.wave_progress() * 100.0).clamp(4.0, 100.0));
+            fill.width = Val::Percent((res.director.wave_progress() * 100.0).clamp(4.0, 100.0));
             bg.0 = Color::srgb(0.22, 0.86, 1.0);
         }
     }
 
     if let Ok(mut text) = commits_q.single_mut() {
-        let mult = stats.flow_mult();
+        let mult = res.stats.flow_mult();
         if mult >= 2 {
-            **text = format!("+{} x{mult}", stats.commits_earned);
+            **text = format!("+{} x{mult}", res.stats.commits_earned);
         } else {
-            **text = format!("+{}", stats.commits_earned);
+            **text = format!("+{}", res.stats.commits_earned);
         }
     }
 
     if let Ok(mut pill) = fps_pill_q.single_mut() {
-        pill.display = if settings.show_fps {
+        pill.display = if res.settings.show_fps {
             Display::Flex
         } else {
             Display::None
         };
     }
-    if settings.show_fps
+    if res.settings.show_fps
         && let Ok(mut text) = fps_text_q.single_mut()
     {
-        let fps = diagnostics
+        let fps = res
+            .diagnostics
             .get(&FrameTimeDiagnosticsPlugin::FPS)
             .and_then(|d| d.smoothed())
             .unwrap_or(0.0);
         **text = format!("{fps:.0} FPS");
     }
 
-    // Transient event alert: cleanly positioned BELOW the prominent top-middle Stage Crest!
+    // Transient event alert: strictly during active combat (never over Title, Tutorial, Showcase, or Match End!).
+    let allow_advisory = *res.state.get() == MatchState::Playing
+        && !res.tutorial.active
+        && !res.showcase.active
+        && res.stats.advisory_timer > 0.0;
     if let Ok(mut box_node) = adv_box_q.single_mut() {
-        box_node.top = Val::Px(66.0 + layout.safe_insets.top);
-        if stats.advisory_timer > 0.0
-            && let Some(ref msg) = stats.last_advisory
-        {
+        box_node.top = Val::Px(74.0 + res.layout.safe_insets.top);
+        if allow_advisory && let Some(ref msg) = res.stats.last_advisory {
             box_node.display = Display::Flex;
             if let Ok(mut text) = adv_text_q.single_mut() {
                 **text = msg.clone();
@@ -934,7 +952,7 @@ pub fn update_weapon_and_title_ui(
     mut weapon_text_q: Query<&mut Text, (With<WeaponBadgeText>, Without<TitleStageText>)>,
 ) {
     let is_title = *res.state.get() == MatchState::Title;
-    let battle_display = if is_title || res.showroom.open {
+    let battle_display = if *res.state.get() != MatchState::Playing || res.showroom.open {
         Display::None
     } else {
         Display::Flex
@@ -958,9 +976,9 @@ pub fn update_weapon_and_title_ui(
         let is_de = res.active_lang.is_de();
         if liberated >= 15 {
             **t = if is_de {
-                format!("SYSTEM FREI (15/15) · Stage {stage_1:02}")
+                format!("SYSTEM FREI · Stage {stage_1:02}")
             } else {
-                format!("SYSTEM FREE (15/15) · Stage {stage_1:02}")
+                format!("SYSTEM FREE · Stage {stage_1:02}")
             };
         } else {
             let act = tuxfighter_sim::level::campaign_act_for_stage(stage_1);
@@ -969,9 +987,9 @@ pub fn update_weapon_and_title_ui(
             let stage_label = if trimmed.starts_with("Stage ") || trimmed.starts_with("Endless") {
                 trimmed.to_string()
             } else {
-                format!("Stage {stage_1:02}: {trimmed}")
+                format!("Stage {stage_1:02} · {trimmed}")
             };
-            **t = format!("{act_word} {} ({liberated}/15) · {stage_label}", act.roman);
+            **t = format!("{act_word} {} · {stage_label}", act.roman);
         }
     }
 
@@ -1115,16 +1133,21 @@ pub fn update_fork_bomb_button(
 /// highlighting the passenger count and pulsing subtly so players know to sideline it.
 pub fn update_rescue_button(
     time: Res<Time>,
+    state: Res<State<MatchState>>,
+    showroom: Res<ShowroomModal>,
     active_lang: Res<ActiveLanguage>,
     cars_q: Query<&tuxfighter_sim::components::CivilianCar>,
     mut btn_q: Query<(&mut Node, &mut ImageNode), With<super::RescueCarButton>>,
     mut text_q: Query<&mut Text, With<super::RescueCarButtonText>>,
 ) {
+    let allow = *state.get() == MatchState::Playing && !showroom.open;
     let mut passengers_waiting: Option<u8> = None;
-    for car in &cars_q {
-        if !car.rescuing {
-            passengers_waiting =
-                Some(passengers_waiting.map_or(car.passengers, |p| p.max(car.passengers)));
+    if allow {
+        for car in &cars_q {
+            if !car.rescuing {
+                passengers_waiting =
+                    Some(passengers_waiting.map_or(car.passengers, |p| p.max(car.passengers)));
+            }
         }
     }
 
@@ -1193,6 +1216,10 @@ pub struct SafeAreaHudQueries<'w, 's> {
             Without<TutorialBannerBox>,
             Without<WeaponBadgePill>,
             Without<super::HudBottomActions>,
+            Without<super::RescueCarButton>,
+            Without<super::HudMenuBtnLabel>,
+            Without<super::StageMedallionBox>,
+            Without<super::StageHpBarTrack>,
         ),
     >,
     pub advisory: Query<
@@ -1206,6 +1233,10 @@ pub struct SafeAreaHudQueries<'w, 's> {
             Without<TutorialBannerBox>,
             Without<WeaponBadgePill>,
             Without<super::HudBottomActions>,
+            Without<super::RescueCarButton>,
+            Without<super::HudMenuBtnLabel>,
+            Without<super::StageMedallionBox>,
+            Without<super::StageHpBarTrack>,
         ),
     >,
     pub toast: Query<
@@ -1219,6 +1250,10 @@ pub struct SafeAreaHudQueries<'w, 's> {
             Without<TutorialBannerBox>,
             Without<WeaponBadgePill>,
             Without<super::HudBottomActions>,
+            Without<super::RescueCarButton>,
+            Without<super::HudMenuBtnLabel>,
+            Without<super::StageMedallionBox>,
+            Without<super::StageHpBarTrack>,
         ),
     >,
     pub tutorial: Query<
@@ -1232,6 +1267,10 @@ pub struct SafeAreaHudQueries<'w, 's> {
             Without<AchievementToastBox>,
             Without<WeaponBadgePill>,
             Without<super::HudBottomActions>,
+            Without<super::RescueCarButton>,
+            Without<super::HudMenuBtnLabel>,
+            Without<super::StageMedallionBox>,
+            Without<super::StageHpBarTrack>,
         ),
     >,
     pub weapon_pill: Query<
@@ -1245,6 +1284,10 @@ pub struct SafeAreaHudQueries<'w, 's> {
             Without<AchievementToastBox>,
             Without<TutorialBannerBox>,
             Without<super::HudBottomActions>,
+            Without<super::RescueCarButton>,
+            Without<super::HudMenuBtnLabel>,
+            Without<super::StageMedallionBox>,
+            Without<super::StageHpBarTrack>,
         ),
     >,
     pub bottom_actions: Query<
@@ -1258,9 +1301,97 @@ pub struct SafeAreaHudQueries<'w, 's> {
             Without<AchievementToastBox>,
             Without<TutorialBannerBox>,
             Without<WeaponBadgePill>,
+            Without<super::RescueCarButton>,
+            Without<super::HudMenuBtnLabel>,
+            Without<super::StageMedallionBox>,
+            Without<super::StageHpBarTrack>,
+        ),
+    >,
+    pub rescue_btn: Query<
+        'w,
+        's,
+        &'static mut Node,
+        (
+            With<super::RescueCarButton>,
+            Without<HudTopBar>,
+            Without<TransientAdvisoryBox>,
+            Without<AchievementToastBox>,
+            Without<TutorialBannerBox>,
+            Without<WeaponBadgePill>,
+            Without<super::HudBottomActions>,
+            Without<super::HudMenuBtnLabel>,
+            Without<super::StageMedallionBox>,
+            Without<super::StageHpBarTrack>,
+        ),
+    >,
+    pub menu_label: Query<
+        'w,
+        's,
+        &'static mut Node,
+        (
+            With<super::HudMenuBtnLabel>,
+            Without<HudTopBar>,
+            Without<TransientAdvisoryBox>,
+            Without<AchievementToastBox>,
+            Without<TutorialBannerBox>,
+            Without<WeaponBadgePill>,
+            Without<super::HudBottomActions>,
+            Without<super::RescueCarButton>,
+            Without<super::StageMedallionBox>,
+            Without<super::StageHpBarTrack>,
+        ),
+    >,
+    pub medallion: Query<
+        'w,
+        's,
+        &'static mut Node,
+        (
+            With<super::StageMedallionBox>,
+            Without<HudTopBar>,
+            Without<TransientAdvisoryBox>,
+            Without<AchievementToastBox>,
+            Without<TutorialBannerBox>,
+            Without<WeaponBadgePill>,
+            Without<super::HudBottomActions>,
+            Without<super::RescueCarButton>,
+            Without<super::HudMenuBtnLabel>,
+            Without<super::StageHpBarTrack>,
+        ),
+    >,
+    pub hp_track: Query<
+        'w,
+        's,
+        &'static mut Node,
+        (
+            With<super::StageHpBarTrack>,
+            Without<HudTopBar>,
+            Without<TransientAdvisoryBox>,
+            Without<AchievementToastBox>,
+            Without<TutorialBannerBox>,
+            Without<WeaponBadgePill>,
+            Without<super::HudBottomActions>,
+            Without<super::RescueCarButton>,
+            Without<super::HudMenuBtnLabel>,
+            Without<super::StageMedallionBox>,
         ),
     >,
 }
+
+type WithoutHudA = (
+    Without<HudTopBar>,
+    Without<TransientAdvisoryBox>,
+    Without<AchievementToastBox>,
+    Without<TutorialBannerBox>,
+    Without<WeaponBadgePill>,
+    Without<super::HudBottomActions>,
+);
+
+type WithoutHudB = (
+    Without<super::RescueCarButton>,
+    Without<super::HudMenuBtnLabel>,
+    Without<super::StageMedallionBox>,
+    Without<super::StageHpBarTrack>,
+);
 
 #[derive(bevy::ecs::system::SystemParam)]
 #[allow(clippy::type_complexity)]
@@ -1271,12 +1402,8 @@ pub struct SafeAreaOverlayQueries<'w, 's> {
         &'static mut Node,
         (
             With<TitleOverlay>,
-            Without<HudTopBar>,
-            Without<TransientAdvisoryBox>,
-            Without<AchievementToastBox>,
-            Without<TutorialBannerBox>,
-            Without<WeaponBadgePill>,
-            Without<super::HudBottomActions>,
+            WithoutHudA,
+            WithoutHudB,
             Without<super::ShowroomOverlay>,
             Without<super::MatchOverlay>,
             Without<super::RepositoryDrawer>,
@@ -1292,12 +1419,8 @@ pub struct SafeAreaOverlayQueries<'w, 's> {
         &'static mut Node,
         (
             With<super::ShowroomOverlay>,
-            Without<HudTopBar>,
-            Without<TransientAdvisoryBox>,
-            Without<AchievementToastBox>,
-            Without<TutorialBannerBox>,
-            Without<WeaponBadgePill>,
-            Without<super::HudBottomActions>,
+            WithoutHudA,
+            WithoutHudB,
             Without<TitleOverlay>,
             Without<super::MatchOverlay>,
             Without<super::RepositoryDrawer>,
@@ -1313,12 +1436,8 @@ pub struct SafeAreaOverlayQueries<'w, 's> {
         &'static mut Node,
         (
             With<super::MatchOverlay>,
-            Without<HudTopBar>,
-            Without<TransientAdvisoryBox>,
-            Without<AchievementToastBox>,
-            Without<TutorialBannerBox>,
-            Without<WeaponBadgePill>,
-            Without<super::HudBottomActions>,
+            WithoutHudA,
+            WithoutHudB,
             Without<TitleOverlay>,
             Without<super::ShowroomOverlay>,
             Without<super::RepositoryDrawer>,
@@ -1334,12 +1453,8 @@ pub struct SafeAreaOverlayQueries<'w, 's> {
         &'static mut Node,
         (
             With<super::RepositoryDrawer>,
-            Without<HudTopBar>,
-            Without<TransientAdvisoryBox>,
-            Without<AchievementToastBox>,
-            Without<TutorialBannerBox>,
-            Without<WeaponBadgePill>,
-            Without<super::HudBottomActions>,
+            WithoutHudA,
+            WithoutHudB,
             Without<TitleOverlay>,
             Without<super::ShowroomOverlay>,
             Without<super::MatchOverlay>,
@@ -1355,12 +1470,8 @@ pub struct SafeAreaOverlayQueries<'w, 's> {
         &'static mut Node,
         (
             With<super::PerkDraftOverlay>,
-            Without<HudTopBar>,
-            Without<TransientAdvisoryBox>,
-            Without<AchievementToastBox>,
-            Without<TutorialBannerBox>,
-            Without<WeaponBadgePill>,
-            Without<super::HudBottomActions>,
+            WithoutHudA,
+            WithoutHudB,
             Without<TitleOverlay>,
             Without<super::ShowroomOverlay>,
             Without<super::MatchOverlay>,
@@ -1376,12 +1487,8 @@ pub struct SafeAreaOverlayQueries<'w, 's> {
         &'static mut Node,
         (
             With<super::ShowcaseOverlay>,
-            Without<HudTopBar>,
-            Without<TransientAdvisoryBox>,
-            Without<AchievementToastBox>,
-            Without<TutorialBannerBox>,
-            Without<WeaponBadgePill>,
-            Without<super::HudBottomActions>,
+            WithoutHudA,
+            WithoutHudB,
             Without<TitleOverlay>,
             Without<super::ShowroomOverlay>,
             Without<super::MatchOverlay>,
@@ -1397,12 +1504,8 @@ pub struct SafeAreaOverlayQueries<'w, 's> {
         &'static mut Node,
         (
             With<super::IntroOverlay>,
-            Without<HudTopBar>,
-            Without<TransientAdvisoryBox>,
-            Without<AchievementToastBox>,
-            Without<TutorialBannerBox>,
-            Without<WeaponBadgePill>,
-            Without<super::HudBottomActions>,
+            WithoutHudA,
+            WithoutHudB,
             Without<TitleOverlay>,
             Without<super::ShowroomOverlay>,
             Without<super::MatchOverlay>,
@@ -1418,12 +1521,8 @@ pub struct SafeAreaOverlayQueries<'w, 's> {
         &'static mut Node,
         (
             With<super::DistroWheelOverlay>,
-            Without<HudTopBar>,
-            Without<TransientAdvisoryBox>,
-            Without<AchievementToastBox>,
-            Without<TutorialBannerBox>,
-            Without<WeaponBadgePill>,
-            Without<super::HudBottomActions>,
+            WithoutHudA,
+            WithoutHudB,
             Without<TitleOverlay>,
             Without<super::ShowroomOverlay>,
             Without<super::MatchOverlay>,
@@ -1435,41 +1534,64 @@ pub struct SafeAreaOverlayQueries<'w, 's> {
     >,
 }
 
-/// Applies live Android display-cutout / camera-notch / system-bar safe-area insets to every HUD
-/// bar, floating toast, corner control, and full-screen modal overlay so nothing overlaps cutouts.
+/// Applies live Android display-cutout / camera-notch / system-bar safe-area insets and
+/// compact narrow-mobile sizing so zero HUD bars, buttons, or modals ever clip or collide.
 pub fn apply_safe_area_insets(
+    state: Res<State<MatchState>>,
     layout: Res<DisplayLayoutInfo>,
     mut hud: SafeAreaHudQueries,
     mut overlays: SafeAreaOverlayQueries,
 ) {
     let ins = layout.safe_insets;
+    let narrow = layout.width < 560.0;
+    let is_match_end = matches!(*state.get(), MatchState::Victory | MatchState::KernelPanic);
+
     if let Ok(mut n) = hud.top_bar.single_mut() {
         n.top = Val::Px(10.0 + ins.top);
-        n.left = Val::Px(10.0 + ins.left);
-        n.right = Val::Px(10.0 + ins.right);
+        n.left = Val::Px((if narrow { 6.0 } else { 10.0 }) + ins.left);
+        n.right = Val::Px((if narrow { 6.0 } else { 10.0 }) + ins.right);
+    }
+    if let Ok(mut n) = hud.menu_label.single_mut() {
+        n.display = if narrow { Display::None } else { Display::Flex };
+    }
+    if let Ok(mut n) = hud.medallion.single_mut() {
+        let sz = if narrow { 40.0 } else { 50.0 };
+        n.min_width = Val::Px(sz);
+        n.min_height = Val::Px(sz);
+    }
+    if let Ok(mut n) = hud.hp_track.single_mut() {
+        n.width = Val::Px(if narrow { 56.0 } else { 82.0 });
     }
     if let Ok(mut n) = hud.advisory.single_mut() {
-        n.top = Val::Px(66.0 + ins.top);
+        n.top = Val::Px(74.0 + ins.top);
         n.left = Val::Px(16.0 + ins.left);
         n.right = Val::Px(16.0 + ins.right);
     }
     if let Ok(mut n) = hud.toast.single_mut() {
-        n.top = Val::Px(96.0 + ins.top);
+        n.top = Val::Px((if is_match_end { 8.0 } else { 78.0 }) + ins.top);
         n.left = Val::Px(16.0 + ins.left);
         n.right = Val::Px(16.0 + ins.right);
     }
     if let Ok(mut n) = hud.tutorial.single_mut() {
-        n.top = Val::Px(72.0 + ins.top);
+        n.top = Val::Px(74.0 + ins.top);
         n.left = Val::Px(16.0 + ins.left);
         n.right = Val::Px(16.0 + ins.right);
     }
     if let Ok(mut n) = hud.weapon_pill.single_mut() {
+        let sz = if narrow { 54.0 } else { 62.0 };
+        n.width = Val::Px(sz);
+        n.height = Val::Px(sz);
         n.bottom = Val::Px(18.0 + ins.bottom);
-        n.left = Val::Px(12.0 + ins.left);
+        n.left = Val::Px((if narrow { 8.0 } else { 12.0 }) + ins.left);
     }
     if let Ok(mut n) = hud.bottom_actions.single_mut() {
         n.bottom = Val::Px(18.0 + ins.bottom);
-        n.right = Val::Px(12.0 + ins.right);
+        n.right = Val::Px((if narrow { 8.0 } else { 12.0 }) + ins.right);
+        n.column_gap = Val::Px(if narrow { 4.0 } else { 6.0 });
+    }
+    if let Ok(mut n) = hud.rescue_btn.single_mut() {
+        n.bottom = Val::Px((if narrow { 72.0 } else { 74.0 }) + ins.bottom);
+        n.right = Val::Px((if narrow { 8.0 } else { 12.0 }) + ins.right);
     }
 
     let pad = |bx: f32, by: f32| {
@@ -1487,10 +1609,10 @@ pub fn apply_safe_area_insets(
         n.padding = pad(12.0, 12.0);
     }
     if let Ok(mut n) = overlays.match_ov.single_mut() {
-        n.padding = pad(18.0, 26.0);
+        n.padding = pad(18.0, 48.0);
     }
     if let Ok(mut n) = overlays.repo.single_mut() {
-        n.padding = pad(12.0, 12.0);
+        n.padding = pad(10.0, 10.0);
     }
     if let Ok(mut n) = overlays.perk_draft.single_mut() {
         n.padding = pad(18.0, 18.0);

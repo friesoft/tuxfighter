@@ -186,10 +186,10 @@ pub(crate) fn spawn_showcase_overlay(commands: &mut Commands, ui_assets: &UiAsse
                 super::sliced_chrome_axes(ui_assets.chrome_panel_dark.clone(), 34.0, 32.0),
                 Node {
                     width: Val::Percent(88.0),
-                    max_width: Val::Px(400.0),
-                    padding: UiRect::axes(Val::Px(26.0), Val::Px(24.0)),
+                    max_width: Val::Px(340.0),
+                    padding: UiRect::axes(Val::Px(20.0), Val::Px(18.0)),
                     flex_direction: FlexDirection::Column,
-                    row_gap: Val::Px(10.0),
+                    row_gap: Val::Px(8.0),
                     ..default()
                 },
             ))
@@ -681,7 +681,10 @@ pub(crate) fn spawn_match_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                             .observe(
                                 |_click: On<PointerClick>,
                                  mut name_input: ResMut<NameInputState>| {
-                                    if name_input.editing {
+                                    if crate::settings::has_platform_text_input_prompt() {
+                                        name_input.editing = true;
+                                        name_input.prompt_requested = true;
+                                    } else if name_input.editing {
                                         name_input.editing = false;
                                         name_input.prompt_requested = false;
                                     } else {
@@ -1814,7 +1817,7 @@ pub fn update_overlay_and_toasts(
         ),
     >,
     mut overlay_title_q: Query<
-        &mut Text,
+        (&mut Text, &mut TextColor),
         (
             With<MatchOverlayTitle>,
             Without<AchievementToastText>,
@@ -2016,9 +2019,10 @@ pub fn update_overlay_and_toasts(
             };
         }
 
-        if show_overlay && let Ok(mut title) = overlay_title_q.single_mut() {
+        if show_overlay && let Ok((mut title, mut title_color)) = overlay_title_q.single_mut() {
             match cur_state {
                 MatchState::Victory => {
+                    title_color.0 = Color::srgb(0.42, 0.98, 0.62);
                     if show_draft {
                         **title = if is_de {
                             format!("STAGE {} GESCHAFFT!", res.stats.level_index)
@@ -2034,6 +2038,7 @@ pub fn update_overlay_and_toasts(
                     }
                 }
                 MatchState::KernelPanic => {
+                    title_color.0 = Color::srgb(1.0, 0.36, 0.42);
                     if res.endless.active {
                         **title = if is_de {
                             format!("KERNEL PANIC! — Stage {} erreicht", res.stats.level_index)
@@ -2045,6 +2050,7 @@ pub fn update_overlay_and_toasts(
                     }
                 }
                 MatchState::Paused => {
+                    title_color.0 = Color::srgb(0.56, 0.88, 1.0);
                     **title = tr(lang, UiKey::PauseTitle).to_string();
                 }
                 MatchState::Title | MatchState::Playing => {}

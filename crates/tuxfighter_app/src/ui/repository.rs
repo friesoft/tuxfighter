@@ -1,18 +1,21 @@
 use bevy::picking::events::PointerClick;
 use bevy::prelude::*;
 use bevy::text::FontSize;
-use tuxfighter_sim::components::HeroId;
+use tuxfighter_sim::components::{HeroId, MatchState};
 
 use super::{
     LocalizedLabel, PlayGamesUiButton, RepoCommitsText, RepoStarsText, RepoTab, RepoTabButton,
     RepoTabPanel, RepositoryActiveTab, RepositoryDrawer, RepositoryHeaderText, RepositoryMenuOpen,
-    RepositoryTabInfoText, StageActionQueue, UiAssets, spawn_localized_btn,
+    RepositoryTabInfoText, StageActionQueue, UiAssets,
 };
 use super::{tab_heroes, tab_scores, tab_settings, tab_stages, tab_trophies, tab_upgrades};
 use crate::achievements::platform_achievements_available;
 use crate::i18n::{ActiveLanguage, ResolvedLang, UiKey, tr};
 use crate::save::{SaveProfile, TuxHatStyle};
 use crate::settings::AppSettings;
+
+#[derive(Component)]
+pub struct RepoExitBtn;
 
 pub(crate) fn hero_accent_color(hero: HeroId) -> Color {
     match hero {
@@ -61,29 +64,29 @@ pub(crate) fn spawn_repository_drawer(commands: &mut Commands, ui_assets: &UiAss
                         width: Val::Percent(96.0),
                         max_width: Val::Px(760.0),
                         max_height: Val::Vh(92.0),
-                        padding: UiRect::axes(Val::Px(30.0), Val::Px(26.0)),
+                        padding: UiRect::axes(Val::Px(20.0), Val::Px(18.0)),
                         flex_direction: FlexDirection::Column,
-                        row_gap: Val::Px(12.0),
+                        row_gap: Val::Px(8.0),
                         ..default()
                     },
                 ))
                 .with_children(|panel| {
-                    // Header with Title + Commits/Stars Currency Pills + Start Menu & Resume buttons.
+                    // Compact 1-row Header: Title + Coins/Stars pills on left, Exit/Resume on right.
                     panel
                         .spawn(Node {
                             justify_content: JustifyContent::SpaceBetween,
                             align_items: AlignItems::Center,
                             flex_wrap: FlexWrap::Wrap,
-                            column_gap: Val::Px(8.0),
-                            row_gap: Val::Px(8.0),
+                            column_gap: Val::Px(6.0),
+                            row_gap: Val::Px(6.0),
                             ..default()
                         })
                         .with_children(|hdr| {
                             hdr.spawn(Node {
                                 align_items: AlignItems::Center,
                                 flex_wrap: FlexWrap::Wrap,
-                                column_gap: Val::Px(8.0),
-                                row_gap: Val::Px(6.0),
+                                column_gap: Val::Px(6.0),
+                                row_gap: Val::Px(4.0),
                                 ..default()
                             })
                             .with_children(|left| {
@@ -91,7 +94,7 @@ pub(crate) fn spawn_repository_drawer(commands: &mut Commands, ui_assets: &UiAss
                                     RepositoryHeaderText,
                                     Text::new("SETTINGS"),
                                     TextFont {
-                                        font_size: FontSize::Px(19.0),
+                                        font_size: FontSize::Px(17.0),
                                         ..default()
                                     },
                                     TextColor(Color::srgb(0.48, 0.94, 1.0)),
@@ -104,9 +107,9 @@ pub(crate) fn spawn_repository_drawer(commands: &mut Commands, ui_assets: &UiAss
                                         12.0,
                                     ),
                                     Node {
-                                        padding: UiRect::axes(Val::Px(16.0), Val::Px(7.0)),
+                                        padding: UiRect::axes(Val::Px(10.0), Val::Px(4.0)),
                                         align_items: AlignItems::Center,
-                                        column_gap: Val::Px(5.0),
+                                        column_gap: Val::Px(4.0),
                                         ..default()
                                     },
                                 ))
@@ -114,8 +117,8 @@ pub(crate) fn spawn_repository_drawer(commands: &mut Commands, ui_assets: &UiAss
                                     pill.spawn((
                                         ImageNode::new(ui_assets.icon_commit.clone()),
                                         Node {
-                                            width: Val::Px(15.0),
-                                            height: Val::Px(15.0),
+                                            width: Val::Px(13.0),
+                                            height: Val::Px(13.0),
                                             ..default()
                                         },
                                     ));
@@ -123,7 +126,7 @@ pub(crate) fn spawn_repository_drawer(commands: &mut Commands, ui_assets: &UiAss
                                         RepoCommitsText,
                                         Text::new("0c"),
                                         TextFont {
-                                            font_size: FontSize::Px(13.0),
+                                            font_size: FontSize::Px(12.0),
                                             ..default()
                                         },
                                         TextColor(Color::srgb(1.0, 0.90, 0.42)),
@@ -137,9 +140,9 @@ pub(crate) fn spawn_repository_drawer(commands: &mut Commands, ui_assets: &UiAss
                                         12.0,
                                     ),
                                     Node {
-                                        padding: UiRect::axes(Val::Px(16.0), Val::Px(7.0)),
+                                        padding: UiRect::axes(Val::Px(10.0), Val::Px(4.0)),
                                         align_items: AlignItems::Center,
-                                        column_gap: Val::Px(5.0),
+                                        column_gap: Val::Px(4.0),
                                         ..default()
                                     },
                                 ))
@@ -147,8 +150,8 @@ pub(crate) fn spawn_repository_drawer(commands: &mut Commands, ui_assets: &UiAss
                                     pill.spawn((
                                         ImageNode::new(ui_assets.icon_star.clone()),
                                         Node {
-                                            width: Val::Px(15.0),
-                                            height: Val::Px(15.0),
+                                            width: Val::Px(13.0),
+                                            height: Val::Px(13.0),
                                             ..default()
                                         },
                                     ));
@@ -156,7 +159,7 @@ pub(crate) fn spawn_repository_drawer(commands: &mut Commands, ui_assets: &UiAss
                                         RepoStarsText,
                                         Text::new("0/45"),
                                         TextFont {
-                                            font_size: FontSize::Px(13.0),
+                                            font_size: FontSize::Px(12.0),
                                             ..default()
                                         },
                                         TextColor(Color::srgb(0.95, 0.98, 1.0)),
@@ -165,37 +168,82 @@ pub(crate) fn spawn_repository_drawer(commands: &mut Commands, ui_assets: &UiAss
                             });
 
                             hdr.spawn(Node {
-                                column_gap: Val::Px(8.0),
+                                column_gap: Val::Px(6.0),
+                                align_items: AlignItems::Center,
                                 ..default()
                             })
                             .with_children(|btns| {
-                                spawn_localized_btn(
-                                    btns,
-                                    UiKey::StartMenuBtn,
-                                    ui_assets.chrome_btn_danger.clone(),
+                                btns.spawn((
+                                    RepoExitBtn,
+                                    super::sliced_chrome_axes(
+                                        ui_assets.chrome_btn_danger.clone(),
+                                        24.0,
+                                        16.0,
+                                    ),
+                                    Node {
+                                        padding: UiRect::axes(Val::Px(12.0), Val::Px(7.0)),
+                                        justify_content: JustifyContent::Center,
+                                        align_items: AlignItems::Center,
+                                        ..default()
+                                    },
+                                ))
+                                .observe(
                                     |_click: On<PointerClick>,
                                      mut queue: ResMut<StageActionQueue>| {
                                         queue.return_to_title = true;
                                     },
-                                );
-                                spawn_localized_btn(
-                                    btns,
-                                    UiKey::ResumeBattle,
-                                    ui_assets.chrome_btn_primary.clone(),
+                                )
+                                .with_children(|btn| {
+                                    btn.spawn((
+                                        LocalizedLabel(UiKey::StartMenuBtn),
+                                        Text::new(tr(ResolvedLang::En, UiKey::StartMenuBtn)),
+                                        TextFont {
+                                            font_size: FontSize::Px(12.0),
+                                            ..default()
+                                        },
+                                        TextColor(Color::WHITE),
+                                    ));
+                                });
+                                btns.spawn((
+                                    super::sliced_chrome_axes(
+                                        ui_assets.chrome_btn_primary.clone(),
+                                        24.0,
+                                        16.0,
+                                    ),
+                                    Node {
+                                        padding: UiRect::axes(Val::Px(14.0), Val::Px(7.0)),
+                                        justify_content: JustifyContent::Center,
+                                        align_items: AlignItems::Center,
+                                        ..default()
+                                    },
+                                ))
+                                .observe(
                                     |_click: On<PointerClick>,
                                      mut queue: ResMut<StageActionQueue>| {
                                         queue.toggle_repository = true;
                                     },
-                                );
+                                )
+                                .with_children(|btn| {
+                                    btn.spawn((
+                                        LocalizedLabel(UiKey::ResumeBattle),
+                                        Text::new(tr(ResolvedLang::En, UiKey::ResumeBattle)),
+                                        TextFont {
+                                            font_size: FontSize::Px(12.0),
+                                            ..default()
+                                        },
+                                        TextColor(Color::WHITE),
+                                    ));
+                                });
                             });
                         });
 
-                    // Clean 5-tab navigation bar (plus opt-in Dev tab hidden unless enabled in Settings).
+                    // Compact equal-width tab grid (3x2 on mobile phones, 1 row on desktop).
                     panel
                         .spawn(Node {
+                            width: Val::Percent(100.0),
                             flex_wrap: FlexWrap::Wrap,
-                            column_gap: Val::Px(6.0),
-                            row_gap: Val::Px(6.0),
+                            column_gap: Val::Px(5.0),
+                            row_gap: Val::Px(5.0),
                             ..default()
                         })
                         .with_children(|tabs| {
@@ -240,9 +288,13 @@ pub(crate) fn spawn_repository_drawer(commands: &mut Commands, ui_assets: &UiAss
                                         12.0,
                                     ),
                                     Node {
-                                        padding: UiRect::axes(Val::Px(16.0), Val::Px(9.0)),
+                                        flex_grow: 1.0,
+                                        flex_basis: Val::Px(94.0),
+                                        min_width: Val::Px(88.0),
+                                        padding: UiRect::axes(Val::Px(8.0), Val::Px(7.0)),
+                                        justify_content: JustifyContent::Center,
                                         align_items: AlignItems::Center,
-                                        column_gap: Val::Px(6.0),
+                                        column_gap: Val::Px(4.0),
                                         display: if tab == RepoTab::Dev {
                                             Display::None
                                         } else {
@@ -261,8 +313,9 @@ pub(crate) fn spawn_repository_drawer(commands: &mut Commands, ui_assets: &UiAss
                                     btn.spawn((
                                         ImageNode::new(icon),
                                         Node {
-                                            width: Val::Px(15.0),
-                                            height: Val::Px(15.0),
+                                            width: Val::Px(13.0),
+                                            height: Val::Px(13.0),
+                                            flex_shrink: 0.0,
                                             ..default()
                                         },
                                     ));
@@ -270,7 +323,7 @@ pub(crate) fn spawn_repository_drawer(commands: &mut Commands, ui_assets: &UiAss
                                         LocalizedLabel(key),
                                         Text::new(tr(ResolvedLang::En, key)),
                                         TextFont {
-                                            font_size: FontSize::Px(12.5),
+                                            font_size: FontSize::Px(11.5),
                                             ..default()
                                         },
                                         TextColor(Color::WHITE),
@@ -279,12 +332,16 @@ pub(crate) fn spawn_repository_drawer(commands: &mut Commands, ui_assets: &UiAss
                             }
                         });
 
-                    // Compact status subtitle for the active tab.
+                    // Verbose tab instruction subtitle hidden to maximize scannable content space.
                     panel.spawn((
                         RepositoryTabInfoText,
+                        Node {
+                            display: Display::None,
+                            ..default()
+                        },
                         Text::new(""),
                         TextFont {
-                            font_size: FontSize::Px(12.5),
+                            font_size: FontSize::Px(12.0),
                             ..default()
                         },
                         TextColor(Color::srgb(0.86, 0.90, 0.98)),
@@ -418,18 +475,35 @@ pub fn handle_menu_scrolling(
     }
 }
 
+#[derive(bevy::ecs::system::SystemParam)]
+pub struct RepoDrawerRes<'w> {
+    state: Res<'w, State<MatchState>>,
+    profile: Res<'w, SaveProfile>,
+    settings: Res<'w, AppSettings>,
+    active_lang: Res<'w, ActiveLanguage>,
+    repo_open: Res<'w, RepositoryMenuOpen>,
+    active_tab: Res<'w, RepositoryActiveTab>,
+    new_game_confirm: ResMut<'w, super::NewGameConfirmState>,
+}
+
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_repository_drawer(
-    profile: Res<SaveProfile>,
-    settings: Res<AppSettings>,
-    active_lang: Res<ActiveLanguage>,
-    repo_open: Res<RepositoryMenuOpen>,
-    active_tab: Res<RepositoryActiveTab>,
-    mut new_game_confirm: ResMut<super::NewGameConfirmState>,
+    mut res: RepoDrawerRes,
     mut drawer_q: Query<
         &mut Node,
         (
             With<RepositoryDrawer>,
+            Without<RepoTabPanel>,
+            Without<PlayGamesUiButton>,
+            Without<RepoTabButton>,
+            Without<RepoExitBtn>,
+        ),
+    >,
+    mut exit_btn_q: Query<
+        &mut Node,
+        (
+            With<RepoExitBtn>,
+            Without<RepositoryDrawer>,
             Without<RepoTabPanel>,
             Without<PlayGamesUiButton>,
             Without<RepoTabButton>,
@@ -441,6 +515,7 @@ pub fn update_repository_drawer(
             Without<RepositoryDrawer>,
             Without<PlayGamesUiButton>,
             Without<RepoTabButton>,
+            Without<RepoExitBtn>,
         ),
     >,
     mut tab_btns_q: Query<
@@ -449,6 +524,7 @@ pub fn update_repository_drawer(
             Without<RepositoryDrawer>,
             Without<RepoTabPanel>,
             Without<PlayGamesUiButton>,
+            Without<RepoExitBtn>,
         ),
     >,
     mut play_btn_q: Query<
@@ -458,6 +534,7 @@ pub fn update_repository_drawer(
             Without<RepositoryDrawer>,
             Without<RepoTabPanel>,
             Without<RepoTabButton>,
+            Without<RepoExitBtn>,
         ),
     >,
     mut header_text_q: Query<
@@ -498,26 +575,34 @@ pub fn update_repository_drawer(
     >,
 ) {
     if let Ok(mut drawer_node) = drawer_q.single_mut() {
-        drawer_node.display = if repo_open.0 {
+        drawer_node.display = if res.repo_open.0 {
             Display::Flex
         } else {
             Display::None
         };
     }
-    if !repo_open.0 {
-        new_game_confirm.0 = false;
+    if !res.repo_open.0 {
+        res.new_game_confirm.0 = false;
         return;
     }
 
-    let is_de = active_lang.is_de();
-    let lang = active_lang.lang;
-    let current = if !settings.dev_mode && active_tab.0 == RepoTab::Dev {
+    if let Ok(mut exit_node) = exit_btn_q.single_mut() {
+        exit_node.display = if *res.state.get() == MatchState::Title {
+            Display::None
+        } else {
+            Display::Flex
+        };
+    }
+
+    let is_de = res.active_lang.is_de();
+    let lang = res.active_lang.lang;
+    let current = if !res.settings.dev_mode && res.active_tab.0 == RepoTab::Dev {
         RepoTab::Settings
     } else {
-        active_tab.0
+        res.active_tab.0
     };
     if !matches!(current, RepoTab::Settings | RepoTab::Stages) {
-        new_game_confirm.0 = false;
+        res.new_game_confirm.0 = false;
     }
 
     if let Ok(mut hdr) = header_text_q.single_mut() {
@@ -542,7 +627,7 @@ pub fn update_repository_drawer(
     }
     for (btn, mut node, mut img) in &mut tab_btns_q {
         if btn.0 == RepoTab::Dev {
-            node.display = if settings.dev_mode {
+            node.display = if res.settings.dev_mode {
                 Display::Flex
             } else {
                 Display::None
@@ -563,65 +648,25 @@ pub fn update_repository_drawer(
     }
 
     if let Ok(mut text) = commits_text_q.single_mut() {
-        **text = format!("{}c", profile.total_commits);
+        **text = format!("{}c", res.profile.total_commits);
     }
     if let Ok(mut text) = stars_text_q.single_mut() {
-        **text = format!("{}/45", profile.total_stars());
+        **text = format!("{}/45", res.profile.total_stars());
     }
 
     if let Ok(mut text) = info_text_q.single_mut() {
         **text = match (current, is_de) {
-            (RepoTab::Upgrades, true) => {
-                "Tippe auf eine Karte, um deine Werte mit Münzen zu verbessern!".to_string()
-            }
-            (RepoTab::Upgrades, false) => {
-                "Tap any card to spend Coins and upgrade your squad!".to_string()
-            }
-            (RepoTab::Heroes, true) => {
-                "Wähle deinen Helden, Partner, Hüte, Schals & das Bonus-Rad!".to_string()
-            }
-            (RepoTab::Heroes, false) => {
-                "Pick your Hero, Team-Up Partner, Hats, Scarves, and Bonus Wheel!".to_string()
-            }
             (RepoTab::Stages, true) => format!(
-                "Aktuell: Stage {:02}  ·  Sterne: {}/45  ·  Bestes Endless: S{:02}",
-                profile.current_stage + 1,
-                profile.total_stars(),
-                profile.highest_endless_stage.max(15),
+                "Stage {:02} · {}/45 Sterne",
+                res.profile.current_stage + 1,
+                res.profile.total_stars(),
             ),
             (RepoTab::Stages, false) => format!(
-                "Current: Stage {:02}  ·  Stars: {}/45  ·  Best Endless: S{:02}",
-                profile.current_stage + 1,
-                profile.total_stars(),
-                profile.highest_endless_stage.max(15),
+                "Stage {:02} · {}/45 Stars",
+                res.profile.current_stage + 1,
+                res.profile.total_stars(),
             ),
-            (RepoTab::Trophies, true) => {
-                "Sammle Erfolge für Bonus-Münzen & schalte neue Hüte für Tux frei!".to_string()
-            }
-            (RepoTab::Trophies, false) => {
-                "Unlock Trophies to earn bonus Coins and new Hats for Tux!".to_string()
-            }
-            (RepoTab::Scores, true) => {
-                "Bestenliste & Verlauf aller Siege/Niederlagen mit Datum, Uhrzeit & optionalem Namen."
-                    .to_string()
-            }
-            (RepoTab::Scores, false) => {
-                "Top scores and history of every win/loss with date, time & optional player name."
-                    .to_string()
-            }
-            (RepoTab::Settings, true) => {
-                "Tippe auf eine Kachel, um die Einstellung sofort zu ändern.".to_string()
-            }
-            (RepoTab::Settings, false) => {
-                "Tap any tile below to change settings immediately.".to_string()
-            }
-            (RepoTab::Dev, true) => {
-                "Entwickler-Werkzeuge: Stage-Sprung, Münzen, Gegner & Tutorial.".to_string()
-            }
-            (RepoTab::Dev, false) => {
-                "Developer tools: stage jump, test Coins, unlock enemies & tutorial reset."
-                    .to_string()
-            }
+            _ => String::new(),
         };
     }
 }

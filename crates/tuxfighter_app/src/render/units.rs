@@ -312,7 +312,7 @@ pub fn attach_sim_visuals(
             .entity(entity)
             .try_insert((
                 GateVisualAttached,
-                Transform::from_xyz(pos.current.x, 1.05, pos.current.y),
+                Transform::from_xyz(pos.current.x, 0.72, pos.current.y),
                 Visibility::default(),
             ))
             .with_children(|parent| {
@@ -321,7 +321,7 @@ pub fn attach_sim_visuals(
                     GatePaneVisual,
                     Mesh3d(assets.unit_cube_mesh.clone()),
                     MeshMaterial3d(pane_mat.clone()),
-                    Transform::from_scale(Vec3::new(width, 2.0, 0.10)),
+                    Transform::from_scale(Vec3::new(width, 1.35, 0.10)),
                 ));
                 // Crisp high-contrast overhead signboard tilted toward the player camera!
                 parent.spawn((
@@ -331,16 +331,16 @@ pub fn attach_sim_visuals(
                     },
                     Mesh3d(assets.unit_quad_mesh.clone()),
                     MeshMaterial3d(sign_mat),
-                    Transform::from_xyz(0.0, 1.38, 0.12)
-                        .with_rotation(Quat::from_rotation_x(-0.34))
-                        .with_scale(Vec3::new(sign_w, sign_w * 0.32, 1.0)),
+                    Transform::from_xyz(0.0, 0.96, 0.12)
+                        .with_rotation(Quat::from_rotation_x(-0.28))
+                        .with_scale(Vec3::new(sign_w, sign_w * 0.24, 1.0)),
                 ));
                 for side in [-1.0_f32, 1.0] {
                     parent.spawn((
                         GltfScenePending {
                             gltf: gltf_lib.prop_gate_pylon.clone(),
-                            scale: Vec3::ONE,
-                            offset: Vec3::new(0.0, -1.05, 0.0),
+                            scale: Vec3::new(1.0, 0.72, 1.0),
+                            offset: Vec3::new(0.0, -0.72, 0.0),
                             initial_clip: "",
                             initial_speed: 1.0,
                         },
@@ -436,14 +436,6 @@ pub fn attach_sim_visuals(
     for (entity, pad, pos) in &new_pads {
         let pad_w = pad.half_extents.x * 2.0;
         let pad_d = pad.half_extents.y * 2.0;
-        let (_, sign_mat) = get_or_create_gate_sign_material(
-            &mut assets,
-            &mut images,
-            &mut materials,
-            "BOOST +50%",
-            [72, 240, 255, 255],
-            [8, 28, 52, 245],
-        );
         commands
             .entity(entity)
             .try_insert((
@@ -467,14 +459,6 @@ pub fn attach_sim_visuals(
                             .with_scale(Vec3::new(0.14, 0.16, pad_d)),
                     ));
                 }
-                parent.spawn((
-                    NotShadowCaster,
-                    Mesh3d(assets.unit_quad_mesh.clone()),
-                    MeshMaterial3d(sign_mat),
-                    Transform::from_xyz(0.0, 0.36, -pad.half_extents.y - 0.18)
-                        .with_rotation(Quat::from_rotation_x(-0.65))
-                        .with_scale(Vec3::new(pad_w.max(2.2), 0.72, 1.0)),
-                ));
             });
     }
 
@@ -485,8 +469,8 @@ pub fn attach_sim_visuals(
         } else {
             assets.mat_relay_enemy.clone()
         };
-        let orb_scale = (relay.radius * 0.52) / 0.36;
-        let hp_w = 2.2_f32;
+        let orb_scale = (relay.radius * 0.44) / 0.36;
+        let hp_w = 2.0_f32;
         let (sign_label, accent, bg) = if is_friendly {
             ("ALLY TURRET", [72, 240, 255, 255], [8, 30, 56, 248])
         } else {
@@ -511,7 +495,7 @@ pub fn attach_sim_visuals(
                 RelayVisualAttached,
                 GltfScenePending {
                     gltf: gltf_lib.prop_capture_relay.clone(),
-                    scale: Vec3::splat((relay.radius / 1.05).clamp(0.85, 1.35)),
+                    scale: Vec3::splat((relay.radius / 1.18).clamp(0.75, 1.15)),
                     offset: Vec3::ZERO,
                     initial_clip: "",
                     initial_speed: 1.0,
@@ -524,7 +508,7 @@ pub fn attach_sim_visuals(
                     RelayCoreVisual,
                     Mesh3d(assets.unit_body_mesh.clone()),
                     MeshMaterial3d(core_mat.clone()),
-                    Transform::from_xyz(0.0, 2.6, 0.0).with_scale(Vec3::splat(orb_scale)),
+                    Transform::from_xyz(0.0, 1.75, 0.0).with_scale(Vec3::splat(orb_scale)),
                 ));
                 parent.spawn((
                     RelayHaloVisual,
@@ -532,18 +516,18 @@ pub fn attach_sim_visuals(
                     NotShadowCaster,
                     Mesh3d(assets.halo_torus_mesh.clone()),
                     MeshMaterial3d(core_mat),
-                    Transform::from_xyz(0.0, 2.6, 0.0)
+                    Transform::from_xyz(0.0, 1.75, 0.0)
                         .with_rotation(Quat::from_rotation_x(0.45))
-                        .with_scale(Vec3::splat(1.45)),
+                        .with_scale(Vec3::splat(1.25)),
                 ));
                 parent.spawn((
                     RelayHpBarRoot,
                     NotShadowCaster,
                     Mesh3d(assets.unit_cube_mesh.clone()),
                     MeshMaterial3d(assets.mat_hp_bg.clone()),
-                    Transform::from_xyz(0.0, 3.65, 0.08).with_scale(Vec3::new(
+                    Transform::from_xyz(0.0, 2.55, 0.08).with_scale(Vec3::new(
                         hp_w + 0.12,
-                        0.22,
+                        0.20,
                         0.08,
                     )),
                     hp_vis,
@@ -555,7 +539,7 @@ pub fn attach_sim_visuals(
                     NotShadowCaster,
                     Mesh3d(assets.unit_cube_mesh.clone()),
                     MeshMaterial3d(assets.mat_hp_fill.clone()),
-                    Transform::from_xyz(0.0, 3.65, 0.12).with_scale(Vec3::new(hp_w, 0.15, 0.11)),
+                    Transform::from_xyz(0.0, 2.55, 0.12).with_scale(Vec3::new(hp_w, 0.14, 0.11)),
                     hp_vis,
                 ));
                 parent.spawn((
@@ -565,9 +549,9 @@ pub fn attach_sim_visuals(
                     NotShadowCaster,
                     Mesh3d(assets.unit_quad_mesh.clone()),
                     MeshMaterial3d(sign_mat),
-                    Transform::from_xyz(0.0, 4.25, 0.10)
-                        .with_rotation(Quat::from_rotation_x(-0.28))
-                        .with_scale(Vec3::new(2.6, 0.72, 1.0)),
+                    Transform::from_xyz(0.0, 3.05, 0.10)
+                        .with_rotation(Quat::from_rotation_x(-0.26))
+                        .with_scale(Vec3::new(2.0, 0.52, 1.0)),
                 ));
             });
     }

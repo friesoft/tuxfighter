@@ -1,5 +1,6 @@
 use bevy::picking::events::PointerClick;
 use bevy::prelude::*;
+use bevy::text::FontSize;
 use tuxfighter_sim::components::RepositoryUpgrades;
 use tuxfighter_sim::seasons::ActiveSeason;
 
@@ -12,229 +13,266 @@ use crate::save::{SaveProfile, save_profile};
 use crate::settings::{AppSettings, GraphicsQuality};
 
 pub(crate) fn spawn_tab_settings(scroll: &mut ChildSpawnerCommands, ui_assets: &UiAssets) {
-    // TAB 6: VISUAL SETTINGS TILES (Each tile displays its own live value pill!)
+    // TAB 6: GROUPED SETTINGS (3 clear scannable sections with flat dark-slate rows!)
     let card_chrome = &ui_assets.chrome_card_frame;
+    let spawn_section_hdr = |col: &mut ChildSpawnerCommands, title: &str| {
+        col.spawn((
+            Text::new(title),
+            TextFont {
+                font_size: FontSize::Px(11.0),
+                ..default()
+            },
+            TextColor(Color::srgb(0.54, 0.80, 1.0)),
+            Node {
+                margin: UiRect::top(Val::Px(4.0)),
+                padding: UiRect::left(Val::Px(4.0)),
+                ..default()
+            },
+        ));
+    };
+    let spawn_section_grid =
+        |col: &mut ChildSpawnerCommands, build: &dyn Fn(&mut ChildSpawnerCommands)| {
+            col.spawn(Node {
+                width: Val::Percent(100.0),
+                flex_wrap: FlexWrap::Wrap,
+                column_gap: Val::Px(6.0),
+                row_gap: Val::Px(6.0),
+                ..default()
+            })
+            .with_children(|row| build(row));
+        };
+
     scroll
         .spawn((
             RepoTabPanel(RepoTab::Settings),
             Node {
                 width: Val::Percent(100.0),
-                flex_wrap: FlexWrap::Wrap,
-                column_gap: Val::Px(8.0),
-                row_gap: Val::Px(8.0),
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::Px(6.0),
                 display: Display::None,
                 ..default()
             },
         ))
-        .with_children(|row| {
-            spawn_setting_tile(
-                row,
-                0,
-                UiKey::CycleLanguage,
-                Color::srgb(0.24, 0.56, 0.88),
-                card_chrome.clone(),
-                |_click: On<PointerClick>,
-                 mut settings: ResMut<AppSettings>,
-                 mut active_lang: ResMut<ActiveLanguage>,
-                 mut profile: ResMut<SaveProfile>| {
-                    settings.language = settings.language.next();
-                    active_lang.apply_preference(settings.language);
-                    profile.settings = settings.clone();
-                    save_profile(&profile);
-                },
-            );
-            spawn_setting_tile(
-                row,
-                1,
-                UiKey::CycleDifficulty,
-                Color::srgb(0.92, 0.56, 0.16),
-                card_chrome.clone(),
-                |_click: On<PointerClick>,
-                 mut upgrades: ResMut<RepositoryUpgrades>,
-                 mut profile: ResMut<SaveProfile>| {
-                    upgrades.difficulty = upgrades.difficulty.next();
-                    profile.upgrades.difficulty = upgrades.difficulty;
-                    save_profile(&profile);
-                },
-            );
-            spawn_setting_tile(
-                row,
-                2,
-                UiKey::CycleSeason,
-                Color::srgb(0.88, 0.36, 0.48),
-                card_chrome.clone(),
-                |_click: On<PointerClick>,
-                 mut settings: ResMut<AppSettings>,
-                 mut season: ResMut<ActiveSeason>,
-                 mut profile: ResMut<SaveProfile>| {
-                    settings.season_preference = settings.season_preference.next();
-                    season.apply_preference(settings.season_preference);
-                    profile.settings = settings.clone();
-                    save_profile(&profile);
-                },
-            );
-            spawn_setting_tile(
-                row,
-                3,
-                UiKey::CycleQuality,
-                Color::srgb(0.36, 0.54, 0.90),
-                card_chrome.clone(),
-                |_click: On<PointerClick>,
-                 mut settings: ResMut<AppSettings>,
-                 mut profile: ResMut<SaveProfile>| {
-                    settings.quality = match settings.quality {
-                        GraphicsQuality::Low => GraphicsQuality::Medium,
-                        GraphicsQuality::Medium => GraphicsQuality::High,
-                        GraphicsQuality::High => GraphicsQuality::Ultra,
-                        GraphicsQuality::Ultra => GraphicsQuality::Low,
-                    };
-                    profile.settings = settings.clone();
-                    save_profile(&profile);
-                },
-            );
-            spawn_setting_tile(
-                row,
-                4,
-                UiKey::CycleFps,
-                Color::srgb(0.24, 0.74, 0.48),
-                card_chrome.clone(),
-                |_click: On<PointerClick>,
-                 mut settings: ResMut<AppSettings>,
-                 mut profile: ResMut<SaveProfile>| {
-                    settings.frame_rate_mode = settings.frame_rate_mode.next();
-                    profile.settings = settings.clone();
-                    save_profile(&profile);
-                },
-            );
-            spawn_setting_tile(
-                row,
-                5,
-                UiKey::ToggleShowFps,
-                Color::srgb(0.32, 0.54, 0.74),
-                card_chrome.clone(),
-                |_click: On<PointerClick>,
-                 mut settings: ResMut<AppSettings>,
-                 mut profile: ResMut<SaveProfile>| {
-                    settings.show_fps = !settings.show_fps;
-                    profile.settings = settings.clone();
-                    save_profile(&profile);
-                },
-            );
-            spawn_setting_tile(
-                row,
-                6,
-                UiKey::ToggleTerminology,
-                Color::srgb(0.18, 0.74, 0.84),
-                card_chrome.clone(),
-                |_click: On<PointerClick>,
-                 mut settings: ResMut<AppSettings>,
-                 mut profile: ResMut<SaveProfile>| {
-                    settings.terminology = settings.terminology.toggle();
-                    profile.settings = settings.clone();
-                    save_profile(&profile);
-                },
-            );
-            spawn_setting_tile(
-                row,
-                7,
-                UiKey::CycleScreenShake,
-                Color::srgb(0.56, 0.48, 0.86),
-                card_chrome.clone(),
-                |_click: On<PointerClick>,
-                 mut settings: ResMut<AppSettings>,
-                 mut profile: ResMut<SaveProfile>| {
-                    settings.screen_shake = if settings.screen_shake > 0.75 {
-                        0.5
-                    } else if settings.screen_shake > 0.25 {
-                        0.0
-                    } else {
-                        1.0
-                    };
-                    profile.settings = settings.clone();
-                    save_profile(&profile);
-                },
-            );
-            spawn_setting_tile(
-                row,
-                8,
-                UiKey::ToggleAudio,
-                Color::srgb(0.82, 0.42, 0.62),
-                card_chrome.clone(),
-                |_click: On<PointerClick>,
-                 mut settings: ResMut<AppSettings>,
-                 mut profile: ResMut<SaveProfile>| {
-                    settings.master_volume = if settings.master_volume > 0.01 {
-                        0.0
-                    } else {
-                        0.8
-                    };
-                    profile.settings = settings.clone();
-                    save_profile(&profile);
-                },
-            );
-            spawn_setting_tile(
-                row,
-                9,
-                UiKey::ToggleMusic,
-                Color::srgb(0.42, 0.64, 0.94),
-                card_chrome.clone(),
-                |_click: On<PointerClick>,
-                 mut settings: ResMut<AppSettings>,
-                 mut profile: ResMut<SaveProfile>| {
-                    settings.music_enabled = !settings.music_enabled;
-                    profile.settings = settings.clone();
-                    save_profile(&profile);
-                },
-            );
-            spawn_setting_tile(
-                row,
-                10,
-                UiKey::ToggleHaptics,
-                Color::srgb(0.64, 0.52, 0.88),
-                card_chrome.clone(),
-                |_click: On<PointerClick>,
-                 mut settings: ResMut<AppSettings>,
-                 mut profile: ResMut<SaveProfile>| {
-                    settings.haptics_enabled = !settings.haptics_enabled;
-                    profile.settings = settings.clone();
-                    save_profile(&profile);
-                },
-            );
-            spawn_setting_tile(
-                row,
-                11,
-                UiKey::ToggleDevMode,
-                Color::srgb(0.32, 0.40, 0.54),
-                card_chrome.clone(),
-                |_click: On<PointerClick>,
-                 mut settings: ResMut<AppSettings>,
-                 mut active_tab: ResMut<RepositoryActiveTab>,
-                 mut profile: ResMut<SaveProfile>| {
-                    settings.dev_mode = !settings.dev_mode;
-                    if !settings.dev_mode && active_tab.0 == RepoTab::Dev {
-                        active_tab.0 = RepoTab::Settings;
-                    }
-                    profile.settings = settings.clone();
-                    save_profile(&profile);
-                },
-            );
-            spawn_setting_tile(
-                row,
-                12,
-                UiKey::NewGameBtn,
-                Color::srgb(0.92, 0.28, 0.32),
-                card_chrome.clone(),
-                |_click: On<PointerClick>,
-                 mut confirm: ResMut<super::NewGameConfirmState>,
-                 mut queue: ResMut<super::StageActionQueue>| {
-                    if confirm.0 {
-                        confirm.0 = false;
-                        queue.start_new_game = true;
-                    } else {
-                        confirm.0 = true;
-                    }
-                },
-            );
+        .with_children(|col| {
+            spawn_section_hdr(col, "GAMEPLAY");
+            spawn_section_grid(col, &|row| {
+                spawn_setting_tile(
+                    row,
+                    0,
+                    UiKey::CycleLanguage,
+                    Color::srgb(0.24, 0.56, 0.88),
+                    card_chrome.clone(),
+                    |_click: On<PointerClick>,
+                     mut settings: ResMut<AppSettings>,
+                     mut active_lang: ResMut<ActiveLanguage>,
+                     mut profile: ResMut<SaveProfile>| {
+                        settings.language = settings.language.next();
+                        active_lang.apply_preference(settings.language);
+                        profile.settings = settings.clone();
+                        save_profile(&profile);
+                    },
+                );
+                spawn_setting_tile(
+                    row,
+                    1,
+                    UiKey::CycleDifficulty,
+                    Color::srgb(0.92, 0.56, 0.16),
+                    card_chrome.clone(),
+                    |_click: On<PointerClick>,
+                     mut upgrades: ResMut<RepositoryUpgrades>,
+                     mut profile: ResMut<SaveProfile>| {
+                        upgrades.difficulty = upgrades.difficulty.next();
+                        profile.upgrades.difficulty = upgrades.difficulty;
+                        save_profile(&profile);
+                    },
+                );
+                spawn_setting_tile(
+                    row,
+                    2,
+                    UiKey::CycleSeason,
+                    Color::srgb(0.88, 0.36, 0.48),
+                    card_chrome.clone(),
+                    |_click: On<PointerClick>,
+                     mut settings: ResMut<AppSettings>,
+                     mut season: ResMut<ActiveSeason>,
+                     mut profile: ResMut<SaveProfile>| {
+                        settings.season_preference = settings.season_preference.next();
+                        season.apply_preference(settings.season_preference);
+                        profile.settings = settings.clone();
+                        save_profile(&profile);
+                    },
+                );
+                spawn_setting_tile(
+                    row,
+                    6,
+                    UiKey::ToggleTerminology,
+                    Color::srgb(0.18, 0.74, 0.84),
+                    card_chrome.clone(),
+                    |_click: On<PointerClick>,
+                     mut settings: ResMut<AppSettings>,
+                     mut profile: ResMut<SaveProfile>| {
+                        settings.terminology = settings.terminology.toggle();
+                        profile.settings = settings.clone();
+                        save_profile(&profile);
+                    },
+                );
+            });
+
+            spawn_section_hdr(col, "AUDIO & FEEL");
+            spawn_section_grid(col, &|row| {
+                spawn_setting_tile(
+                    row,
+                    8,
+                    UiKey::ToggleAudio,
+                    Color::srgb(0.82, 0.42, 0.62),
+                    card_chrome.clone(),
+                    |_click: On<PointerClick>,
+                     mut settings: ResMut<AppSettings>,
+                     mut profile: ResMut<SaveProfile>| {
+                        settings.master_volume = if settings.master_volume > 0.01 {
+                            0.0
+                        } else {
+                            0.8
+                        };
+                        profile.settings = settings.clone();
+                        save_profile(&profile);
+                    },
+                );
+                spawn_setting_tile(
+                    row,
+                    9,
+                    UiKey::ToggleMusic,
+                    Color::srgb(0.42, 0.64, 0.94),
+                    card_chrome.clone(),
+                    |_click: On<PointerClick>,
+                     mut settings: ResMut<AppSettings>,
+                     mut profile: ResMut<SaveProfile>| {
+                        settings.music_enabled = !settings.music_enabled;
+                        profile.settings = settings.clone();
+                        save_profile(&profile);
+                    },
+                );
+                spawn_setting_tile(
+                    row,
+                    10,
+                    UiKey::ToggleHaptics,
+                    Color::srgb(0.64, 0.52, 0.88),
+                    card_chrome.clone(),
+                    |_click: On<PointerClick>,
+                     mut settings: ResMut<AppSettings>,
+                     mut profile: ResMut<SaveProfile>| {
+                        settings.haptics_enabled = !settings.haptics_enabled;
+                        profile.settings = settings.clone();
+                        save_profile(&profile);
+                    },
+                );
+                spawn_setting_tile(
+                    row,
+                    7,
+                    UiKey::CycleScreenShake,
+                    Color::srgb(0.56, 0.48, 0.86),
+                    card_chrome.clone(),
+                    |_click: On<PointerClick>,
+                     mut settings: ResMut<AppSettings>,
+                     mut profile: ResMut<SaveProfile>| {
+                        settings.screen_shake = if settings.screen_shake > 0.75 {
+                            0.5
+                        } else if settings.screen_shake > 0.25 {
+                            0.0
+                        } else {
+                            1.0
+                        };
+                        profile.settings = settings.clone();
+                        save_profile(&profile);
+                    },
+                );
+            });
+
+            spawn_section_hdr(col, "DISPLAY & ADVANCED");
+            spawn_section_grid(col, &|row| {
+                spawn_setting_tile(
+                    row,
+                    3,
+                    UiKey::CycleQuality,
+                    Color::srgb(0.36, 0.54, 0.90),
+                    card_chrome.clone(),
+                    |_click: On<PointerClick>,
+                     mut settings: ResMut<AppSettings>,
+                     mut profile: ResMut<SaveProfile>| {
+                        settings.quality = match settings.quality {
+                            GraphicsQuality::Low => GraphicsQuality::Medium,
+                            GraphicsQuality::Medium => GraphicsQuality::High,
+                            GraphicsQuality::High => GraphicsQuality::Ultra,
+                            GraphicsQuality::Ultra => GraphicsQuality::Low,
+                        };
+                        profile.settings = settings.clone();
+                        save_profile(&profile);
+                    },
+                );
+                spawn_setting_tile(
+                    row,
+                    4,
+                    UiKey::CycleFps,
+                    Color::srgb(0.24, 0.74, 0.48),
+                    card_chrome.clone(),
+                    |_click: On<PointerClick>,
+                     mut settings: ResMut<AppSettings>,
+                     mut profile: ResMut<SaveProfile>| {
+                        settings.frame_rate_mode = settings.frame_rate_mode.next();
+                        profile.settings = settings.clone();
+                        save_profile(&profile);
+                    },
+                );
+                spawn_setting_tile(
+                    row,
+                    5,
+                    UiKey::ToggleShowFps,
+                    Color::srgb(0.32, 0.54, 0.74),
+                    card_chrome.clone(),
+                    |_click: On<PointerClick>,
+                     mut settings: ResMut<AppSettings>,
+                     mut profile: ResMut<SaveProfile>| {
+                        settings.show_fps = !settings.show_fps;
+                        profile.settings = settings.clone();
+                        save_profile(&profile);
+                    },
+                );
+                spawn_setting_tile(
+                    row,
+                    11,
+                    UiKey::ToggleDevMode,
+                    Color::srgb(0.32, 0.40, 0.54),
+                    card_chrome.clone(),
+                    |_click: On<PointerClick>,
+                     mut settings: ResMut<AppSettings>,
+                     mut active_tab: ResMut<RepositoryActiveTab>,
+                     mut profile: ResMut<SaveProfile>| {
+                        settings.dev_mode = !settings.dev_mode;
+                        if !settings.dev_mode && active_tab.0 == RepoTab::Dev {
+                            active_tab.0 = RepoTab::Settings;
+                        }
+                        profile.settings = settings.clone();
+                        save_profile(&profile);
+                    },
+                );
+                spawn_setting_tile(
+                    row,
+                    12,
+                    UiKey::NewGameBtn,
+                    Color::srgb(0.92, 0.28, 0.32),
+                    card_chrome.clone(),
+                    |_click: On<PointerClick>,
+                     mut confirm: ResMut<super::NewGameConfirmState>,
+                     mut queue: ResMut<super::StageActionQueue>| {
+                        if confirm.0 {
+                            confirm.0 = false;
+                            queue.start_new_game = true;
+                        } else {
+                            confirm.0 = true;
+                        }
+                    },
+                );
+            });
         });
 }
 
@@ -277,33 +315,36 @@ pub fn sync_visual_upgrades_and_settings(
                 0 => {
                     let lv = upgrades.fire_rate_level;
                     let cost = RepositoryUpgrades::upgrade_cost(lv);
-                    let pct = u32::from(lv) * 10;
-                    let desc = if is_de {
-                        format!("Lv. {lv}/10  ·  +{pct}% Feuerrate")
+                    let cur = u32::from(lv.saturating_sub(1)) * 12;
+                    let next = cur + 12;
+                    let desc = if lv >= 10 {
+                        format!("Lv. {lv}/10 · +{cur}% (MAX)")
                     } else {
-                        format!("Lv. {lv}/10  ·  +{pct}% Fire Rate")
+                        format!("Lv. {lv}/10 · +{cur}% → +{next}%")
                     };
                     (lv, 10, cost, desc)
                 }
                 1 => {
                     let lv = upgrades.unit_hp_level;
                     let cost = RepositoryUpgrades::upgrade_cost(lv);
-                    let pct = u32::from(lv) * 15;
-                    let desc = if is_de {
-                        format!("Lv. {lv}/10  ·  +{pct}% Tux-HP")
+                    let cur = u32::from(lv.saturating_sub(1)) * 14;
+                    let next = cur + 14;
+                    let desc = if lv >= 10 {
+                        format!("Lv. {lv}/10 · +{cur}% (MAX)")
                     } else {
-                        format!("Lv. {lv}/10  ·  +{pct}% Squad HP")
+                        format!("Lv. {lv}/10 · +{cur}% → +{next}%")
                     };
                     (lv, 10, cost, desc)
                 }
                 2 => {
                     let lv = upgrades.powerup_duration_level;
                     let cost = RepositoryUpgrades::upgrade_cost(lv);
-                    let secs = u32::from(lv) * 2;
-                    let desc = if is_de {
-                        format!("Lv. {lv}/10  ·  +{secs}s Power-Up Dauer")
+                    let cur = u32::from(lv.saturating_sub(1)) * 18;
+                    let next = cur + 18;
+                    let desc = if lv >= 10 {
+                        format!("Lv. {lv}/10 · +{cur}% (MAX)")
                     } else {
-                        format!("Lv. {lv}/10  ·  +{secs}s Power-Up Duration")
+                        format!("Lv. {lv}/10 · +{cur}% → +{next}%")
                     };
                     (lv, 10, cost, desc)
                 }
@@ -311,10 +352,10 @@ pub fn sync_visual_upgrades_and_settings(
                     let lv = upgrades.garrison_level;
                     let cost = RepositoryUpgrades::upgrade_cost(lv);
                     let start = upgrades.starting_defenders();
-                    let desc = if is_de {
-                        format!("Lv. {lv}/5  ·  Start mit {start} Tux")
+                    let desc = if lv >= 5 {
+                        format!("Lv. {lv}/5 · Start: {start} Tux (MAX)")
                     } else {
-                        format!("Lv. {lv}/5  ·  Start with {start} Tux")
+                        format!("Lv. {lv}/5 · Start: {start} → {} Tux", start + 1)
                     };
                     (lv, 5, cost, desc)
                 }

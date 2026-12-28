@@ -163,24 +163,6 @@ fn border_spec(theme: WorldTheme, lib: &GltfModelLibrary) -> Handle<bevy::gltf::
     }
 }
 
-fn arch_spec(
-    theme: WorldTheme,
-    lib: &GltfModelLibrary,
-) -> (Handle<bevy::gltf::Gltf>, &'static str) {
-    match theme {
-        WorldTheme::SnowyStreet | WorldTheme::HarborTown => (lib.env_street_arch.clone(), "Sway"),
-        WorldTheme::LushForest => (lib.env_forest_arch.clone(), "Sway"),
-        WorldTheme::IndustrialWarehouse | WorldTheme::ShippingPort => {
-            (lib.env_warehouse_crane.clone(), "Idle")
-        }
-        WorldTheme::CyberMetro
-        | WorldTheme::CryoGlacier
-        | WorldTheme::VolcanicFoundry
-        | WorldTheme::SolarCanyon
-        | WorldTheme::QuantumCitadel => (lib.world_gantry.clone(), ""),
-    }
-}
-
 /// Returns 3 distinct near-layer animated models `(gltf, clip, scale_mult, gentle_sway)` per world
 /// with seasonal hero props injected when Christmas, Halloween, or Easter is active.
 fn theme_near_props(
@@ -403,34 +385,8 @@ pub fn sync_biome_vista_scenery(
         ));
     }
 
-    // 2. Scrolling animated overhead arches with center clearance y >= 6.5.
-    let (arch_gltf, arch_clip) = arch_spec(theme, &gltf_lib);
-    let arch_zs: &[f32] = if IS_PURE_WEBGL2 {
-        &[-46.0, -22.0, 2.0]
-    } else {
-        &[-50.0, -30.0, -10.0, 10.0]
-    };
-    let effective_arch_clip = if IS_PURE_WEBGL2 { "" } else { arch_clip };
-    for &z in arch_zs {
-        commands.spawn((
-            BattleSceneVisual,
-            WorldEnvironmentDecor,
-            ScrollingDecor {
-                speed: 7.2,
-                z_min: -54.0,
-                z_max: 26.0,
-            },
-            GltfScenePending {
-                gltf: arch_gltf.clone(),
-                scale: Vec3::new(width_scale, 1.0, 1.0),
-                offset: Vec3::ZERO,
-                initial_clip: effective_arch_clip,
-                initial_speed: 0.9,
-            },
-            Transform::from_xyz(0.0, 0.0, z),
-            Visibility::default(),
-        ));
-    }
+    // Overhead street arches/gantries are intentionally omitted so nothing hangs across the
+    // combat corridor or obscures enemies marching behind gates.
 
     // 3. Near scenery layer cycling distinct landmarks + seasonal heroes.
     let near_palette = theme_near_props(theme, season.season, &gltf_lib);
@@ -578,13 +534,14 @@ pub fn sync_biome_vista_scenery(
         }
     }
 
-    // 6. Wing-flapping ambient sky fliers cruising high overhead along banked curved orbits.
+    // 6. Wing-flapping ambient sky fliers orbiting flanking scenery margins (clear of center lane/HUD).
     if theme.has_sky_fliers(season.season) {
-        for i in 0..5_usize {
+        for i in 0..4_usize {
             let fi = i as f32;
-            let center_x = -8.0 + fi * 4.0;
-            let center_y = 8.0 + ((fi * 2.1).sin().abs()) * 4.6;
-            let center_z = -18.0 - ((fi * 1.7).cos().abs()) * 18.0;
+            let side = if i % 2 == 0 { -1.0_f32 } else { 1.0_f32 };
+            let center_x = side * (config.lane_half_width + 7.5 + (i / 2) as f32 * 3.0);
+            let center_y = 9.5 + ((fi * 2.1).sin().abs()) * 4.0;
+            let center_z = -16.0 - ((fi * 1.7).cos().abs()) * 16.0;
             commands.spawn((
                 BattleSceneVisual,
                 WorldEnvironmentDecor,
@@ -593,8 +550,8 @@ pub fn sync_biome_vista_scenery(
                     center_x,
                     center_y,
                     center_z,
-                    radius_x: 7.5 + (i % 3) as f32 * 2.6,
-                    radius_z: 6.0 + (i % 2) as f32 * 3.5,
+                    radius_x: 4.0,
+                    radius_z: 5.5 + (i % 2) as f32 * 2.5,
                     speed: 0.42 + (i % 3) as f32 * 0.14,
                     phase: fi * 1.28,
                 },

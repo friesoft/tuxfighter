@@ -351,6 +351,23 @@ pub fn push_platform_text_input_result(result: PlatformTextInputResult) {
     }
 }
 
+/// Returns `true` when this platform opens its own native/DOM prompt (Android `AlertDialog`,
+/// iOS `UIAlertController`, or web `<dialog>`) instead of relying on Bevy's inline `Ime` events.
+pub fn has_platform_text_input_prompt() -> bool {
+    #[cfg(target_arch = "wasm32")]
+    {
+        use wasm_bindgen::JsValue;
+        if let Some(window) = web_sys::window()
+            && let Ok(prop) =
+                js_sys::Reflect::get(&window, &JsValue::from_str("__tuxfighterOpenNameDialog"))
+            && prop.is_function()
+        {
+            return true;
+        }
+    }
+    TEXT_INPUT_SINK.get().is_some()
+}
+
 /// Triggers the platform-native text-input prompt (web `<dialog>`, Android `AlertDialog`,
 /// or iOS `UIAlertController`) and returns `true` if a platform prompt was invoked.
 pub fn request_platform_player_name_prompt(

@@ -62,7 +62,7 @@ class MainActivity : GameActivity() {
         }
     }
 
-    private var activeNameDialog: android.app.AlertDialog? = null
+    private var activeNameDialog: androidx.appcompat.app.AlertDialog? = null
 
     private external fun nativeRegisterActivityBridge(localeLanguage: String, saveDir: String)
 
@@ -114,19 +114,48 @@ class MainActivity : GameActivity() {
                 return@runOnUiThread
             }
             val limit = maxLen.coerceAtLeast(1)
-            val editText = android.widget.EditText(this).apply {
+            val density = resources.displayMetrics.density
+            fun dp(v: Float): Int = (v * density).toInt()
+
+            val builder = androidx.appcompat.app.AlertDialog.Builder(
+                this,
+                androidx.appcompat.R.style.Theme_AppCompat_Dialog_Alert,
+            )
+            val dialogContext = builder.context
+            val editText = androidx.appcompat.widget.AppCompatEditText(dialogContext).apply {
                 setSingleLine(true)
                 filters = arrayOf(android.text.InputFilter.LengthFilter(limit))
                 imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+                inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                    android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS or
+                    android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
                 hint = if (isDe) "Name (optional)" else "Name (optional)"
+                setTextColor(Color.WHITE)
+                setHintTextColor(0xFF94A3B8.toInt())
+                textSize = 16f
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(0xFF0F172A.toInt())
+                    setStroke(dp(1.5f).coerceAtLeast(1), 0xFF38BDF8.toInt())
+                    cornerRadius = dp(10f).toFloat()
+                }
+                setPadding(dp(14f), dp(12f), dp(14f), dp(12f))
+                isFocusable = true
+                isFocusableInTouchMode = true
+                isCursorVisible = true
                 setText(currentName.take(limit))
-                setSelection(text.length)
+                setSelection(text?.length ?: 0)
             }
-            val padH = (20f * resources.displayMetrics.density).toInt()
-            val padV = (10f * resources.displayMetrics.density).toInt()
-            val container = android.widget.FrameLayout(this).apply {
-                setPadding(padH, padV, padH, 0)
-                addView(editText)
+            val padH = dp(20f)
+            val padV = dp(12f)
+            val container = android.widget.FrameLayout(dialogContext).apply {
+                setPadding(padH, padV, padH, dp(4f))
+                addView(
+                    editText,
+                    android.widget.FrameLayout.LayoutParams(
+                        android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                        android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
+                    ),
+                )
             }
             var delivered = false
             fun finish(submitted: Boolean) {
@@ -134,10 +163,11 @@ class MainActivity : GameActivity() {
                     return
                 }
                 delivered = true
-                nativeOnPlayerNameResult(submitted, if (submitted) editText.text.toString() else "")
+                val value = if (submitted) editText.text?.toString().orEmpty() else ""
+                nativeOnPlayerNameResult(submitted, value)
             }
 
-            val dialog = android.app.AlertDialog.Builder(this)
+            val dialog = builder
                 .setTitle(if (isDe) "Spielername" else "Player Name")
                 .setMessage(
                     if (isDe) {
@@ -162,8 +192,13 @@ class MainActivity : GameActivity() {
                 }
                 .create()
 
-            editText.setOnEditorActionListener { _, actionId, _ ->
-                if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE) {
+            editText.setOnEditorActionListener { _, actionId, event ->
+                val isDone = actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE ||
+                    actionId == android.view.inputmethod.EditorInfo.IME_ACTION_GO ||
+                    actionId == android.view.inputmethod.EditorInfo.IME_NULL
+                val isEnter = event?.keyCode == android.view.KeyEvent.KEYCODE_ENTER &&
+                    event.action == android.view.KeyEvent.ACTION_UP
+                if (isDone || isEnter) {
                     finish(true)
                     dialog.dismiss()
                     true
@@ -172,15 +207,28 @@ class MainActivity : GameActivity() {
                 }
             }
 
+            dialog.setOnShowListener {
+                dialog.window?.let { win ->
+                    win.clearFlags(
+                        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                            WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM,
+                    )
+                    win.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
+                }
+                editText.post {
+                    editText.requestFocus()
+                    val imm = getSystemService(android.content.Context.INPUT_METHOD_SERVICE)
+                        as? android.view.inputmethod.InputMethodManager
+                    imm?.showSoftInput(editText, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+                    dialog.window?.let { win ->
+                        WindowInsetsControllerCompat(win, editText).show(WindowInsetsCompat.Type.ime())
+                    }
+                }
+            }
+
             dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
             activeNameDialog = dialog
             dialog.show()
-            editText.post {
-                editText.requestFocus()
-                dialog.window?.let { win ->
-                    WindowInsetsControllerCompat(win, editText).show(WindowInsetsCompat.Type.ime())
-                }
-            }
         }
     }
 

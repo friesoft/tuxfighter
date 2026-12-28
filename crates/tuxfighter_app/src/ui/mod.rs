@@ -546,6 +546,15 @@ pub struct RepositoryActiveTab(pub RepoTab);
 pub struct HudTopBar;
 
 #[derive(Component)]
+pub struct HudMenuBtnLabel;
+
+#[derive(Component)]
+pub struct StageMedallionBox;
+
+#[derive(Component)]
+pub struct StageHpBarTrack;
+
+#[derive(Component)]
 pub struct StageBadgeText;
 
 #[derive(Component)]
@@ -876,22 +885,25 @@ pub(crate) fn spawn_setting_tile<M>(
     slot: u8,
     key: UiKey,
     accent: Color,
-    card_chrome: Handle<Image>,
+    _card_chrome: Handle<Image>,
     handler: impl bevy::ecs::observer::IntoEntityObserver<M>,
 ) {
     parent
         .spawn((
-            sliced_chrome(card_chrome, 22.0),
             Node {
                 flex_grow: 1.0,
                 flex_basis: Val::Px(195.0),
                 min_width: Val::Px(165.0),
-                padding: UiRect::axes(Val::Px(20.0), Val::Px(15.0)),
+                padding: UiRect::axes(Val::Px(14.0), Val::Px(10.0)),
+                border: UiRect::all(Val::Px(1.0)),
+                border_radius: BorderRadius::all(Val::Px(10.0)),
                 justify_content: JustifyContent::SpaceBetween,
                 align_items: AlignItems::Center,
                 column_gap: Val::Px(10.0),
                 ..default()
             },
+            BackgroundColor(Color::srgba(0.08, 0.12, 0.21, 0.94)),
+            BorderColor::all(Color::srgba(0.32, 0.48, 0.72, 0.42)),
         ))
         .observe(handler)
         .with_children(|tile| {
@@ -906,7 +918,7 @@ pub(crate) fn spawn_setting_tile<M>(
             ));
             tile.spawn((
                 Node {
-                    padding: UiRect::axes(Val::Px(9.0), Val::Px(4.0)),
+                    padding: UiRect::axes(Val::Px(10.0), Val::Px(4.0)),
                     border_radius: BorderRadius::all(Val::Px(999.0)),
                     ..default()
                 },

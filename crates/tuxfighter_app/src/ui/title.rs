@@ -331,7 +331,7 @@ pub(crate) fn spawn_title_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                         });
                     });
 
-                    // Row 4: Compact RANKING + HOW TO PLAY buttons (preserves PLAY dead-center at y = 0.48)
+                    // Row 4: Unified RANKING + HOW TO PLAY buttons (preserves PLAY dead-center at y = 0.48)
                     col.spawn(Node {
                         width: Val::Percent(100.0),
                         column_gap: Val::Px(10.0),
@@ -339,12 +339,16 @@ pub(crate) fn spawn_title_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                     })
                     .with_children(|row| {
                         row.spawn((
-                            super::sliced_chrome(ui_assets.chrome_card_frame.clone(), 22.0),
+                            super::sliced_chrome_axes(
+                                ui_assets.chrome_btn_secondary.clone(),
+                                24.0,
+                                16.0,
+                            ),
                             Node {
                                 flex_grow: 1.0,
                                 flex_basis: Val::Px(0.0),
                                 height: Val::Px(46.0),
-                                padding: UiRect::axes(Val::Px(12.0), Val::Px(10.0)),
+                                padding: UiRect::axes(Val::Px(14.0), Val::Px(8.0)),
                                 justify_content: JustifyContent::Center,
                                 align_items: AlignItems::Center,
                                 column_gap: Val::Px(6.0),
@@ -381,12 +385,16 @@ pub(crate) fn spawn_title_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                         });
 
                         row.spawn((
-                            super::sliced_chrome(ui_assets.chrome_card_frame.clone(), 22.0),
+                            super::sliced_chrome_axes(
+                                ui_assets.chrome_btn_secondary.clone(),
+                                24.0,
+                                16.0,
+                            ),
                             Node {
                                 flex_grow: 1.0,
                                 flex_basis: Val::Px(0.0),
                                 height: Val::Px(46.0),
-                                padding: UiRect::axes(Val::Px(12.0), Val::Px(10.0)),
+                                padding: UiRect::axes(Val::Px(14.0), Val::Px(8.0)),
                                 justify_content: JustifyContent::Center,
                                 align_items: AlignItems::Center,
                                 ..default()
@@ -405,7 +413,7 @@ pub(crate) fn spawn_title_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                                     font_size: FontSize::Px(12.0),
                                     ..default()
                                 },
-                                TextColor(Color::srgb(0.92, 0.94, 0.98)),
+                                TextColor(Color::WHITE),
                             ));
                         });
                     });

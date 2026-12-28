@@ -58,7 +58,10 @@ pub(crate) fn spawn_tab_scores(scroll: &mut ChildSpawnerCommands, ui_assets: &Ui
                 ))
                 .observe(
                     |_click: On<PointerClick>, mut name_input: ResMut<NameInputState>| {
-                        if name_input.editing {
+                        if crate::settings::has_platform_text_input_prompt() {
+                            name_input.editing = true;
+                            name_input.prompt_requested = true;
+                        } else if name_input.editing {
                             name_input.editing = false;
                             name_input.prompt_requested = false;
                         } else {
@@ -334,13 +337,15 @@ pub fn handle_player_name_input(
         );
     }
 
+    let has_native_prompt = crate::settings::has_platform_text_input_prompt();
+    let desired_ime = name_input.editing && !has_native_prompt;
     if let Ok(mut window) = window_q.single_mut()
-        && window.ime_enabled != name_input.editing
+        && window.ime_enabled != desired_ime
     {
-        window.ime_enabled = name_input.editing;
+        window.ime_enabled = desired_ime;
     }
 
-    if !name_input.editing {
+    if !name_input.editing || has_native_prompt {
         key_events.clear();
         ime_events.clear();
         return;
