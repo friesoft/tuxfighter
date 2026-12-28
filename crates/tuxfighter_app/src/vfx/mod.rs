@@ -84,56 +84,64 @@ pub fn setup_vfx_assets(
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     let assets = VfxAssets {
-        spark_mesh: meshes.add(Sphere::new(0.16).mesh().uv(14, 10)),
+        spark_mesh: meshes.add(Sphere::new(0.16).mesh().uv(8, 6)),
         shard_mesh: meshes.add(Cuboid::new(0.24, 0.24, 0.24)),
         ring_mesh: meshes.add(
             Torus::new(0.75, 0.92)
                 .mesh()
-                .minor_resolution(10)
-                .major_resolution(28),
+                .minor_resolution(8)
+                .major_resolution(20),
         ),
         plate_mesh: meshes.add(Cuboid::new(0.38, 0.08, 0.28)),
-        splat_mesh: meshes.add(Sphere::new(0.19).mesh().uv(10, 8)),
-        beam_mesh: meshes.add(Cylinder::new(0.06, 0.95).mesh().resolution(10)),
-        flash_orb_mesh: meshes.add(Sphere::new(0.32).mesh().uv(14, 10)),
+        splat_mesh: meshes.add(Sphere::new(0.19).mesh().uv(8, 6)),
+        beam_mesh: meshes.add(Cylinder::new(0.06, 0.95).mesh().resolution(8)),
+        flash_orb_mesh: meshes.add(Sphere::new(0.32).mesh().uv(10, 8)),
         mat_cyan: materials.add(StandardMaterial {
             base_color: Color::srgb(0.25, 0.90, 1.0),
             emissive: LinearRgba::rgb(1.2, 3.2, 4.2),
+            unlit: true,
             ..default()
         }),
         mat_gold: materials.add(StandardMaterial {
             base_color: Color::srgb(1.0, 0.84, 0.25),
             emissive: LinearRgba::rgb(3.6, 2.5, 0.4),
+            unlit: true,
             ..default()
         }),
         mat_red: materials.add(StandardMaterial {
             base_color: Color::srgb(1.0, 0.25, 0.30),
             emissive: LinearRgba::rgb(3.8, 0.45, 0.5),
+            unlit: true,
             ..default()
         }),
         mat_magenta: materials.add(StandardMaterial {
             base_color: Color::srgb(0.95, 0.20, 0.78),
             emissive: LinearRgba::rgb(3.8, 0.4, 2.6),
+            unlit: true,
             ..default()
         }),
         mat_snow: materials.add(StandardMaterial {
             base_color: Color::srgb(0.96, 0.98, 1.0),
             emissive: LinearRgba::rgb(0.65, 0.78, 0.95),
+            unlit: true,
             ..default()
         }),
         mat_acid_green: materials.add(StandardMaterial {
             base_color: Color::srgb(0.34, 1.0, 0.22),
             emissive: LinearRgba::rgb(0.9, 3.8, 0.5),
+            unlit: true,
             ..default()
         }),
         mat_violet: materials.add(StandardMaterial {
             base_color: Color::srgb(0.68, 0.22, 1.0),
             emissive: LinearRgba::rgb(2.2, 0.55, 4.2),
+            unlit: true,
             ..default()
         }),
         mat_orange_fire: materials.add(StandardMaterial {
             base_color: Color::srgb(1.0, 0.48, 0.10),
             emissive: LinearRgba::rgb(4.5, 1.65, 0.22),
+            unlit: true,
             ..default()
         }),
         mat_dark_metal: materials.add(StandardMaterial {
@@ -192,6 +200,7 @@ impl Default for ParticleStyle {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn spawn_ring(
     commands: &mut Commands,
     mesh: &Handle<Mesh>,
@@ -200,7 +209,12 @@ pub(crate) fn spawn_ring(
     max_age: f32,
     max_scale: f32,
     rise_speed: f32,
+    budget: &mut usize,
 ) {
+    if *budget == 0 {
+        return;
+    }
+    *budget -= 1;
     commands.spawn((
         ShockwaveRing {
             age: 0.0,
@@ -215,6 +229,7 @@ pub(crate) fn spawn_ring(
     ));
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn spawn_flash_orb(
     commands: &mut Commands,
     mesh: &Handle<Mesh>,
@@ -223,7 +238,12 @@ pub(crate) fn spawn_flash_orb(
     max_age: f32,
     start_scale: f32,
     end_scale: f32,
+    budget: &mut usize,
 ) {
+    if *budget == 0 {
+        return;
+    }
+    *budget -= 1;
     commands.spawn((
         DeathFlashOrb {
             age: 0.0,
@@ -396,13 +416,19 @@ pub fn emit_projectile_trails(
     enemy_bolts_q: Query<(&EnemyProjectile, &SimPosition)>,
     heavy_bolts_q: Query<(&Projectile, &SimPosition)>,
 ) {
+    const IS_PURE_WEBGL2: bool = cfg!(all(
+        target_arch = "wasm32",
+        feature = "webgl2",
+        not(feature = "webgpu")
+    ));
     assets.trail_timer -= time.delta_secs();
     if assets.trail_timer > 0.0 {
         return;
     }
-    assets.trail_timer = 0.045;
+    assets.trail_timer = if IS_PURE_WEBGL2 { 0.09 } else { 0.045 };
 
-    let mut budget = 190_usize.saturating_sub(existing_particles.iter().len());
+    let trail_cap = if IS_PURE_WEBGL2 { 45_usize } else { 190_usize };
+    let mut budget = trail_cap.saturating_sub(existing_particles.iter().len());
     if budget == 0 {
         return;
     }
@@ -445,11 +471,14 @@ pub fn emit_projectile_trails(
     if !assets.trail_seq.is_multiple_of(2) {
         return;
     }
-    for (bolt, pos) in &heavy_bolts_q {
+    for (idx, (bolt, pos)) in heavy_bolts_q.iter().enumerate() {
         if budget == 0 {
             return;
         }
         let (mat, scale) = if bolt.overclocked {
+            if IS_PURE_WEBGL2 && !idx.is_multiple_of(2) {
+                continue;
+            }
             (assets.mat_gold.clone(), Vec3::new(0.42, 0.42, 1.15))
         } else {
             match bolt.weapon {

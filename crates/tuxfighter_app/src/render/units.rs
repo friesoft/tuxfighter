@@ -20,6 +20,12 @@ use super::assets::{
 use super::gltf_assets::{GltfModelLibrary, is_flying_unit};
 use crate::textures::make_gate_banner_texture;
 
+const IS_PURE_WEBGL2: bool = cfg!(all(
+    target_arch = "wasm32",
+    feature = "webgl2",
+    not(feature = "webgpu")
+));
+
 pub(crate) fn gate_banner_spec(gate: &Gate, reveal_trojans: bool) -> (String, [u8; 4], [u8; 4]) {
     let repainted = gate.repainted_timer > 0.0;
     let label = gate.kind.label(repainted);
@@ -266,9 +272,7 @@ pub fn attach_sim_visuals(
             bg,
         );
 
-        let pane_mesh = meshes.add(Cuboid::new(width, 2.0, 0.10));
         let sign_w = (width * 0.94).clamp(2.4, 4.6);
-        let sign_mesh = meshes.add(Rectangle::new(sign_w, sign_w * 0.32));
 
         commands
             .entity(entity)
@@ -281,8 +285,9 @@ pub fn attach_sim_visuals(
                 parent.spawn((
                     NotShadowCaster,
                     GatePaneVisual,
-                    Mesh3d(pane_mesh),
+                    Mesh3d(assets.unit_cube_mesh.clone()),
                     MeshMaterial3d(pane_mat.clone()),
+                    Transform::from_scale(Vec3::new(width, 2.0, 0.10)),
                 ));
                 // Crisp high-contrast overhead signboard tilted toward the player camera!
                 parent.spawn((
@@ -290,10 +295,11 @@ pub fn attach_sim_visuals(
                     GateSignVisual {
                         cached_key: sign_key,
                     },
-                    Mesh3d(sign_mesh),
+                    Mesh3d(assets.unit_quad_mesh.clone()),
                     MeshMaterial3d(sign_mat),
                     Transform::from_xyz(0.0, 1.38, 0.12)
-                        .with_rotation(Quat::from_rotation_x(-0.34)),
+                        .with_rotation(Quat::from_rotation_x(-0.34))
+                        .with_scale(Vec3::new(sign_w, sign_w * 0.32, 1.0)),
                 ));
                 for side in [-1.0_f32, 1.0] {
                     parent.spawn((
@@ -317,8 +323,6 @@ pub fn attach_sim_visuals(
         let w = obs.half_extents.x * 2.0;
         let d = obs.half_extents.y * 2.0;
         let hp_w = (w * 0.92).clamp(1.6, 3.2);
-        let hp_bg_mesh = meshes.add(Cuboid::new(hp_w + 0.12, 0.20, 0.08));
-        let hp_fill_mesh = meshes.add(Cuboid::new(hp_w, 0.14, 0.11));
 
         commands
             .entity(entity)
@@ -338,18 +342,22 @@ pub fn attach_sim_visuals(
                 // Floating 3D world-space Health Bar above the destructible wall!
                 parent.spawn((
                     NotShadowCaster,
-                    Mesh3d(hp_bg_mesh),
+                    Mesh3d(assets.unit_cube_mesh.clone()),
                     MeshMaterial3d(assets.mat_hp_bg.clone()),
-                    Transform::from_xyz(0.0, 1.92, 0.08),
+                    Transform::from_xyz(0.0, 1.92, 0.08).with_scale(Vec3::new(
+                        hp_w + 0.12,
+                        0.20,
+                        0.08,
+                    )),
                 ));
                 parent.spawn((
                     NotShadowCaster,
                     ObstacleHpFillVisual {
                         half_width: hp_w * 0.5,
                     },
-                    Mesh3d(hp_fill_mesh),
+                    Mesh3d(assets.unit_cube_mesh.clone()),
                     MeshMaterial3d(assets.mat_hp_fill.clone()),
-                    Transform::from_xyz(0.0, 1.92, 0.12),
+                    Transform::from_xyz(0.0, 1.92, 0.12).with_scale(Vec3::new(hp_w, 0.14, 0.11)),
                 ));
             });
     }
@@ -392,13 +400,8 @@ pub fn attach_sim_visuals(
     }
 
     for (entity, pad, pos) in &new_pads {
-        let strip = meshes.add(Cuboid::new(
-            pad.half_extents.x * 2.0,
-            0.05,
-            pad.half_extents.y * 2.0,
-        ));
-        let rail_mesh = meshes.add(Cuboid::new(0.14, 0.16, pad.half_extents.y * 2.0));
-        let sign_mesh = meshes.add(Rectangle::new((pad.half_extents.x * 2.0).max(2.2), 0.72));
+        let pad_w = pad.half_extents.x * 2.0;
+        let pad_d = pad.half_extents.y * 2.0;
         let (_, sign_mat) = get_or_create_gate_sign_material(
             &mut assets,
             &mut images,
@@ -411,41 +414,45 @@ pub fn attach_sim_visuals(
             .entity(entity)
             .try_insert((
                 SpeedPadVisualAttached,
-                Mesh3d(strip),
-                MeshMaterial3d(assets.mat_speed_pad.clone()),
                 Transform::from_xyz(pos.current.x, 0.04, pos.current.y),
+                Visibility::default(),
             ))
             .with_children(|parent| {
+                parent.spawn((
+                    NotShadowCaster,
+                    Mesh3d(assets.unit_cube_mesh.clone()),
+                    MeshMaterial3d(assets.mat_speed_pad.clone()),
+                    Transform::from_scale(Vec3::new(pad_w, 0.05, pad_d)),
+                ));
                 for side in [-1.0_f32, 1.0_f32] {
                     parent.spawn((
                         NotShadowCaster,
-                        Mesh3d(rail_mesh.clone()),
+                        Mesh3d(assets.unit_cube_mesh.clone()),
                         MeshMaterial3d(assets.mat_bolt_cyan.clone()),
-                        Transform::from_xyz(side * pad.half_extents.x, 0.08, 0.0),
+                        Transform::from_xyz(side * pad.half_extents.x, 0.08, 0.0)
+                            .with_scale(Vec3::new(0.14, 0.16, pad_d)),
                     ));
                 }
                 parent.spawn((
                     NotShadowCaster,
-                    Mesh3d(sign_mesh),
+                    Mesh3d(assets.unit_quad_mesh.clone()),
                     MeshMaterial3d(sign_mat),
                     Transform::from_xyz(0.0, 0.36, -pad.half_extents.y - 0.18)
-                        .with_rotation(Quat::from_rotation_x(-0.65)),
+                        .with_rotation(Quat::from_rotation_x(-0.65))
+                        .with_scale(Vec3::new(pad_w.max(2.2), 0.72, 1.0)),
                 ));
             });
     }
 
     for (entity, relay, pos) in &new_relays {
-        let orb = meshes.add(Sphere::new(relay.radius * 0.52).mesh().uv(24, 16));
         let is_friendly = relay.owner == Team::Friendly;
         let core_mat = if is_friendly {
             assets.mat_relay_friendly.clone()
         } else {
             assets.mat_relay_enemy.clone()
         };
+        let orb_scale = (relay.radius * 0.52) / 0.36;
         let hp_w = 2.2_f32;
-        let hp_bg_mesh = meshes.add(Cuboid::new(hp_w + 0.12, 0.22, 0.08));
-        let hp_fill_mesh = meshes.add(Cuboid::new(hp_w, 0.15, 0.11));
-        let sign_mesh = meshes.add(Rectangle::new(2.6, 0.72));
         let (sign_label, accent, bg) = if is_friendly {
             ("ALLY TURRET", [72, 240, 255, 255], [8, 30, 56, 248])
         } else {
@@ -481,9 +488,9 @@ pub fn attach_sim_visuals(
             .with_children(|parent| {
                 parent.spawn((
                     RelayCoreVisual,
-                    Mesh3d(orb),
+                    Mesh3d(assets.unit_body_mesh.clone()),
                     MeshMaterial3d(core_mat.clone()),
-                    Transform::from_xyz(0.0, 2.6, 0.0),
+                    Transform::from_xyz(0.0, 2.6, 0.0).with_scale(Vec3::splat(orb_scale)),
                 ));
                 parent.spawn((
                     RelayHaloVisual,
@@ -498,9 +505,13 @@ pub fn attach_sim_visuals(
                 parent.spawn((
                     RelayHpBarRoot,
                     NotShadowCaster,
-                    Mesh3d(hp_bg_mesh),
+                    Mesh3d(assets.unit_cube_mesh.clone()),
                     MeshMaterial3d(assets.mat_hp_bg.clone()),
-                    Transform::from_xyz(0.0, 3.65, 0.08),
+                    Transform::from_xyz(0.0, 3.65, 0.08).with_scale(Vec3::new(
+                        hp_w + 0.12,
+                        0.22,
+                        0.08,
+                    )),
                     hp_vis,
                 ));
                 parent.spawn((
@@ -508,9 +519,9 @@ pub fn attach_sim_visuals(
                         half_width: hp_w * 0.5,
                     },
                     NotShadowCaster,
-                    Mesh3d(hp_fill_mesh),
+                    Mesh3d(assets.unit_cube_mesh.clone()),
                     MeshMaterial3d(assets.mat_hp_fill.clone()),
-                    Transform::from_xyz(0.0, 3.65, 0.12),
+                    Transform::from_xyz(0.0, 3.65, 0.12).with_scale(Vec3::new(hp_w, 0.15, 0.11)),
                     hp_vis,
                 ));
                 parent.spawn((
@@ -518,10 +529,11 @@ pub fn attach_sim_visuals(
                         cached_key: sign_key,
                     },
                     NotShadowCaster,
-                    Mesh3d(sign_mesh),
+                    Mesh3d(assets.unit_quad_mesh.clone()),
                     MeshMaterial3d(sign_mat),
                     Transform::from_xyz(0.0, 4.25, 0.10)
-                        .with_rotation(Quat::from_rotation_x(-0.28)),
+                        .with_rotation(Quat::from_rotation_x(-0.28))
+                        .with_scale(Vec3::new(2.6, 0.72, 1.0)),
                 ));
             });
     }
@@ -805,7 +817,7 @@ pub fn attach_projectile_visuals(
             ec.try_insert(OverclockedBoltVisual);
         }
         ec.with_children(|parent| {
-            if bolt.overclocked {
+            if bolt.overclocked && !IS_PURE_WEBGL2 {
                 parent.spawn((
                     NotShadowCaster,
                     RotatingOrnament { speed: 16.0 },
@@ -814,6 +826,67 @@ pub fn attach_projectile_visuals(
                     Transform::from_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2))
                         .with_scale(Vec3::splat(0.56)),
                 ));
+            }
+            if IS_PURE_WEBGL2 {
+                match bolt.weapon {
+                    WeaponKind::PingPistol => {
+                        parent.spawn((
+                            NotShadowCaster,
+                            BoltOuterGlow,
+                            Mesh3d(assets.halo_torus_mesh.clone()),
+                            MeshMaterial3d(outer_mat),
+                            Transform::from_scale(Vec3::new(0.62, 0.38, 0.62)),
+                        ));
+                    }
+                    WeaponKind::RmRfPlasma => {
+                        parent.spawn((
+                            NotShadowCaster,
+                            BoltOuterGlow,
+                            Mesh3d(assets.plasma_orb_mesh.clone()),
+                            MeshMaterial3d(outer_mat),
+                            Transform::from_scale(Vec3::splat(1.22)),
+                        ));
+                        parent.spawn((
+                            NotShadowCaster,
+                            Mesh3d(assets.unit_beak_mesh.clone()),
+                            MeshMaterial3d(assets.mat_bolt_core.clone()),
+                            Transform::from_scale(Vec3::splat(1.5)),
+                        ));
+                    }
+                    WeaponKind::GccRailgun => {
+                        parent.spawn((
+                            NotShadowCaster,
+                            BoltOuterGlow,
+                            Mesh3d(assets.bolt_mesh.clone()),
+                            MeshMaterial3d(outer_mat),
+                            Transform::from_rotation(Quat::from_rotation_x(
+                                std::f32::consts::FRAC_PI_2,
+                            ))
+                            .with_scale(Vec3::new(1.28, 1.62, 1.28)),
+                        ));
+                        parent.spawn((
+                            NotShadowCaster,
+                            Mesh3d(assets.bolt_core_mesh.clone()),
+                            MeshMaterial3d(assets.mat_bolt_core.clone()),
+                            Transform::from_rotation(Quat::from_rotation_x(
+                                std::f32::consts::FRAC_PI_2,
+                            ))
+                            .with_scale(Vec3::new(1.12, 1.68, 1.12)),
+                        ));
+                    }
+                    _ => {
+                        parent.spawn((
+                            NotShadowCaster,
+                            BoltOuterGlow,
+                            Mesh3d(assets.bolt_mesh.clone()),
+                            MeshMaterial3d(outer_mat),
+                            Transform::from_xyz(0.0, 0.0, 0.06)
+                                .with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2))
+                                .with_scale(Vec3::new(1.26, 1.20, 1.26)),
+                        ));
+                    }
+                }
+                return;
             }
             match bolt.weapon {
                 WeaponKind::PingPistol => {
@@ -949,18 +1022,11 @@ pub fn attach_projectile_visuals(
 pub fn attach_pickup_visuals(
     mut commands: Commands,
     mut assets: ResMut<BattleRenderAssets>,
-    mut meshes: ResMut<Assets<Mesh>>,
     mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     new_weapons: Query<(Entity, &WeaponCrate, &SimPosition), Without<WeaponCrateVisualAttached>>,
     new_cursed: Query<(Entity, &CursedCrate, &SimPosition), Without<CursedCrateVisualAttached>>,
 ) {
-    let sign_mesh = if !new_weapons.is_empty() || !new_cursed.is_empty() {
-        Some(meshes.add(Rectangle::new(2.75, 0.88)))
-    } else {
-        None
-    };
-
     for (entity, wc, pos) in &new_weapons {
         let (accent, bg) = match wc.kind {
             WeaponKind::PingPistol => ([150, 200, 255, 255], [18, 28, 48, 245]),
@@ -1018,16 +1084,14 @@ pub fn attach_pickup_visuals(
                         .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2))
                         .with_scale(Vec3::new(1.5, 1.35, 1.5)),
                 ));
-                if let Some(ref sm) = sign_mesh {
-                    parent.spawn((
-                        NotShadowCaster,
-                        Mesh3d(sm.clone()),
-                        MeshMaterial3d(sign_mat),
-                        Transform::from_xyz(0.0, 1.66, 0.14)
-                            .with_rotation(Quat::from_rotation_x(-0.36))
-                            .with_scale(Vec3::splat(1.18)),
-                    ));
-                }
+                parent.spawn((
+                    NotShadowCaster,
+                    Mesh3d(assets.unit_quad_mesh.clone()),
+                    MeshMaterial3d(sign_mat),
+                    Transform::from_xyz(0.0, 1.66, 0.14)
+                        .with_rotation(Quat::from_rotation_x(-0.36))
+                        .with_scale(Vec3::new(2.75 * 1.18, 0.88 * 1.18, 1.0)),
+                ));
             });
     }
 
@@ -1059,15 +1123,14 @@ pub fn attach_pickup_visuals(
                     MeshMaterial3d(assets.mat_enemy_root2shell.clone()),
                     Transform::from_rotation(Quat::from_rotation_z(0.65)),
                 ));
-                if let Some(ref sm) = sign_mesh {
-                    parent.spawn((
-                        NotShadowCaster,
-                        Mesh3d(sm.clone()),
-                        MeshMaterial3d(sign_mat),
-                        Transform::from_xyz(0.0, 1.48, 0.12)
-                            .with_rotation(Quat::from_rotation_x(-0.36)),
-                    ));
-                }
+                parent.spawn((
+                    NotShadowCaster,
+                    Mesh3d(assets.unit_quad_mesh.clone()),
+                    MeshMaterial3d(sign_mat),
+                    Transform::from_xyz(0.0, 1.48, 0.12)
+                        .with_rotation(Quat::from_rotation_x(-0.36))
+                        .with_scale(Vec3::new(2.75, 0.88, 1.0)),
+                ));
             });
     }
 }
@@ -1134,7 +1197,7 @@ pub fn sync_unit_hp_bars(
         );
         for child in children.iter() {
             if let Ok((bar, mut tf)) = obs_hp_q.get_mut(child) {
-                tf.scale.x = frac.max(0.001);
+                tf.scale.x = (bar.half_width * 2.0 * frac).max(0.001);
                 tf.translation.x = -bar.half_width * (1.0 - frac);
             }
         }
@@ -1287,10 +1350,10 @@ pub fn sync_relay_and_overclock_visuals(
         if !bolt.overclocked {
             continue;
         }
-        commands
-            .entity(ent)
-            .try_insert(OverclockedBoltVisual)
-            .with_children(|parent| {
+        let mut ec = commands.entity(ent);
+        ec.try_insert(OverclockedBoltVisual);
+        if !IS_PURE_WEBGL2 {
+            ec.with_children(|parent| {
                 parent.spawn((
                     NotShadowCaster,
                     RotatingOrnament { speed: 16.0 },
@@ -1300,6 +1363,7 @@ pub fn sync_relay_and_overclock_visuals(
                         .with_scale(Vec3::splat(0.56)),
                 ));
             });
+        }
         for child in children.iter() {
             if let Ok(mut mat) = bolt_glow_q.get_mut(child) {
                 mat.0 = assets.mat_bolt_gold.clone();
@@ -1317,7 +1381,8 @@ pub fn sync_relay_and_overclock_visuals(
         } else {
             1.0 + (elapsed * 3.0).sin() * 0.03
         };
-        let core_scale = idle_pulse + hit_pop * 0.24;
+        let orb_base = (relay.radius * 0.52) / 0.36;
+        let core_scale = orb_base * (idle_pulse + hit_pop * 0.24);
         let desired_mat = if is_friendly {
             assets.mat_relay_friendly.clone()
         } else {
@@ -1354,7 +1419,7 @@ pub fn sync_relay_and_overclock_visuals(
             }
             if let Ok((bar, mut tf, mut vis)) = relay_hp_fill_q.get_mut(child) {
                 *vis = hp_vis;
-                tf.scale.x = hp_frac.max(0.001);
+                tf.scale.x = (bar.half_width * 2.0 * hp_frac).max(0.001);
                 tf.translation.x = -bar.half_width * (1.0 - hp_frac);
             }
             if let Ok((mut sign, mut mat)) = relay_sign_q.get_mut(child)

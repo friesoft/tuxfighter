@@ -269,6 +269,16 @@ fn handle_back_navigation(
     );
 }
 
+fn clamp_visible_squad_for_platform(garrison: &mut DefenseGarrison) {
+    if cfg!(all(
+        target_arch = "wasm32",
+        feature = "webgl2",
+        not(feature = "webgpu")
+    )) {
+        garrison.max_visible_squad = 12;
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn start_current_stage(
     mut commands: Commands,
@@ -298,6 +308,7 @@ fn start_current_stage(
         &mut stats,
         &mut powerups,
     );
+    clamp_visible_squad_for_platform(&mut garrison);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -531,6 +542,7 @@ fn handle_stage_and_menu_actions(
             stats,
             powerups,
         );
+        clamp_visible_squad_for_platform(garrison);
         next_state.set(MatchState::Playing);
         return;
     }
@@ -576,6 +588,7 @@ fn handle_stage_and_menu_actions(
             stats,
             powerups,
         );
+        clamp_visible_squad_for_platform(garrison);
         next_state.set(MatchState::Title);
         return;
     }
@@ -599,6 +612,7 @@ fn handle_stage_and_menu_actions(
             powerups,
             tutorial,
         );
+        clamp_visible_squad_for_platform(garrison);
         next_state.set(MatchState::Playing);
         return;
     }
@@ -631,6 +645,7 @@ fn handle_stage_and_menu_actions(
                 powerups,
                 tutorial,
             );
+            clamp_visible_squad_for_platform(garrison);
             next_state.set(MatchState::Playing);
             return;
         }
@@ -650,6 +665,7 @@ fn handle_stage_and_menu_actions(
             stats,
             powerups,
         );
+        clamp_visible_squad_for_platform(garrison);
         next_state.set(MatchState::Playing);
         return;
     }
@@ -738,6 +754,7 @@ fn handle_stage_and_menu_actions(
             stats,
             powerups,
         );
+        clamp_visible_squad_for_platform(garrison);
         next_state.set(MatchState::Playing);
         return;
     }
@@ -765,6 +782,7 @@ fn handle_stage_and_menu_actions(
             stats,
             powerups,
         );
+        clamp_visible_squad_for_platform(garrison);
         next_state.set(MatchState::Playing);
     }
 }

@@ -47,6 +47,8 @@ pub struct BattleRenderAssets {
     pub hazard_disc_mesh: Handle<Mesh>,
     pub unit_hp_bg_mesh: Handle<Mesh>,
     pub unit_hp_fill_mesh: Handle<Mesh>,
+    pub unit_cube_mesh: Handle<Mesh>,
+    pub unit_quad_mesh: Handle<Mesh>,
     pub mat_deck: Handle<StandardMaterial>,
     pub mat_lower_terrain: Handle<StandardMaterial>,
     pub mat_sky_orb: Handle<StandardMaterial>,
@@ -430,6 +432,8 @@ pub fn setup_render_assets_and_arena(
 
     let contact_shadow_tex = images.add(make_contact_shadow_texture());
     let shadow_disc_mesh = meshes.add(Plane3d::default().mesh().size(1.15, 1.15));
+    let unit_cube_mesh = meshes.add(Cuboid::new(1.0, 1.0, 1.0));
+    let unit_quad_mesh = meshes.add(Rectangle::new(1.0, 1.0));
     let mat_contact_shadow = materials.add(StandardMaterial {
         base_color: Color::WHITE,
         base_color_texture: Some(contact_shadow_tex),
@@ -464,6 +468,8 @@ pub fn setup_render_assets_and_arena(
         hazard_disc_mesh,
         unit_hp_bg_mesh,
         unit_hp_fill_mesh,
+        unit_cube_mesh,
+        unit_quad_mesh,
         mat_deck: deck_mat.clone(),
         mat_lower_terrain: lower_terrain_mat.clone(),
         mat_sky_orb: sky_orb_mat.clone(),
@@ -888,14 +894,20 @@ pub fn setup_render_assets_and_arena(
             ));
         });
 
-    // 36 lightweight ambient floating biome motes (snow, embers, spores, fireflies, stardust).
+    const IS_PURE_WEBGL2: bool = cfg!(all(
+        target_arch = "wasm32",
+        feature = "webgl2",
+        not(feature = "webgpu")
+    ));
+    const MOTE_COUNT: usize = if IS_PURE_WEBGL2 { 10 } else { 36 };
+    // Lightweight ambient floating biome motes (snow, embers, spores, fireflies, stardust).
     let mote_mesh = meshes.add(Sphere::new(0.11).mesh().uv(8, 6));
-    for i in 0..36_usize {
+    for i in 0..MOTE_COUNT {
         let fi = i as f32;
         let side = if i % 2 == 0 { -1.0 } else { 1.0 };
         let base_x = side * (2.5 + ((fi * 7.13).sin().abs()) * 14.5);
         let base_y = 1.6 + ((fi * 3.71).cos().abs()) * 6.8;
-        let z = -34.0 + (i as f32 / 36.0) * 56.0;
+        let z = -34.0 + (i as f32 / MOTE_COUNT as f32) * 56.0;
         let scale = 0.65 + ((fi * 11.3).sin().abs()) * 0.95;
         commands.spawn((
             BattleSceneVisual,

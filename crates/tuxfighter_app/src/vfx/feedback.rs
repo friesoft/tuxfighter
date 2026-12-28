@@ -7,10 +7,16 @@ use tuxfighter_sim::seasons::{ActiveSeason, SeasonId};
 
 use super::popups::{FloatingPopup, spawn_floating_popup};
 use super::{
-    CameraShake, ParticleStyle, VfxAssets, VfxParticle, spawn_burst, spawn_flash_orb,
-    spawn_particles, spawn_ring,
+    CameraShake, DeathFlashOrb, ParticleStyle, ShockwaveRing, VfxAssets, VfxParticle, spawn_burst,
+    spawn_flash_orb, spawn_particles, spawn_ring,
 };
-use crate::settings::AppSettings;
+use crate::settings::{AppSettings, GraphicsQuality};
+
+const IS_PURE_WEBGL2: bool = cfg!(all(
+    target_arch = "wasm32",
+    feature = "webgl2",
+    not(feature = "webgpu")
+));
 
 #[allow(clippy::too_many_arguments)]
 pub fn spawn_feedback_vfx(
@@ -23,10 +29,20 @@ pub fn spawn_feedback_vfx(
     mut juice: ResMut<ImpactJuice>,
     mut feedback: MessageReader<SimFeedback>,
     existing_particles: Query<(), With<VfxParticle>>,
+    existing_rings: Query<(), With<ShockwaveRing>>,
+    existing_flashes: Query<(), With<DeathFlashOrb>>,
     existing_popups: Query<(), With<FloatingPopup>>,
 ) {
-    let mut budget = 220_usize.saturating_sub(existing_particles.iter().len());
-    let mut popup_budget = 10_usize.saturating_sub(existing_popups.iter().len());
+    let low_budget = IS_PURE_WEBGL2 || settings.quality == GraphicsQuality::Low;
+    let (particle_cap, flash_cap, ring_cap, popup_cap) = if low_budget {
+        (64_usize, 8_usize, 6_usize, 5_usize)
+    } else {
+        (180_usize, 24_usize, 14_usize, 10_usize)
+    };
+    let mut budget = particle_cap.saturating_sub(existing_particles.iter().len());
+    let mut flash_budget = flash_cap.saturating_sub(existing_flashes.iter().len());
+    let mut ring_budget = ring_cap.saturating_sub(existing_rings.iter().len());
+    let mut popup_budget = popup_cap.saturating_sub(existing_popups.iter().len());
     let shake_mult = settings.screen_shake.clamp(0.0, 1.0);
     let new_year_fireworks = season.season == SeasonId::NewYear;
 
@@ -77,6 +93,7 @@ pub fn spawn_feedback_vfx(
                     0.42,
                     3.8,
                     0.9,
+                    &mut ring_budget,
                 );
                 spawn_burst(
                     &mut commands,
@@ -110,6 +127,7 @@ pub fn spawn_feedback_vfx(
                     0.55,
                     3.2,
                     2.6,
+                    &mut ring_budget,
                 );
                 spawn_burst(
                     &mut commands,
@@ -138,6 +156,7 @@ pub fn spawn_feedback_vfx(
                     0.55,
                     4.8,
                     1.6,
+                    &mut ring_budget,
                 );
                 spawn_burst(
                     &mut commands,
@@ -166,6 +185,7 @@ pub fn spawn_feedback_vfx(
                     0.48,
                     3.4,
                     2.0,
+                    &mut ring_budget,
                 );
                 spawn_burst(
                     &mut commands,
@@ -194,6 +214,7 @@ pub fn spawn_feedback_vfx(
                     0.50,
                     3.6,
                     1.2,
+                    &mut ring_budget,
                 );
                 spawn_burst(
                     &mut commands,
@@ -215,6 +236,7 @@ pub fn spawn_feedback_vfx(
                     0.85,
                     7.2,
                     1.6,
+                    &mut ring_budget,
                 );
                 spawn_burst(
                     &mut commands,
@@ -243,6 +265,7 @@ pub fn spawn_feedback_vfx(
                     0.50,
                     4.4,
                     1.2,
+                    &mut ring_budget,
                 );
                 spawn_ring(
                     &mut commands,
@@ -252,6 +275,7 @@ pub fn spawn_feedback_vfx(
                     0.36,
                     3.2,
                     2.2,
+                    &mut ring_budget,
                 );
                 spawn_burst(
                     &mut commands,
@@ -273,6 +297,7 @@ pub fn spawn_feedback_vfx(
                     0.48,
                     3.5,
                     1.2,
+                    &mut ring_budget,
                 );
                 spawn_burst(
                     &mut commands,
@@ -301,6 +326,7 @@ pub fn spawn_feedback_vfx(
                         0.45,
                         3.6,
                         0.6,
+                        &mut ring_budget,
                     );
                     spawn_burst(
                         &mut commands,
@@ -322,6 +348,7 @@ pub fn spawn_feedback_vfx(
                         0.34,
                         2.4,
                         0.4,
+                        &mut ring_budget,
                     );
                     spawn_burst(
                         &mut commands,
@@ -351,6 +378,7 @@ pub fn spawn_feedback_vfx(
                     0.46,
                     2.6,
                     0.3,
+                    &mut ring_budget,
                 );
                 spawn_burst(
                     &mut commands,
@@ -372,6 +400,7 @@ pub fn spawn_feedback_vfx(
                     0.60,
                     6.0,
                     1.0,
+                    &mut ring_budget,
                 );
                 spawn_burst(
                     &mut commands,
@@ -543,6 +572,7 @@ pub fn spawn_feedback_vfx(
                                     0.42,
                                     2.8 * tier_scale,
                                     0.35,
+                                    &mut ring_budget,
                                 );
                             }
                         }
@@ -577,6 +607,7 @@ pub fn spawn_feedback_vfx(
                                 0.38,
                                 1.9 * tier_scale,
                                 0.05,
+                                &mut ring_budget,
                             );
                             spawn_particles(
                                 &mut commands,
@@ -643,6 +674,7 @@ pub fn spawn_feedback_vfx(
                                     0.44,
                                     2.6 * tier_scale,
                                     0.9,
+                                    &mut ring_budget,
                                 );
                             }
                         }
@@ -659,6 +691,7 @@ pub fn spawn_feedback_vfx(
                                 0.22,
                                 0.55,
                                 1.65 * tier_scale.min(1.5),
+                                &mut flash_budget,
                             );
                             spawn_ring(
                                 &mut commands,
@@ -668,6 +701,7 @@ pub fn spawn_feedback_vfx(
                                 0.34,
                                 2.3 * tier_scale.min(1.5),
                                 0.4,
+                                &mut ring_budget,
                             );
                             shake.add_trauma((0.06 * tier_scale) * shake_mult);
                         }
@@ -680,6 +714,7 @@ pub fn spawn_feedback_vfx(
                                 0.14,
                                 0.45,
                                 1.15 * tier_scale.min(1.4),
+                                &mut flash_budget,
                             );
                             spawn_particles(
                                 &mut commands,
@@ -727,6 +762,7 @@ pub fn spawn_feedback_vfx(
                                 0.09,
                                 0.28,
                                 0.68,
+                                &mut flash_budget,
                             );
                         }
                         Some(WeaponKind::PingPistol) => {
@@ -738,6 +774,7 @@ pub fn spawn_feedback_vfx(
                                 0.28,
                                 1.45,
                                 0.3,
+                                &mut ring_budget,
                             );
                         }
                         _ => {
@@ -749,6 +786,7 @@ pub fn spawn_feedback_vfx(
                                 0.10,
                                 0.25,
                                 0.62,
+                                &mut flash_budget,
                             );
                         }
                     }
@@ -768,6 +806,7 @@ pub fn spawn_feedback_vfx(
                     0.55,
                     radius * 1.45,
                     0.5,
+                    &mut ring_budget,
                 );
                 spawn_burst(
                     &mut commands,
@@ -805,6 +844,7 @@ pub fn spawn_feedback_vfx(
                     0.58,
                     4.6,
                     0.5,
+                    &mut ring_budget,
                 );
                 spawn_burst(
                     &mut commands,
@@ -833,6 +873,7 @@ pub fn spawn_feedback_vfx(
                     0.65,
                     6.8,
                     0.8,
+                    &mut ring_budget,
                 );
                 spawn_burst(
                     &mut commands,
@@ -861,6 +902,7 @@ pub fn spawn_feedback_vfx(
                     0.55,
                     5.4,
                     0.6,
+                    &mut ring_budget,
                 );
                 spawn_floating_popup(
                     &mut commands,
@@ -897,6 +939,7 @@ pub fn spawn_feedback_vfx(
                     0.55,
                     5.0,
                     0.6,
+                    &mut ring_budget,
                 );
             }
             SimFeedback::ObstacleDestroyed {
@@ -953,6 +996,7 @@ pub fn spawn_feedback_vfx(
                     0.58,
                     (half_extents.x * 2.8).max(3.8),
                     0.8,
+                    &mut ring_budget,
                 );
                 spawn_ring(
                     &mut commands,
@@ -962,6 +1006,7 @@ pub fn spawn_feedback_vfx(
                     0.42,
                     (half_extents.x * 2.0).max(2.6),
                     1.6,
+                    &mut ring_budget,
                 );
                 spawn_burst(
                     &mut commands,
@@ -1001,6 +1046,7 @@ pub fn spawn_feedback_vfx(
                     0.85,
                     8.5,
                     1.8,
+                    &mut ring_budget,
                 );
                 spawn_burst(
                     &mut commands,
@@ -1024,15 +1070,18 @@ pub fn spawn_feedback_vfx(
                     WeaponKind::PingPistol => (assets.mat_cyan.clone(), 0.44),
                     WeaponKind::ShPeaShooter => (assets.mat_white_flash.clone(), 0.42),
                 };
-                spawn_flash_orb(
-                    &mut commands,
-                    &assets.flash_orb_mesh,
-                    flash_mat.clone(),
-                    Vec3::new(pos.x, 0.88, pos.y),
-                    0.08,
-                    0.18,
-                    end_s,
-                );
+                if !low_budget || flash_budget > 4 {
+                    spawn_flash_orb(
+                        &mut commands,
+                        &assets.flash_orb_mesh,
+                        flash_mat.clone(),
+                        Vec3::new(pos.x, 0.88, pos.y),
+                        0.08,
+                        0.18,
+                        end_s,
+                        &mut flash_budget,
+                    );
+                }
                 if budget >= 1 {
                     spawn_particles(
                         &mut commands,
@@ -1068,6 +1117,7 @@ pub fn spawn_feedback_vfx(
                     0.14,
                     0.26,
                     end_s,
+                    &mut flash_budget,
                 );
                 let n = 3_usize.min(budget);
                 budget -= n;
@@ -1110,6 +1160,7 @@ pub fn spawn_feedback_vfx(
                     0.50,
                     radius * scale_mult,
                     0.45,
+                    &mut ring_budget,
                 );
                 spawn_flash_orb(
                     &mut commands,
@@ -1123,6 +1174,7 @@ pub fn spawn_feedback_vfx(
                     0.18,
                     0.52,
                     if *secondary { 1.15 } else { 1.85 },
+                    &mut flash_budget,
                 );
                 spawn_burst(
                     &mut commands,
@@ -1154,21 +1206,25 @@ pub fn spawn_feedback_vfx(
                 }
             }
             SimFeedback::BoltOverclocked { pos } => {
-                spawn_flash_orb(
-                    &mut commands,
-                    &assets.flash_orb_mesh,
-                    assets.mat_cyan.clone(),
-                    Vec3::new(pos.x, 0.88, pos.y),
-                    0.10,
-                    0.25,
-                    0.70,
-                );
+                if !low_budget || flash_budget > 4 {
+                    spawn_flash_orb(
+                        &mut commands,
+                        &assets.flash_orb_mesh,
+                        assets.mat_cyan.clone(),
+                        Vec3::new(pos.x, 0.88, pos.y),
+                        0.10,
+                        0.25,
+                        0.70,
+                        &mut flash_budget,
+                    );
+                }
+                let spark_count = if low_budget { 1 } else { 3 };
                 spawn_burst(
                     &mut commands,
                     &assets.spark_mesh,
                     assets.mat_gold.clone(),
                     *pos,
-                    3,
+                    spark_count,
                     5.4,
                     &mut budget,
                 );
@@ -1177,7 +1233,7 @@ pub fn spawn_feedback_vfx(
                     &assets.spark_mesh,
                     assets.mat_cyan.clone(),
                     *pos,
-                    3,
+                    spark_count,
                     4.8,
                     &mut budget,
                 );
@@ -1191,6 +1247,7 @@ pub fn spawn_feedback_vfx(
                     0.12,
                     0.28,
                     0.78,
+                    &mut flash_budget,
                 );
                 spawn_burst(
                     &mut commands,
@@ -1218,6 +1275,7 @@ pub fn spawn_feedback_vfx(
                     0.48,
                     3.2,
                     1.6,
+                    &mut ring_budget,
                 );
                 spawn_burst(
                     &mut commands,
@@ -1250,6 +1308,7 @@ pub fn spawn_feedback_vfx(
                     0.55,
                     4.2,
                     1.2,
+                    &mut ring_budget,
                 );
                 spawn_burst(
                     &mut commands,

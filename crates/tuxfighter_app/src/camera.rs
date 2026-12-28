@@ -32,6 +32,12 @@ impl Default for BaseCameraPose {
     }
 }
 
+const IS_PURE_WEBGL2: bool = cfg!(all(
+    target_arch = "wasm32",
+    feature = "webgl2",
+    not(feature = "webgpu")
+));
+
 pub fn spawn_battle_camera(mut commands: Commands) {
     let eye = Vec3::new(0.0, 23.0, 28.5);
     let target = Vec3::new(0.0, 0.0, 0.4);
@@ -43,10 +49,11 @@ pub fn spawn_battle_camera(mut commands: Commands) {
     });
 
     // Balanced studio ambient fill so normal-mapped armor relief and directional shadows pop
-    // vividly on Android mobile GPUs, WebGPU, and Desktop alike.
+    // vividly on Android mobile GPUs, WebGPU, and Desktop alike. Pure WebGL2 skips PointLights,
+    // so boost ambient slightly to maintain crisp silhouette readability.
     commands.insert_resource(GlobalAmbientLight {
         color: Color::srgb(0.86, 0.92, 1.0),
-        brightness: 420.0,
+        brightness: if IS_PURE_WEBGL2 { 560.0 } else { 420.0 },
         ..default()
     });
 
@@ -100,12 +107,6 @@ pub fn spawn_battle_camera(mut commands: Commands) {
         bevy::core_pipeline::tonemapping::Tonemapping::AcesFitted,
     ));
 
-    const IS_PURE_WEBGL2: bool = cfg!(all(
-        target_arch = "wasm32",
-        feature = "webgl2",
-        not(feature = "webgpu")
-    ));
-
     // Warm sunlit key light casting crisp shadows along the vertical viaduct
     // (disabled by default on pure WebGL2 for smooth SwiftShader/Safari/Mesa performance).
     commands.spawn((
@@ -127,29 +128,31 @@ pub fn spawn_battle_camera(mut commands: Commands) {
         Transform::from_xyz(14.0, 32.0, 22.0).looking_at(Vec3::ZERO, Vec3::Y),
     ));
 
-    // Cool cyan left-front rim fill to sculpt Cute Tux silhouettes & metallic highlights.
-    commands.spawn((
-        PointLight {
-            color: Color::srgb(0.32, 0.82, 1.0),
-            intensity: 950_000.0,
-            range: 68.0,
-            shadow_maps_enabled: false,
-            ..default()
-        },
-        Transform::from_xyz(-12.0, 14.0, 12.0),
-    ));
+    if !IS_PURE_WEBGL2 {
+        // Cool cyan left-front rim fill to sculpt Cute Tux silhouettes & metallic highlights.
+        commands.spawn((
+            PointLight {
+                color: Color::srgb(0.32, 0.82, 1.0),
+                intensity: 950_000.0,
+                range: 68.0,
+                shadow_maps_enabled: false,
+                ..default()
+            },
+            Transform::from_xyz(-12.0, 14.0, 12.0),
+        ));
 
-    // Warm magenta-crimson backlight behind the Enemy Monolith for strong dramatic contrast.
-    commands.spawn((
-        PointLight {
-            color: Color::srgb(1.0, 0.36, 0.48),
-            intensity: 620_000.0,
-            range: 34.0,
-            shadow_maps_enabled: false,
-            ..default()
-        },
-        Transform::from_xyz(0.0, 9.5, -24.0),
-    ));
+        // Warm magenta-crimson backlight behind the Enemy Monolith for strong dramatic contrast.
+        commands.spawn((
+            PointLight {
+                color: Color::srgb(1.0, 0.36, 0.48),
+                intensity: 620_000.0,
+                range: 34.0,
+                shadow_maps_enabled: false,
+                ..default()
+            },
+            Transform::from_xyz(0.0, 9.5, -24.0),
+        ));
+    }
 }
 
 /// Applies scalable Graphics Quality Presets (shadows & bloom intensity) cleanly at runtime.
@@ -168,7 +171,7 @@ pub fn apply_graphics_quality(
         GraphicsQuality::Ultra => (true, 0.06),
     };
     if let Ok(mut light) = light_q.single_mut() {
-        light.shadow_maps_enabled = shadows;
+        light.shadow_maps_enabled = shadows && !IS_PURE_WEBGL2;
     }
     if let Ok(mut bloom) = bloom_q.single_mut() {
         bloom.intensity = bloom_intensity;

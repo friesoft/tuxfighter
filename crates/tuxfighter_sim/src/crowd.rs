@@ -35,6 +35,7 @@ pub fn update_launcher(
     mut garrison: ResMut<DefenseGarrison>,
     mut launcher_q: Query<&mut PlayerLauncher>,
     mut squad_q: Query<(Entity, &mut DefenderSentinel, &mut SimPosition)>,
+    existing_bolts_q: Query<(), With<Projectile>>,
     mut stats: ResMut<MatchStats>,
     mut feedback: MessageWriter<SimFeedback>,
 ) {
@@ -229,17 +230,29 @@ pub fn update_launcher(
         .collect();
     squad_members.sort_by_key(|&(_, slot, _)| slot);
 
+    let active_bolts = existing_bolts_q.iter().len();
+    let (active_spread, spread_dmg_mult): (&[f32], f32) = if active_bolts >= 44 {
+        (&[0.0], spread_vxs.len().max(1) as f32)
+    } else {
+        (spread_vxs, 1.0)
+    };
+
     let mut fired_any = false;
     if !squad_members.is_empty() {
         let total_dmg_weight: f32 = spawn_offsets.iter().map(|(_, m)| *m).sum();
-        let visual_streams = if squad_members.len() >= 12 {
+        let mut visual_streams = if squad_members.len() >= 12 {
             spawn_offsets.len().max(3)
         } else if squad_members.len() >= 3 {
             spawn_offsets.len().max(2)
         } else {
             spawn_offsets.len()
         };
-        let split_dmg_scale = total_dmg_weight / visual_streams.max(1) as f32;
+        if active_bolts >= 44 {
+            visual_streams = 1;
+        } else if active_bolts >= 28 {
+            visual_streams = visual_streams.min(2);
+        }
+        let split_dmg_scale = (total_dmg_weight / visual_streams.max(1) as f32) * spread_dmg_mult;
         let stride = (squad_members.len() / visual_streams.max(1)).max(1);
         let mut fired_positions: Vec<Vec2> = Vec::with_capacity(visual_streams.min(4));
 
@@ -255,7 +268,7 @@ pub fn update_launcher(
             if let Ok((_, mut member, _)) = squad_q.get_mut(shooter_ent) {
                 member.fire_recoil = 0.24;
             }
-            for &vx in spread_vxs {
+            for &vx in active_spread {
                 commands.spawn((
                     Projectile {
                         weapon,
@@ -293,17 +306,26 @@ pub fn update_launcher(
             }
         }
     } else {
-        for (ox, stream_dmg_mult) in spawn_offsets {
+        let total_dmg_weight: f32 = spawn_offsets.iter().map(|(_, m)| *m).sum();
+        let active_offsets: Vec<(f32, f32)> = if active_bolts >= 44 {
+            vec![(0.0, total_dmg_weight)]
+        } else if active_bolts >= 28 && spawn_offsets.len() > 2 {
+            let half = total_dmg_weight * 0.5;
+            vec![(-0.35, half), (0.35, half)]
+        } else {
+            spawn_offsets
+        };
+        for (ox, stream_dmg_mult) in active_offsets {
             let spawn_x = (launcher.x + ox).clamp(
                 -(config.lane_half_width - 0.4),
                 config.lane_half_width - 0.4,
             );
             let spawn_pos = Vec2::new(spawn_x, config.player_z - 1.55);
-            for &vx in spread_vxs {
+            for &vx in active_spread {
                 commands.spawn((
                     Projectile {
                         weapon,
-                        damage: bolt_damage * stream_dmg_mult,
+                        damage: bolt_damage * stream_dmg_mult * spread_dmg_mult,
                         radius: bolt_radius,
                         speed: bolt_speed,
                         hardened,

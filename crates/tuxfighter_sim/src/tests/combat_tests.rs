@@ -1674,3 +1674,92 @@ fn captured_relay_fires_turret_and_grants_supply_when_squad_full() {
         "Firing relay must pulse hit_timer for visual feedback"
     );
 }
+
+#[test]
+fn projectile_coalescing_preserves_dps_under_high_load() {
+    let mut app = test_app();
+    app.world_mut().spawn(PlayerLauncher {
+        x: 0.0,
+        fire_cooldown: 0.0,
+        ..Default::default()
+    });
+    app.world_mut()
+        .resource_mut::<DefenseGarrison>()
+        .active_count = 30;
+    app.world_mut().resource_mut::<DefenseGarrison>().weapon = WeaponKind::GrepTriSpread;
+
+    // Step 1: measure baseline total volley damage with 0 pre-existing bolts.
+    step_fixed(&mut app);
+    let baseline: Vec<f32> = app
+        .world_mut()
+        .query::<&Projectile>()
+        .iter(app.world())
+        .map(|p| p.damage)
+        .collect();
+    let baseline_count = baseline.len();
+    let baseline_dmg: f32 = baseline.iter().sum();
+    assert!(
+        baseline_count >= 6,
+        "Baseline GrepTriSpread volley should fire multiple spread bolts (got {baseline_count})"
+    );
+
+    // Clear and spawn 48 dummy active bolts to trigger full coalescing (>= 44).
+    let old: Vec<Entity> = app
+        .world_mut()
+        .query_filtered::<Entity, With<Projectile>>()
+        .iter(app.world())
+        .collect();
+    for e in old {
+        app.world_mut().despawn(e);
+    }
+    for _ in 0..48 {
+        app.world_mut().spawn((
+            Projectile {
+                weapon: WeaponKind::ShPeaShooter,
+                damage: 0.0,
+                radius: 0.25,
+                speed: 32.0,
+                hardened: false,
+                memory_safe: false,
+                giant: false,
+                ferris_bolt: false,
+                pierce_left: 0,
+                splash_radius: 0.0,
+                hit_entities: Vec::new(),
+                lifetime: 1.0,
+                from_teamup: false,
+                bounces_left: 0,
+                cryo: false,
+                chain_lightning: false,
+                overdrive_rainbow: false,
+                overclocked: false,
+            },
+            SimPosition::new(Vec2::new(0.0, -5.0)),
+            SimVelocity(Vec2::ZERO),
+        ));
+    }
+    app.world_mut()
+        .query::<&mut PlayerLauncher>()
+        .single_mut(app.world_mut())
+        .unwrap()
+        .fire_cooldown = 0.0;
+
+    step_fixed(&mut app);
+    let coalesced: Vec<f32> = app
+        .world_mut()
+        .query::<&Projectile>()
+        .iter(app.world())
+        .filter(|p| p.damage > 0.0)
+        .map(|p| p.damage)
+        .collect();
+    let coalesced_dmg: f32 = coalesced.iter().sum();
+    assert_eq!(
+        coalesced.len(),
+        1,
+        "Above 44 active bolts, a volley must coalesce to 1 high-damage bolt"
+    );
+    assert!(
+        (coalesced_dmg - baseline_dmg).abs() < 0.5,
+        "Coalesced volley DPS must match baseline (baseline={baseline_dmg}, coalesced={coalesced_dmg})"
+    );
+}

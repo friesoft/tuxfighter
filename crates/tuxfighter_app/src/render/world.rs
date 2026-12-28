@@ -368,10 +368,21 @@ pub fn sync_biome_vista_scenery(
     let near_y = if ground_level { -0.35 } else { -1.4 };
     let far_y = if ground_level { -0.35 } else { -5.6 };
 
-    // 1. 11 modular scrolling side border segments framing the unobstructed combat lane.
+    const IS_PURE_WEBGL2: bool = cfg!(all(
+        target_arch = "wasm32",
+        feature = "webgl2",
+        not(feature = "webgpu")
+    ));
+
+    // 1. Modular scrolling side border segments framing the unobstructed combat lane.
     let border_gltf = border_spec(theme, &gltf_lib);
-    for i in 0..11 {
-        let z = -58.0 + (i as f32) * 8.0;
+    let (border_count, border_start, border_step) = if IS_PURE_WEBGL2 {
+        (8_usize, -52.0_f32, 10.5_f32)
+    } else {
+        (11_usize, -58.0_f32, 8.0_f32)
+    };
+    for i in 0..border_count {
+        let z = border_start + (i as f32) * border_step;
         commands.spawn((
             BattleSceneVisual,
             WorldEnvironmentDecor,
@@ -392,9 +403,15 @@ pub fn sync_biome_vista_scenery(
         ));
     }
 
-    // 2. 4 scrolling animated overhead arches with center clearance y >= 6.5.
+    // 2. Scrolling animated overhead arches with center clearance y >= 6.5.
     let (arch_gltf, arch_clip) = arch_spec(theme, &gltf_lib);
-    for z in [-50.0_f32, -30.0, -10.0, 10.0] {
+    let arch_zs: &[f32] = if IS_PURE_WEBGL2 {
+        &[-46.0, -22.0, 2.0]
+    } else {
+        &[-50.0, -30.0, -10.0, 10.0]
+    };
+    let effective_arch_clip = if IS_PURE_WEBGL2 { "" } else { arch_clip };
+    for &z in arch_zs {
         commands.spawn((
             BattleSceneVisual,
             WorldEnvironmentDecor,
@@ -407,7 +424,7 @@ pub fn sync_biome_vista_scenery(
                 gltf: arch_gltf.clone(),
                 scale: Vec3::new(width_scale, 1.0, 1.0),
                 offset: Vec3::ZERO,
-                initial_clip: arch_clip,
+                initial_clip: effective_arch_clip,
                 initial_speed: 0.9,
             },
             Transform::from_xyz(0.0, 0.0, z),
@@ -415,13 +432,16 @@ pub fn sync_biome_vista_scenery(
         ));
     }
 
-    // 3. Near scenery layer: 6 x 2 sides cycling 3 distinct animated landmarks + seasonal heroes.
+    // 3. Near scenery layer cycling distinct landmarks + seasonal heroes.
     let near_palette = theme_near_props(theme, season.season, &gltf_lib);
-    for i in 0..6_usize {
-        let z = -34.0 + (i as f32) * 9.8;
+    let near_count = if IS_PURE_WEBGL2 { 4_usize } else { 6_usize };
+    let near_step = if IS_PURE_WEBGL2 { 14.5_f32 } else { 9.8_f32 };
+    for i in 0..near_count {
+        let z = -34.0 + (i as f32) * near_step;
         for (side_idx, side) in [-1.0_f32, 1.0].into_iter().enumerate() {
             let pick = (i + side_idx + stage_variant) % near_palette.len();
             let (ref gltf, clip, scale_mult, gentle_sway) = near_palette[pick];
+            let effective_clip = if IS_PURE_WEBGL2 { "" } else { clip };
             let vx = side * (config.lane_half_width + 7.5 + ((i + side_idx) % 2) as f32 * 2.5);
             let scale = (0.88 + ((i * 7 + side_idx * 3) % 4) as f32 * 0.11) * scale_mult;
             let yaw = if side > 0.0 {
@@ -442,7 +462,7 @@ pub fn sync_biome_vista_scenery(
                     gltf: gltf.clone(),
                     scale: Vec3::splat(scale),
                     offset: Vec3::ZERO,
-                    initial_clip: clip,
+                    initial_clip: effective_clip,
                     initial_speed: 0.85 + ((i + side_idx) % 3) as f32 * 0.14,
                 },
                 Transform::from_xyz(vx, near_y, z).with_rotation(Quat::from_rotation_y(yaw)),
@@ -462,45 +482,47 @@ pub fn sync_biome_vista_scenery(
         }
     }
 
-    // 4. Far parallax backdrop layer scrolling slower to give cinematic horizon depth.
-    let far_palette = theme_far_props(theme, season.season, &gltf_lib);
-    for i in 0..4_usize {
-        let z = -38.0 + (i as f32) * 15.0;
-        for (side_idx, side) in [-1.0_f32, 1.0].into_iter().enumerate() {
-            let pick = (i + side_idx) % far_palette.len();
-            let (ref gltf, clip, scale_mult, gentle_sway) = far_palette[pick];
-            let vx = side * (config.lane_half_width + 17.8 + (i % 2) as f32 * 6.0);
-            let scale = (0.95 + ((i * 5 + side_idx * 2) % 3) as f32 * 0.12) * scale_mult;
-            let yaw = if side > 0.0 { -0.9 } else { 0.9 } + (i as f32) * 0.35;
-            let phase = (i as f32) * 0.9 + (side_idx as f32) * 1.7;
-            let mut entity = commands.spawn((
-                BattleSceneVisual,
-                WorldEnvironmentDecor,
-                ScrollingDecor {
-                    speed: 3.2,
-                    z_min: -42.0,
-                    z_max: 24.0,
-                },
-                GltfScenePending {
-                    gltf: gltf.clone(),
-                    scale: Vec3::splat(scale),
-                    offset: Vec3::ZERO,
-                    initial_clip: clip,
-                    initial_speed: 0.72 + (i % 2) as f32 * 0.18,
-                },
-                Transform::from_xyz(vx, far_y, z).with_rotation(Quat::from_rotation_y(yaw)),
-                Visibility::default(),
-            ));
-            if gentle_sway {
-                entity.insert(EnvBobSway {
-                    base_y: far_y,
-                    bob_amp: 0.0,
-                    bob_speed: 0.0,
-                    sway_amp: 0.025,
-                    sway_speed: 1.15,
-                    phase,
-                    base_yaw: yaw,
-                });
+    // 4. Far parallax backdrop layer (skipped on pure WebGL2 where narrow mobile viewports clip it).
+    if !IS_PURE_WEBGL2 {
+        let far_palette = theme_far_props(theme, season.season, &gltf_lib);
+        for i in 0..4_usize {
+            let z = -38.0 + (i as f32) * 15.0;
+            for (side_idx, side) in [-1.0_f32, 1.0].into_iter().enumerate() {
+                let pick = (i + side_idx) % far_palette.len();
+                let (ref gltf, clip, scale_mult, gentle_sway) = far_palette[pick];
+                let vx = side * (config.lane_half_width + 17.8 + (i % 2) as f32 * 6.0);
+                let scale = (0.95 + ((i * 5 + side_idx * 2) % 3) as f32 * 0.12) * scale_mult;
+                let yaw = if side > 0.0 { -0.9 } else { 0.9 } + (i as f32) * 0.35;
+                let phase = (i as f32) * 0.9 + (side_idx as f32) * 1.7;
+                let mut entity = commands.spawn((
+                    BattleSceneVisual,
+                    WorldEnvironmentDecor,
+                    ScrollingDecor {
+                        speed: 3.2,
+                        z_min: -42.0,
+                        z_max: 24.0,
+                    },
+                    GltfScenePending {
+                        gltf: gltf.clone(),
+                        scale: Vec3::splat(scale),
+                        offset: Vec3::ZERO,
+                        initial_clip: clip,
+                        initial_speed: 0.72 + (i % 2) as f32 * 0.18,
+                    },
+                    Transform::from_xyz(vx, far_y, z).with_rotation(Quat::from_rotation_y(yaw)),
+                    Visibility::default(),
+                ));
+                if gentle_sway {
+                    entity.insert(EnvBobSway {
+                        base_y: far_y,
+                        bob_amp: 0.0,
+                        bob_speed: 0.0,
+                        sway_amp: 0.025,
+                        sway_speed: 1.15,
+                        phase,
+                        base_yaw: yaw,
+                    });
+                }
             }
         }
     }

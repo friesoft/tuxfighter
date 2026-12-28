@@ -255,6 +255,7 @@ pub fn play_sim_feedback_audio(
     garrison: Res<DefenseGarrison>,
     mut sfx: ResMut<ProceduralSfx>,
     mut toasts: ResMut<AchievementToastQueue>,
+    active_sfx_q: Query<(), (With<AudioPlayer>, Without<AdaptiveMusicTrack>)>,
     mut feedback: MessageReader<SimFeedback>,
 ) {
     let dt = time.delta_secs();
@@ -271,10 +272,14 @@ pub fn play_sim_feedback_audio(
 
     let vol = settings.master_volume.clamp(0.0, 1.0);
     let haptics = settings.haptics_enabled;
+    const IS_WASM: bool = cfg!(target_arch = "wasm32");
+    const MAX_CONCURRENT_SFX: usize = if IS_WASM { 6 } else { 18 };
+    let mut active_sfx = active_sfx_q.iter().len();
 
     if toasts.chime_requested {
         toasts.chime_requested = false;
         spawn_sfx_pitched(&mut commands, sfx.powerup_chime.clone(), vol * 0.9, 1.0);
+        active_sfx += 1;
         trigger_haptic(HapticKind::MediumThump, haptics);
     }
 
@@ -283,11 +288,15 @@ pub fn play_sim_feedback_audio(
         let jitter = 0.93 + ((sfx.pitch_seq % 9) as f32) * 0.0175;
         match ev {
             SimFeedback::UnitFired { .. } => {
-                if sfx.fire_throttle <= 0.0 {
-                    sfx.fire_throttle = match garrison.weapon {
-                        WeaponKind::SystemdMinigun => 0.06,
-                        WeaponKind::RmRfPlasma => 0.14,
-                        _ => 0.09,
+                if sfx.fire_throttle <= 0.0 && active_sfx < MAX_CONCURRENT_SFX {
+                    sfx.fire_throttle = if IS_WASM {
+                        0.13
+                    } else {
+                        match garrison.weapon {
+                            WeaponKind::SystemdMinigun => 0.06,
+                            WeaponKind::RmRfPlasma => 0.14,
+                            _ => 0.09,
+                        }
                     };
                     let handle = match garrison.weapon {
                         WeaponKind::PingPistol => sfx.fire_ping.clone(),
@@ -298,11 +307,12 @@ pub fn play_sim_feedback_audio(
                         WeaponKind::RmRfPlasma => sfx.fire_rmrf.clone(),
                     };
                     spawn_sfx_pitched(&mut commands, handle, vol * 0.44, jitter);
+                    active_sfx += 1;
                 }
             }
             SimFeedback::EnemyFired { kind, .. } => {
-                if sfx.enemy_fire_throttle <= 0.0 {
-                    sfx.enemy_fire_throttle = 0.14;
+                if sfx.enemy_fire_throttle <= 0.0 && active_sfx < MAX_CONCURRENT_SFX {
+                    sfx.enemy_fire_throttle = if IS_WASM { 0.20 } else { 0.14 };
                     let (handle, pitch, gain) = match kind {
                         tuxfighter_sim::components::EnemyAttackKind::DroneLaser => {
                             (sfx.fire_grep.clone(), 0.62 * jitter, 0.24)
@@ -318,23 +328,37 @@ pub fn play_sim_feedback_audio(
                         }
                     };
                     spawn_sfx_pitched(&mut commands, handle, vol * gain, pitch);
+                    active_sfx += 1;
                 }
             }
             SimFeedback::GateTriggered { positive, .. } => {
-                if sfx.gate_throttle <= 0.0 {
-                    sfx.gate_throttle = 0.07;
+                if sfx.gate_throttle <= 0.0 && active_sfx < MAX_CONCURRENT_SFX {
+                    sfx.gate_throttle = if IS_WASM { 0.10 } else { 0.07 };
                     if *positive {
                         spawn_sfx_pitched(&mut commands, sfx.gate_good.clone(), vol * 0.65, jitter);
-                        spawn_sfx_pitched(&mut commands, sfx.tux_chirp.clone(), vol * 0.42, jitter);
+                        active_sfx += 1;
+                        if active_sfx < MAX_CONCURRENT_SFX {
+                            spawn_sfx_pitched(
+                                &mut commands,
+                                sfx.tux_chirp.clone(),
+                                vol * 0.42,
+                                jitter,
+                            );
+                            active_sfx += 1;
+                        }
                         trigger_haptic(HapticKind::LightTick, haptics);
                     } else {
                         spawn_sfx_pitched(&mut commands, sfx.gate_bad.clone(), vol * 0.65, 1.0);
+                        active_sfx += 1;
                         trigger_haptic(HapticKind::MediumThump, haptics);
                     }
                 }
             }
             SimFeedback::DefenderDeployed { .. } => {
-                spawn_sfx_pitched(&mut commands, sfx.tux_chirp.clone(), vol * 0.65, jitter);
+                if active_sfx < MAX_CONCURRENT_SFX {
+                    spawn_sfx_pitched(&mut commands, sfx.tux_chirp.clone(), vol * 0.65, jitter);
+                    active_sfx += 1;
+                }
                 trigger_haptic(HapticKind::LightTick, haptics);
             }
             SimFeedback::PowerUpActivated { .. }
@@ -344,66 +368,82 @@ pub fn play_sim_feedback_audio(
             | SimFeedback::ShieldActivated { .. }
             | SimFeedback::CivilianCarRescued { .. } => {
                 spawn_sfx_pitched(&mut commands, sfx.powerup_chime.clone(), vol * 0.85, 1.0);
+                active_sfx += 1;
                 trigger_haptic(HapticKind::MediumThump, haptics);
             }
             SimFeedback::RelayTurretFired { .. } => {
-                if sfx.fire_throttle <= 0.0 {
-                    sfx.fire_throttle = 0.09;
+                if sfx.fire_throttle <= 0.0 && active_sfx < MAX_CONCURRENT_SFX {
+                    sfx.fire_throttle = if IS_WASM { 0.13 } else { 0.09 };
                     spawn_sfx_pitched(
                         &mut commands,
                         sfx.fire_ping.clone(),
                         vol * 0.26,
                         1.45 * jitter,
                     );
+                    active_sfx += 1;
                 }
             }
             SimFeedback::RelaySupplyDrop { .. } => {
-                spawn_sfx_pitched(&mut commands, sfx.gate_good.clone(), vol * 0.72, 1.22);
+                if active_sfx < MAX_CONCURRENT_SFX {
+                    spawn_sfx_pitched(&mut commands, sfx.gate_good.clone(), vol * 0.72, 1.22);
+                    active_sfx += 1;
+                }
                 trigger_haptic(HapticKind::LightTick, haptics);
             }
             SimFeedback::PowerDownHit { .. } => {
                 spawn_sfx_pitched(&mut commands, sfx.gate_bad.clone(), vol * 0.90, 0.92);
+                active_sfx += 1;
                 trigger_haptic(HapticKind::MediumThump, haptics);
             }
             SimFeedback::BossSpawned { .. } => {
                 spawn_sfx_pitched(&mut commands, sfx.cve_alarm.clone(), vol, 0.92);
+                active_sfx += 1;
                 trigger_haptic(HapticKind::HeavyImpact, haptics);
             }
             SimFeedback::DefenderClash { defender_fell, .. } => {
-                let handle = if *defender_fell {
-                    sfx.cve_alarm.clone()
-                } else {
-                    sfx.gate_bad.clone()
-                };
-                spawn_sfx_pitched(&mut commands, handle, vol * 0.78, jitter);
+                if active_sfx < MAX_CONCURRENT_SFX {
+                    let handle = if *defender_fell {
+                        sfx.cve_alarm.clone()
+                    } else {
+                        sfx.gate_bad.clone()
+                    };
+                    spawn_sfx_pitched(&mut commands, handle, vol * 0.78, jitter);
+                    active_sfx += 1;
+                }
                 trigger_haptic(HapticKind::MediumThump, haptics);
             }
             SimFeedback::ObstacleDestroyed { .. } | SimFeedback::BarrelExploded { .. } => {
                 spawn_sfx_pitched(&mut commands, sfx.wall_shatter.clone(), vol * 0.95, jitter);
+                active_sfx += 1;
                 trigger_haptic(HapticKind::HeavyImpact, haptics);
             }
             SimFeedback::ForkBombDetonated { secondary, .. } => {
                 if *secondary {
-                    spawn_sfx_pitched(
-                        &mut commands,
-                        sfx.wall_shatter.clone(),
-                        vol * 0.62,
-                        1.22 * jitter,
-                    );
+                    if active_sfx < MAX_CONCURRENT_SFX {
+                        spawn_sfx_pitched(
+                            &mut commands,
+                            sfx.wall_shatter.clone(),
+                            vol * 0.62,
+                            1.22 * jitter,
+                        );
+                        active_sfx += 1;
+                    }
                 } else {
                     spawn_sfx_pitched(&mut commands, sfx.wall_shatter.clone(), vol * 0.95, jitter);
+                    active_sfx += 1;
                     trigger_haptic(HapticKind::HeavyImpact, haptics);
                 }
             }
             SimFeedback::BoltOverclocked { .. } => {
-                if sfx.gate_throttle <= 0.0 {
-                    sfx.gate_throttle = 0.06;
+                if sfx.gate_throttle <= 0.0 && active_sfx < MAX_CONCURRENT_SFX {
+                    sfx.gate_throttle = if IS_WASM { 0.12 } else { 0.06 };
                     spawn_sfx_pitched(
                         &mut commands,
                         sfx.fire_ping.clone(),
                         vol * 0.24,
                         1.38 * jitter,
                     );
+                    active_sfx += 1;
                 }
             }
             SimFeedback::LootBugCaught { .. }
@@ -412,27 +452,33 @@ pub fn play_sim_feedback_audio(
             | SimFeedback::PerkPicked { .. } => {
                 spawn_sfx_pitched(&mut commands, sfx.powerup_chime.clone(), vol * 0.95, 1.12);
                 spawn_sfx_pitched(&mut commands, sfx.tux_chirp.clone(), vol * 0.65, 1.18);
+                active_sfx += 2;
                 trigger_haptic(HapticKind::HeavyImpact, haptics);
             }
             SimFeedback::GateUpgraded { .. } => {
-                let pitch = 1.05 + ((sfx.pitch_seq % 5) as f32) * 0.08;
-                spawn_sfx_pitched(&mut commands, sfx.gate_good.clone(), vol * 0.72, pitch);
+                if active_sfx < MAX_CONCURRENT_SFX {
+                    let pitch = 1.05 + ((sfx.pitch_seq % 5) as f32) * 0.08;
+                    spawn_sfx_pitched(&mut commands, sfx.gate_good.clone(), vol * 0.72, pitch);
+                    active_sfx += 1;
+                }
                 trigger_haptic(HapticKind::LightTick, haptics);
             }
             SimFeedback::TeamUpUnleashed { .. } | SimFeedback::BossDefeatedSlowMo { .. } => {
                 spawn_sfx_pitched(&mut commands, sfx.teamup_boom.clone(), vol, 1.0);
                 spawn_sfx_pitched(&mut commands, sfx.tux_chirp.clone(), vol * 0.55, 1.12);
+                active_sfx += 2;
                 trigger_haptic(HapticKind::HeavyImpact, haptics);
             }
             SimFeedback::CveAdvisory { .. } => {
                 spawn_sfx_pitched(&mut commands, sfx.cve_alarm.clone(), vol * 0.75, 1.0);
+                active_sfx += 1;
             }
             SimFeedback::UnitDefeated {
                 team, kind, weapon, ..
             } => {
-                if sfx.defeat_throttle <= 0.0 {
+                if sfx.defeat_throttle <= 0.0 && active_sfx < MAX_CONCURRENT_SFX {
                     use tuxfighter_sim::components::{Team, UnitKind};
-                    sfx.defeat_throttle = 0.065;
+                    sfx.defeat_throttle = if IS_WASM { 0.11 } else { 0.065 };
                     if *team == Team::Friendly {
                         spawn_sfx_pitched(
                             &mut commands,
@@ -440,6 +486,7 @@ pub fn play_sim_feedback_audio(
                             vol * 0.26,
                             0.68 * jitter,
                         );
+                        active_sfx += 1;
                     } else {
                         let (handle, pitch, gain) = match kind {
                             UnitKind::Boss(_) => (sfx.wall_shatter.clone(), 0.72, 0.72),
@@ -473,6 +520,7 @@ pub fn play_sim_feedback_audio(
                             _ => (sfx.fire_ping.clone(), 1.24 * jitter, 0.26),
                         };
                         spawn_sfx_pitched(&mut commands, handle, vol * gain, pitch);
+                        active_sfx += 1;
                     }
                 }
             }
