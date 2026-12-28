@@ -50,11 +50,12 @@ jobs:
       - name: Check formatting
         run: cargo fmt --all -- --check
 
-      - name: Run headless simulation tests
+      - name: Run headless unit tests
         id: tests
         run: |
           cargo test -p tuxfighter_sim
-          echo "summary=All tuxfighter_sim unit tests passed" >> "$GITHUB_OUTPUT"
+          cargo test -p tuxfighter_app
+          echo "summary=All tuxfighter_sim and tuxfighter_app unit tests passed" >> "$GITHUB_OUTPUT"
 
       - name: Run Clippy
         run: cargo clippy -p tuxfighter_sim -p tuxfighter_app -p tuxfighter_desktop --all-targets -- -D warnings

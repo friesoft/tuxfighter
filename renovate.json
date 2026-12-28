@@ -6,9 +6,11 @@
   ],
   "prConcurrentLimit": 0,
   "prHourlyLimit": 0,
-  "automerge": false,
+  "automerge": true,
   "automergeType": "pr",
   "automergeStrategy": "squash",
+  "platformAutomerge": false,
+  "ignoreTests": false,
   "semanticCommits": "enabled",
   "semanticCommitType": "chore",
   "semanticCommitScope": "deps",
@@ -64,41 +66,6 @@
       "matchPackageNames": [
         "/^androidx\\.lifecycle:/"
       ]
-    },
-    {
-      "description": "Auto-merge bugfix (patch), pin, and digest Cargo updates per dependency",
-      "matchManagers": [
-        "cargo"
-      ],
-      "matchUpdateTypes": [
-        "patch",
-        "pin",
-        "digest"
-      ],
-      "automerge": true
-    },
-    {
-      "description": "Auto-merge bugfix (patch) Android Gradle updates per dependency",
-      "matchManagers": [
-        "gradle"
-      ],
-      "matchUpdateTypes": [
-        "patch"
-      ],
-      "automerge": true
-    },
-    {
-      "description": "Auto-merge non-major GitHub Actions updates per action",
-      "matchManagers": [
-        "github-actions"
-      ],
-      "matchUpdateTypes": [
-        "minor",
-        "patch",
-        "pin",
-        "digest"
-      ],
-      "automerge": true
     }
   ]
 }
