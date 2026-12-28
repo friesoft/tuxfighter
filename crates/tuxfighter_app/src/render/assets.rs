@@ -1,7 +1,9 @@
 use std::collections::HashMap;
 
+use bevy::asset::RenderAssetUsages;
 use bevy::light::NotShadowCaster;
 use bevy::math::Affine2;
+use bevy::mesh::PrimitiveTopology;
 use bevy::prelude::*;
 use tuxfighter_sim::components::SimConfig;
 use tuxfighter_sim::seasons::ActiveSeason;
@@ -37,6 +39,8 @@ pub struct BattleRenderAssets {
     pub bolt_mesh: Handle<Mesh>,
     pub bolt_core_mesh: Handle<Mesh>,
     pub plasma_orb_mesh: Handle<Mesh>,
+    pub chevron_blade_mesh: Handle<Mesh>,
+    pub minigun_dart_mesh: Handle<Mesh>,
     pub enemy_sphere_mesh: Handle<Mesh>,
     pub enemy_visor_mesh: Handle<Mesh>,
     pub enemy_padlock_mesh: Handle<Mesh>,
@@ -360,6 +364,8 @@ pub fn setup_render_assets_and_arena(
             .longitudes(10),
     );
     let plasma_orb_mesh = meshes.add(Sphere::new(0.28).mesh().uv(20, 14));
+    let chevron_blade_mesh = meshes.add(build_chevron_blade_mesh());
+    let minigun_dart_mesh = meshes.add(build_minigun_dart_mesh());
     let enemy_sphere_mesh = meshes.add(Sphere::new(0.38).mesh().uv(28, 18));
     let enemy_visor_mesh = meshes.add(Cuboid::new(0.56, 0.14, 0.24));
     let enemy_padlock_mesh = meshes.add(Cuboid::new(0.62, 0.56, 0.38));
@@ -395,7 +401,7 @@ pub fn setup_render_assets_and_arena(
         base_color: Color::srgb(0.10, 0.16, 0.28),
         base_color_texture: Some(terrain_tex.clone()),
         normal_map_texture: Some(terrain_normal_tex.clone()),
-        emissive: LinearRgba::rgb(0.04, 0.14, 0.24),
+        emissive: LinearRgba::rgb(0.02, 0.07, 0.12),
         uv_transform: Affine2::from_scale(Vec2::new(6.0, 6.0)),
         metallic: 0.22,
         perceptual_roughness: 0.78,
@@ -404,19 +410,19 @@ pub fn setup_render_assets_and_arena(
     });
     let sky_orb_mat = materials.add(StandardMaterial {
         base_color: Color::srgb(0.65, 0.90, 1.0),
-        emissive: LinearRgba::rgb(1.4, 2.8, 4.2),
+        emissive: LinearRgba::rgb(0.75, 1.4, 2.1),
         unlit: true,
         ..default()
     });
     let ambient_mote_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.75, 0.95, 1.0),
-        emissive: LinearRgba::rgb(1.8, 3.0, 4.0),
+        base_color: Color::srgb(0.72, 0.90, 0.98),
+        emissive: LinearRgba::rgb(0.9, 1.5, 2.0),
         unlit: true,
         ..default()
     });
     let rail_mat = materials.add(StandardMaterial {
         base_color: Color::srgb(0.18, 0.84, 1.0),
-        emissive: LinearRgba::rgb(0.45, 2.0, 3.0),
+        emissive: LinearRgba::rgb(0.28, 1.15, 1.7),
         metallic: 0.42,
         perceptual_roughness: 0.58,
         reflectance: 0.24,
@@ -458,6 +464,8 @@ pub fn setup_render_assets_and_arena(
         bolt_mesh,
         bolt_core_mesh,
         plasma_orb_mesh,
+        chevron_blade_mesh,
+        minigun_dart_mesh,
         enemy_sphere_mesh,
         enemy_visor_mesh,
         enemy_padlock_mesh,
@@ -485,16 +493,16 @@ pub fn setup_render_assets_and_arena(
             ..default()
         }),
         mat_tux_belly: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.99, 0.995, 1.0),
-            emissive: LinearRgba::rgb(0.10, 0.11, 0.12),
-            perceptual_roughness: 0.68,
+            base_color: Color::srgb(0.90, 0.92, 0.95),
+            emissive: LinearRgba::BLACK,
+            perceptual_roughness: 0.72,
             reflectance: 0.24,
             ..default()
         }),
         mat_tux_beak: materials.add(StandardMaterial {
-            base_color: Color::srgb(1.0, 0.68, 0.06),
-            emissive: LinearRgba::rgb(0.42, 0.22, 0.0),
-            perceptual_roughness: 0.58,
+            base_color: Color::srgb(1.0, 0.66, 0.06),
+            emissive: LinearRgba::rgb(0.08, 0.04, 0.0),
+            perceptual_roughness: 0.60,
             reflectance: 0.24,
             ..default()
         }),
@@ -507,58 +515,58 @@ pub fn setup_render_assets_and_arena(
         }),
         mat_tux_cheek: materials.add(StandardMaterial {
             base_color: Color::srgb(1.0, 0.56, 0.68),
-            emissive: LinearRgba::rgb(0.32, 0.08, 0.14),
+            emissive: LinearRgba::rgb(0.08, 0.02, 0.04),
             perceptual_roughness: 0.72,
             reflectance: 0.24,
             ..default()
         }),
         mat_tux_scarf: materials.add(StandardMaterial {
             base_color: Color::srgb(0.24, 0.92, 1.0),
-            emissive: LinearRgba::rgb(0.35, 1.55, 2.2),
+            emissive: LinearRgba::rgb(0.22, 0.90, 1.30),
             perceptual_roughness: 0.66,
             reflectance: 0.24,
             ..default()
         }),
         mat_santa_red: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.92, 0.12, 0.18),
-            emissive: LinearRgba::rgb(0.35, 0.03, 0.04),
+            base_color: Color::srgb(0.88, 0.12, 0.18),
+            emissive: LinearRgba::rgb(0.14, 0.02, 0.02),
             perceptual_roughness: 0.72,
             reflectance: 0.24,
             ..default()
         }),
         mat_bunny_pink: materials.add(StandardMaterial {
-            base_color: Color::srgb(1.0, 0.68, 0.84),
-            emissive: LinearRgba::rgb(0.45, 0.18, 0.30),
+            base_color: Color::srgb(0.95, 0.64, 0.80),
+            emissive: LinearRgba::rgb(0.16, 0.06, 0.12),
             perceptual_roughness: 0.72,
             reflectance: 0.24,
             ..default()
         }),
         mat_witch_purple: materials.add(StandardMaterial {
             base_color: Color::srgb(0.42, 0.14, 0.68),
-            emissive: LinearRgba::rgb(0.60, 0.15, 1.10),
+            emissive: LinearRgba::rgb(0.28, 0.08, 0.52),
             perceptual_roughness: 0.68,
             reflectance: 0.24,
             ..default()
         }),
         mat_ferris: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.96, 0.36, 0.14),
-            emissive: LinearRgba::rgb(0.22, 0.05, 0.01),
-            perceptual_roughness: 0.60,
+            base_color: Color::srgb(0.92, 0.34, 0.12),
+            emissive: LinearRgba::rgb(0.10, 0.02, 0.0),
+            perceptual_roughness: 0.62,
             metallic: 0.08,
             reflectance: 0.24,
             ..default()
         }),
         mat_hardened_halo: materials.add(StandardMaterial {
-            base_color: Color::srgb(1.0, 0.86, 0.24),
-            emissive: LinearRgba::rgb(2.6, 1.9, 0.3),
+            base_color: Color::srgb(1.0, 0.84, 0.22),
+            emissive: LinearRgba::rgb(1.4, 1.0, 0.2),
             perceptual_roughness: 0.52,
             metallic: 0.45,
             reflectance: 0.24,
             ..default()
         }),
         mat_shield_dome: materials.add(StandardMaterial {
-            base_color: Color::srgba(0.24, 0.84, 1.0, 0.24),
-            emissive: LinearRgba::rgb(0.35, 1.85, 2.8),
+            base_color: Color::srgba(0.22, 0.80, 1.0, 0.20),
+            emissive: LinearRgba::rgb(0.20, 0.95, 1.45),
             alpha_mode: AlphaMode::Blend,
             double_sided: true,
             cull_mode: None,
@@ -568,50 +576,50 @@ pub fn setup_render_assets_and_arena(
             ..default()
         }),
         mat_bolt_cyan: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.28, 0.96, 1.0),
-            emissive: LinearRgba::rgb(1.6, 5.6, 7.2),
+            base_color: Color::srgb(0.24, 0.94, 1.0),
+            emissive: LinearRgba::rgb(0.55, 1.9, 2.35),
             unlit: true,
             ..default()
         }),
         mat_bolt_gold: materials.add(StandardMaterial {
-            base_color: Color::srgb(1.0, 0.90, 0.28),
-            emissive: LinearRgba::rgb(6.2, 4.4, 0.7),
+            base_color: Color::srgb(1.0, 0.86, 0.22),
+            emissive: LinearRgba::rgb(2.2, 1.6, 0.25),
             unlit: true,
             ..default()
         }),
         mat_bolt_ferris: materials.add(StandardMaterial {
-            base_color: Color::srgb(1.0, 0.42, 0.14),
-            emissive: LinearRgba::rgb(6.2, 1.9, 0.3),
+            base_color: Color::srgb(1.0, 0.40, 0.12),
+            emissive: LinearRgba::rgb(2.2, 0.72, 0.14),
             unlit: true,
             ..default()
         }),
         mat_bolt_ping: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.58, 0.92, 1.0),
-            emissive: LinearRgba::rgb(1.8, 3.8, 6.4),
+            base_color: Color::srgb(0.46, 0.86, 1.0),
+            emissive: LinearRgba::rgb(0.65, 1.4, 2.2),
             unlit: true,
             ..default()
         }),
         mat_bolt_grep: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.18, 1.0, 0.48),
-            emissive: LinearRgba::rgb(0.7, 6.0, 2.2),
+            base_color: Color::srgb(0.16, 0.98, 0.46),
+            emissive: LinearRgba::rgb(0.28, 2.1, 0.78),
             unlit: true,
             ..default()
         }),
         mat_bolt_systemd: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.82, 0.36, 1.0),
-            emissive: LinearRgba::rgb(4.4, 1.4, 7.0),
+            base_color: Color::srgb(0.80, 0.32, 1.0),
+            emissive: LinearRgba::rgb(1.6, 0.52, 2.35),
             unlit: true,
             ..default()
         }),
         mat_bolt_plasma: materials.add(StandardMaterial {
-            base_color: Color::srgb(1.0, 0.22, 0.56),
-            emissive: LinearRgba::rgb(7.0, 1.3, 3.2),
+            base_color: Color::srgb(1.0, 0.20, 0.54),
+            emissive: LinearRgba::rgb(2.35, 0.44, 1.15),
             unlit: true,
             ..default()
         }),
         mat_bolt_core: materials.add(StandardMaterial {
-            base_color: Color::WHITE,
-            emissive: LinearRgba::rgb(6.5, 6.5, 6.5),
+            base_color: Color::srgb(0.98, 0.98, 1.0),
+            emissive: LinearRgba::rgb(2.5, 2.45, 2.35),
             unlit: true,
             ..default()
         }),
@@ -624,7 +632,7 @@ pub fn setup_render_assets_and_arena(
         }),
         mat_enemy_visor: materials.add(StandardMaterial {
             base_color: Color::srgb(1.0, 0.35, 0.18),
-            emissive: LinearRgba::rgb(3.6, 0.75, 0.25),
+            emissive: LinearRgba::rgb(1.8, 0.42, 0.14),
             perceptual_roughness: 0.50,
             reflectance: 0.24,
             ..default()
@@ -638,7 +646,7 @@ pub fn setup_render_assets_and_arena(
         }),
         mat_enemy_root2shell: materials.add(StandardMaterial {
             base_color: Color::srgb(0.94, 0.10, 0.56),
-            emissive: LinearRgba::rgb(3.6, 0.25, 1.9),
+            emissive: LinearRgba::rgb(1.85, 0.16, 1.0),
             perceptual_roughness: 0.58,
             metallic: 0.35,
             reflectance: 0.24,
@@ -646,7 +654,7 @@ pub fn setup_render_assets_and_arena(
         }),
         mat_enemy_dirty_wrap: materials.add(StandardMaterial {
             base_color: Color::srgb(0.56, 0.94, 0.14),
-            emissive: LinearRgba::rgb(1.3, 2.8, 0.18),
+            emissive: LinearRgba::rgb(0.68, 1.45, 0.10),
             perceptual_roughness: 0.62,
             metallic: 0.25,
             reflectance: 0.24,
@@ -654,16 +662,16 @@ pub fn setup_render_assets_and_arena(
         }),
         mat_enemy_uaf: materials.add(StandardMaterial {
             base_color: Color::srgba(0.68, 0.28, 1.0, 0.78),
-            emissive: LinearRgba::rgb(1.6, 0.55, 3.0),
+            emissive: LinearRgba::rgb(0.82, 0.30, 1.6),
             alpha_mode: AlphaMode::Blend,
             perceptual_roughness: 0.58,
             reflectance: 0.24,
             ..default()
         }),
         mat_gate_positive: materials.add(StandardMaterial {
-            base_color: Color::srgba(0.12, 0.78, 1.0, 0.72),
+            base_color: Color::srgba(0.12, 0.78, 1.0, 0.70),
             base_color_texture: Some(gate_curtain_tex.clone()),
-            emissive: LinearRgba::rgb(0.32, 1.85, 2.9),
+            emissive: LinearRgba::rgb(0.18, 0.95, 1.55),
             alpha_mode: AlphaMode::Blend,
             double_sided: true,
             cull_mode: None,
@@ -672,9 +680,9 @@ pub fn setup_render_assets_and_arena(
             ..default()
         }),
         mat_gate_negative: materials.add(StandardMaterial {
-            base_color: Color::srgba(1.0, 0.20, 0.26, 0.74),
+            base_color: Color::srgba(1.0, 0.20, 0.26, 0.72),
             base_color_texture: Some(gate_curtain_tex.clone()),
-            emissive: LinearRgba::rgb(2.7, 0.30, 0.36),
+            emissive: LinearRgba::rgb(1.45, 0.18, 0.22),
             alpha_mode: AlphaMode::Blend,
             double_sided: true,
             cull_mode: None,
@@ -683,9 +691,9 @@ pub fn setup_render_assets_and_arena(
             ..default()
         }),
         mat_gate_livepatch: materials.add(StandardMaterial {
-            base_color: Color::srgba(1.0, 0.84, 0.18, 0.76),
+            base_color: Color::srgba(1.0, 0.84, 0.18, 0.74),
             base_color_texture: Some(gate_curtain_tex.clone()),
-            emissive: LinearRgba::rgb(2.8, 2.0, 0.24),
+            emissive: LinearRgba::rgb(1.5, 1.05, 0.14),
             alpha_mode: AlphaMode::Blend,
             double_sided: true,
             cull_mode: None,
@@ -694,9 +702,9 @@ pub fn setup_render_assets_and_arena(
             ..default()
         }),
         mat_gate_trojan: materials.add(StandardMaterial {
-            base_color: Color::srgba(0.18, 0.90, 0.52, 0.72),
+            base_color: Color::srgba(0.18, 0.90, 0.52, 0.70),
             base_color_texture: Some(gate_curtain_tex),
-            emissive: LinearRgba::rgb(0.45, 2.2, 0.95),
+            emissive: LinearRgba::rgb(0.24, 1.15, 0.52),
             alpha_mode: AlphaMode::Blend,
             double_sided: true,
             cull_mode: None,
@@ -705,76 +713,76 @@ pub fn setup_render_assets_and_arena(
             ..default()
         }),
         mat_gate_frame: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.84, 0.89, 0.96),
+            base_color: Color::srgb(0.70, 0.76, 0.84),
             metallic: 0.48,
             perceptual_roughness: 0.58,
             reflectance: 0.24,
             ..default()
         }),
         mat_obstacle: materials.add(StandardMaterial {
-            base_color: Color::WHITE,
+            base_color: Color::srgb(0.86, 0.86, 0.86),
             base_color_texture: Some(hazard_tex),
-            emissive: LinearRgba::rgb(0.45, 0.18, 0.04),
+            emissive: LinearRgba::rgb(0.24, 0.10, 0.02),
             metallic: 0.28,
             perceptual_roughness: 0.68,
             reflectance: 0.24,
             ..default()
         }),
         mat_crate: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.24, 0.94, 0.72),
+            base_color: Color::srgb(0.22, 0.88, 0.68),
             base_color_texture: Some(crate_tex.clone()),
-            emissive: LinearRgba::rgb(0.25, 1.35, 0.95),
+            emissive: LinearRgba::rgb(0.14, 0.72, 0.52),
             metallic: 0.22,
             perceptual_roughness: 0.62,
             reflectance: 0.24,
             ..default()
         }),
         mat_weapon_crate: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.24, 0.64, 1.0),
+            base_color: Color::srgb(0.22, 0.60, 0.96),
             base_color_texture: Some(crate_tex.clone()),
-            emissive: LinearRgba::rgb(0.35, 1.25, 2.8),
+            emissive: LinearRgba::rgb(0.20, 0.70, 1.45),
             metallic: 0.30,
             perceptual_roughness: 0.60,
             reflectance: 0.24,
             ..default()
         }),
         mat_cursed_crate: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.92, 0.12, 0.38),
+            base_color: Color::srgb(0.88, 0.12, 0.36),
             base_color_texture: Some(crate_tex),
-            emissive: LinearRgba::rgb(3.2, 0.20, 1.1),
+            emissive: LinearRgba::rgb(1.65, 0.12, 0.58),
             metallic: 0.25,
             perceptual_roughness: 0.62,
             reflectance: 0.24,
             ..default()
         }),
         mat_speed_pad: materials.add(StandardMaterial {
-            base_color: Color::WHITE,
+            base_color: Color::srgb(0.88, 0.92, 0.96),
             base_color_texture: Some(speed_tex),
-            emissive: LinearRgba::rgb(0.22, 2.3, 1.9),
+            emissive: LinearRgba::rgb(0.14, 1.15, 0.98),
             alpha_mode: AlphaMode::Blend,
             perceptual_roughness: 0.60,
             reflectance: 0.24,
             ..default()
         }),
         mat_cron_gear: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.82, 0.88, 0.96),
-            emissive: LinearRgba::rgb(0.35, 0.65, 1.2),
+            base_color: Color::srgb(0.74, 0.80, 0.88),
+            emissive: LinearRgba::rgb(0.18, 0.34, 0.65),
             metallic: 0.50,
             perceptual_roughness: 0.58,
             reflectance: 0.24,
             ..default()
         }),
         mat_relay_enemy: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.98, 0.22, 0.34),
-            emissive: LinearRgba::rgb(3.0, 0.38, 0.52),
+            base_color: Color::srgb(0.94, 0.20, 0.32),
+            emissive: LinearRgba::rgb(1.55, 0.22, 0.30),
             metallic: 0.25,
             perceptual_roughness: 0.58,
             reflectance: 0.24,
             ..default()
         }),
         mat_relay_friendly: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.18, 0.88, 1.0),
-            emissive: LinearRgba::rgb(0.45, 2.6, 3.6),
+            base_color: Color::srgb(0.16, 0.84, 0.98),
+            emissive: LinearRgba::rgb(0.24, 1.35, 1.85),
             metallic: 0.25,
             perceptual_roughness: 0.58,
             reflectance: 0.24,
@@ -1004,4 +1012,108 @@ pub struct SyncedLeadAccessoryState {
     pub hat: crate::save::TuxHatStyle,
     pub commander: bool,
     pub lead_entity: Option<Entity>,
+}
+
+fn push_outward_tri(positions: &mut Vec<[f32; 3]>, a: [f32; 3], b: [f32; 3], c: [f32; 3]) {
+    let va = Vec3::from_array(a);
+    let vb = Vec3::from_array(b);
+    let vc = Vec3::from_array(c);
+    let centroid = (va + vb + vc) / 3.0;
+    let normal = (vb - va).cross(vc - va);
+    if normal.dot(centroid) >= 0.0 {
+        positions.push(a);
+        positions.push(b);
+        positions.push(c);
+    } else {
+        positions.push(a);
+        positions.push(c);
+        positions.push(b);
+    }
+}
+
+fn finalize_flat_mesh(positions: Vec<[f32; 3]>) -> Mesh {
+    let count = positions.len();
+    let uvs = vec![[0.5, 0.5]; count];
+    let mut mesh = Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::default(),
+    );
+    mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, positions);
+    mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, uvs);
+    mesh.compute_flat_normals();
+    mesh
+}
+
+/// Wide swept V-shaped energy boomerang/crescent blade pointing toward `-Z` (`grep 3-Way`).
+pub(crate) fn build_chevron_blade_mesh() -> Mesh {
+    let nose = [0.0, 0.0, -0.52];
+    let notch = [0.0, 0.0, 0.04];
+    let top_c = [0.0, 0.10, -0.20];
+    let bot_c = [0.0, -0.10, -0.20];
+    let l_tip = [-0.62, 0.0, 0.34];
+    let l_in = [-0.34, 0.0, 0.32];
+    let r_tip = [0.62, 0.0, 0.34];
+    let r_in = [0.34, 0.0, 0.32];
+
+    let mut pos = Vec::with_capacity(48);
+    // Left wing (top & bottom shells)
+    for ridge in [top_c, bot_c] {
+        push_outward_tri(&mut pos, ridge, nose, l_tip);
+        push_outward_tri(&mut pos, ridge, l_tip, l_in);
+        push_outward_tri(&mut pos, ridge, l_in, notch);
+        push_outward_tri(&mut pos, ridge, notch, nose);
+    }
+    // Right wing (top & bottom shells)
+    for ridge in [top_c, bot_c] {
+        push_outward_tri(&mut pos, ridge, r_tip, nose);
+        push_outward_tri(&mut pos, ridge, r_in, r_tip);
+        push_outward_tri(&mut pos, ridge, notch, r_in);
+        push_outward_tri(&mut pos, ridge, nose, notch);
+    }
+    finalize_flat_mesh(pos)
+}
+
+/// Crisp 4-finned octahedral diamond tracer dart pointing toward `-Z` (`systemd Minigun`).
+pub(crate) fn build_minigun_dart_mesh() -> Mesh {
+    let nose = [0.0, 0.0, -0.58];
+    let tail = [0.0, 0.0, 0.44];
+    let z = 0.06;
+    let ring: [[f32; 3]; 8] = [
+        [0.30, 0.0, z],
+        [0.08, 0.08, z],
+        [0.0, 0.30, z],
+        [-0.08, 0.08, z],
+        [-0.30, 0.0, z],
+        [-0.08, -0.08, z],
+        [0.0, -0.30, z],
+        [0.08, -0.08, z],
+    ];
+
+    let mut pos = Vec::with_capacity(48);
+    for i in 0..8 {
+        let a = ring[i];
+        let b = ring[(i + 1) % 8];
+        push_outward_tri(&mut pos, nose, a, b);
+        push_outward_tri(&mut pos, tail, b, a);
+    }
+    finalize_flat_mesh(pos)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn custom_munition_meshes_have_positions_and_normals() {
+        for mesh in [build_chevron_blade_mesh(), build_minigun_dart_mesh()] {
+            let positions = mesh
+                .attribute(Mesh::ATTRIBUTE_POSITION)
+                .expect("positions present");
+            let normals = mesh
+                .attribute(Mesh::ATTRIBUTE_NORMAL)
+                .expect("normals present");
+            assert_eq!(positions.len(), 48);
+            assert_eq!(normals.len(), 48);
+        }
+    }
 }

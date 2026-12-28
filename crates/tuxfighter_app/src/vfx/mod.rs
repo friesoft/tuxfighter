@@ -97,50 +97,50 @@ pub fn setup_vfx_assets(
         beam_mesh: meshes.add(Cylinder::new(0.06, 0.95).mesh().resolution(8)),
         flash_orb_mesh: meshes.add(Sphere::new(0.32).mesh().uv(10, 8)),
         mat_cyan: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.25, 0.90, 1.0),
-            emissive: LinearRgba::rgb(1.2, 3.2, 4.2),
+            base_color: Color::srgb(0.22, 0.86, 1.0),
+            emissive: LinearRgba::rgb(0.65, 1.75, 2.3),
             unlit: true,
             ..default()
         }),
         mat_gold: materials.add(StandardMaterial {
-            base_color: Color::srgb(1.0, 0.84, 0.25),
-            emissive: LinearRgba::rgb(3.6, 2.5, 0.4),
+            base_color: Color::srgb(1.0, 0.82, 0.22),
+            emissive: LinearRgba::rgb(2.0, 1.35, 0.22),
             unlit: true,
             ..default()
         }),
         mat_red: materials.add(StandardMaterial {
-            base_color: Color::srgb(1.0, 0.25, 0.30),
-            emissive: LinearRgba::rgb(3.8, 0.45, 0.5),
+            base_color: Color::srgb(0.98, 0.22, 0.28),
+            emissive: LinearRgba::rgb(2.1, 0.26, 0.28),
             unlit: true,
             ..default()
         }),
         mat_magenta: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.95, 0.20, 0.78),
-            emissive: LinearRgba::rgb(3.8, 0.4, 2.6),
+            base_color: Color::srgb(0.94, 0.20, 0.76),
+            emissive: LinearRgba::rgb(2.1, 0.24, 1.45),
             unlit: true,
             ..default()
         }),
         mat_snow: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.96, 0.98, 1.0),
-            emissive: LinearRgba::rgb(0.65, 0.78, 0.95),
+            base_color: Color::srgb(0.84, 0.89, 0.94),
+            emissive: LinearRgba::rgb(0.35, 0.42, 0.52),
             unlit: true,
             ..default()
         }),
         mat_acid_green: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.34, 1.0, 0.22),
-            emissive: LinearRgba::rgb(0.9, 3.8, 0.5),
+            base_color: Color::srgb(0.30, 0.96, 0.22),
+            emissive: LinearRgba::rgb(0.5, 2.1, 0.28),
             unlit: true,
             ..default()
         }),
         mat_violet: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.68, 0.22, 1.0),
-            emissive: LinearRgba::rgb(2.2, 0.55, 4.2),
+            base_color: Color::srgb(0.66, 0.22, 1.0),
+            emissive: LinearRgba::rgb(1.2, 0.30, 2.3),
             unlit: true,
             ..default()
         }),
         mat_orange_fire: materials.add(StandardMaterial {
-            base_color: Color::srgb(1.0, 0.48, 0.10),
-            emissive: LinearRgba::rgb(4.5, 1.65, 0.22),
+            base_color: Color::srgb(1.0, 0.46, 0.10),
+            emissive: LinearRgba::rgb(2.4, 0.90, 0.14),
             unlit: true,
             ..default()
         }),
@@ -151,8 +151,8 @@ pub fn setup_vfx_assets(
             ..default()
         }),
         mat_white_flash: materials.add(StandardMaterial {
-            base_color: Color::WHITE,
-            emissive: LinearRgba::rgb(5.5, 5.2, 4.6),
+            base_color: Color::srgb(0.96, 0.96, 0.94),
+            emissive: LinearRgba::rgb(2.5, 2.35, 2.05),
             unlit: true,
             ..default()
         }),

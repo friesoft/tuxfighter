@@ -49,11 +49,10 @@ pub fn spawn_battle_camera(mut commands: Commands) {
     });
 
     // Balanced studio ambient fill so normal-mapped armor relief and directional shadows pop
-    // vividly on Android mobile GPUs, WebGPU, and Desktop alike. Pure WebGL2 skips PointLights,
-    // so boost ambient slightly to maintain crisp silhouette readability.
+    // with rich contrast across Android, WebGPU, WebGL2, and Desktop.
     commands.insert_resource(GlobalAmbientLight {
-        color: Color::srgb(0.86, 0.92, 1.0),
-        brightness: if IS_PURE_WEBGL2 { 560.0 } else { 420.0 },
+        color: Color::srgb(0.80, 0.88, 0.98),
+        brightness: if IS_PURE_WEBGL2 { 205.0 } else { 150.0 },
         ..default()
     });
 
@@ -86,12 +85,12 @@ pub fn spawn_battle_camera(mut commands: Commands) {
 
     #[cfg(not(all(target_arch = "wasm32", feature = "webgl2", not(feature = "webgpu"))))]
     commands.entity(cam_entity).insert(Bloom {
-        intensity: 0.04,
+        intensity: 0.025,
         low_frequency_boost: 0.25,
         low_frequency_boost_curvature: 0.5,
         high_pass_frequency: 0.85,
         prefilter: bevy::post_process::bloom::BloomPrefilter {
-            threshold: 1.15,
+            threshold: 1.35,
             threshold_softness: 0.25,
         },
         composite_mode: bevy::post_process::bloom::BloomCompositeMode::Additive,
@@ -113,7 +112,7 @@ pub fn spawn_battle_camera(mut commands: Commands) {
         KeyDirectionalLight,
         DirectionalLight {
             color: Color::srgb(1.0, 0.97, 0.92),
-            illuminance: 16_500.0,
+            illuminance: 8_200.0,
             shadow_maps_enabled: !IS_PURE_WEBGL2,
             ..default()
         },
@@ -133,7 +132,7 @@ pub fn spawn_battle_camera(mut commands: Commands) {
         commands.spawn((
             PointLight {
                 color: Color::srgb(0.32, 0.82, 1.0),
-                intensity: 950_000.0,
+                intensity: 260_000.0,
                 range: 68.0,
                 shadow_maps_enabled: false,
                 ..default()
@@ -145,7 +144,7 @@ pub fn spawn_battle_camera(mut commands: Commands) {
         commands.spawn((
             PointLight {
                 color: Color::srgb(1.0, 0.36, 0.48),
-                intensity: 620_000.0,
+                intensity: 180_000.0,
                 range: 34.0,
                 shadow_maps_enabled: false,
                 ..default()
@@ -166,9 +165,9 @@ pub fn apply_graphics_quality(
     }
     let (shadows, bloom_intensity) = match settings.quality {
         GraphicsQuality::Low => (false, 0.0),
-        GraphicsQuality::Medium => (false, 0.025),
-        GraphicsQuality::High => (true, 0.04),
-        GraphicsQuality::Ultra => (true, 0.06),
+        GraphicsQuality::Medium => (false, 0.015),
+        GraphicsQuality::High => (true, 0.025),
+        GraphicsQuality::Ultra => (true, 0.04),
     };
     if let Ok(mut light) = light_q.single_mut() {
         light.shadow_maps_enabled = shadows && !IS_PURE_WEBGL2;

@@ -945,133 +945,133 @@ pub fn sync_arena_theme(
         mut sun_lux,
     ) = match theme {
         WorldTheme::SnowyStreet => (
-            Color::srgb(0.92, 0.95, 1.0),
+            Color::srgb(0.72, 0.78, 0.86),
             Color::srgb(0.96, 0.24, 0.28),
-            LinearRgba::rgb(2.0, 0.35, 0.42),
-            Color::srgb(0.62, 0.74, 0.88),
-            Color::srgb(0.90, 0.94, 0.98),
+            LinearRgba::rgb(1.2, 0.22, 0.28),
+            Color::srgb(0.42, 0.54, 0.70),
+            Color::srgb(0.68, 0.76, 0.85),
             Color::srgb(0.96, 0.97, 1.0),
-            20_000.0_f32,
+            7_800.0_f32,
         ),
         WorldTheme::LushForest => (
-            Color::srgb(0.86, 0.88, 0.80),
+            Color::srgb(0.66, 0.70, 0.62),
             Color::srgb(0.32, 0.94, 0.56),
-            LinearRgba::rgb(0.55, 2.0, 0.95),
-            Color::srgb(0.46, 0.70, 0.86),
-            Color::srgb(0.38, 0.62, 0.34),
+            LinearRgba::rgb(0.35, 1.25, 0.60),
+            Color::srgb(0.34, 0.54, 0.70),
+            Color::srgb(0.28, 0.48, 0.25),
             Color::srgb(1.0, 0.97, 0.88),
-            21_500.0,
+            9_000.0,
         ),
         WorldTheme::IndustrialWarehouse => (
-            Color::srgb(0.82, 0.82, 0.80),
+            Color::srgb(0.62, 0.63, 0.62),
             Color::srgb(1.0, 0.72, 0.16),
-            LinearRgba::rgb(2.4, 1.5, 0.24),
-            Color::srgb(0.24, 0.26, 0.30),
-            Color::srgb(0.42, 0.43, 0.45),
+            LinearRgba::rgb(1.5, 0.95, 0.16),
+            Color::srgb(0.20, 0.22, 0.26),
+            Color::srgb(0.34, 0.35, 0.37),
             Color::srgb(1.0, 0.93, 0.80),
-            18_500.0,
+            8_000.0,
         ),
         WorldTheme::HarborTown => (
-            Color::srgb(0.88, 0.84, 0.78),
+            Color::srgb(0.68, 0.66, 0.62),
             Color::srgb(0.26, 0.86, 0.98),
-            LinearRgba::rgb(0.45, 1.9, 2.6),
-            Color::srgb(0.50, 0.68, 0.82),
-            Color::srgb(0.46, 0.56, 0.44),
+            LinearRgba::rgb(0.30, 1.2, 1.6),
+            Color::srgb(0.36, 0.52, 0.68),
+            Color::srgb(0.36, 0.45, 0.36),
             Color::srgb(1.0, 0.95, 0.86),
-            20_500.0,
+            8_600.0,
         ),
         WorldTheme::CyberMetro => (
-            Color::srgb(0.30, 0.24, 0.44),
+            Color::srgb(0.26, 0.22, 0.38),
             Color::srgb(0.96, 0.32, 0.98),
-            LinearRgba::rgb(2.8, 0.45, 2.9),
-            Color::srgb(0.07, 0.04, 0.16),
-            Color::srgb(0.18, 0.13, 0.30),
+            LinearRgba::rgb(1.6, 0.28, 1.7),
+            Color::srgb(0.06, 0.04, 0.14),
+            Color::srgb(0.16, 0.12, 0.26),
             Color::srgb(0.96, 0.88, 1.0),
-            17_000.0,
+            7_200.0,
         ),
         WorldTheme::CryoGlacier => (
-            Color::srgb(0.42, 0.56, 0.70),
+            Color::srgb(0.34, 0.46, 0.60),
             Color::srgb(0.46, 0.96, 1.0),
-            LinearRgba::rgb(0.85, 2.5, 3.4),
-            Color::srgb(0.12, 0.24, 0.38),
-            Color::srgb(0.28, 0.42, 0.56),
+            LinearRgba::rgb(0.50, 1.5, 2.0),
+            Color::srgb(0.10, 0.20, 0.32),
+            Color::srgb(0.22, 0.34, 0.46),
             Color::srgb(0.92, 0.98, 1.0),
-            19_500.0,
+            7_800.0,
         ),
         WorldTheme::VolcanicFoundry => (
-            Color::srgb(0.38, 0.24, 0.24),
+            Color::srgb(0.34, 0.22, 0.22),
             Color::srgb(1.0, 0.44, 0.12),
-            LinearRgba::rgb(3.2, 0.95, 0.22),
-            Color::srgb(0.16, 0.06, 0.05),
-            Color::srgb(0.28, 0.14, 0.12),
+            LinearRgba::rgb(1.9, 0.60, 0.15),
+            Color::srgb(0.14, 0.05, 0.04),
+            Color::srgb(0.24, 0.12, 0.10),
             Color::srgb(1.0, 0.82, 0.68),
-            18_000.0,
+            7_800.0,
         ),
         WorldTheme::ShippingPort => (
-            Color::srgb(0.60, 0.64, 0.70),
+            Color::srgb(0.48, 0.52, 0.58),
             Color::srgb(1.0, 0.62, 0.16),
-            LinearRgba::rgb(2.8, 1.35, 0.22),
-            Color::srgb(0.34, 0.42, 0.52),
-            Color::srgb(0.20, 0.30, 0.40),
+            LinearRgba::rgb(1.6, 0.85, 0.16),
+            Color::srgb(0.26, 0.34, 0.44),
+            Color::srgb(0.18, 0.26, 0.36),
             Color::srgb(1.0, 0.92, 0.82),
-            18_500.0,
+            8_200.0,
         ),
         WorldTheme::SolarCanyon => (
-            Color::srgb(0.92, 0.74, 0.54),
+            Color::srgb(0.70, 0.55, 0.40),
             Color::srgb(1.0, 0.82, 0.24),
-            LinearRgba::rgb(2.6, 1.9, 0.36),
-            Color::srgb(0.76, 0.58, 0.42),
-            Color::srgb(0.78, 0.54, 0.34),
+            LinearRgba::rgb(1.6, 1.15, 0.24),
+            Color::srgb(0.56, 0.42, 0.30),
+            Color::srgb(0.58, 0.40, 0.24),
             Color::srgb(1.0, 0.92, 0.76),
-            22_000.0,
+            9_400.0,
         ),
         WorldTheme::QuantumCitadel => (
-            Color::srgb(0.28, 0.40, 0.38),
+            Color::srgb(0.24, 0.34, 0.32),
             Color::srgb(0.28, 1.0, 0.72),
-            LinearRgba::rgb(0.55, 2.8, 1.90),
-            Color::srgb(0.04, 0.11, 0.14),
-            Color::srgb(0.14, 0.26, 0.24),
+            LinearRgba::rgb(0.35, 1.65, 1.15),
+            Color::srgb(0.04, 0.10, 0.12),
+            Color::srgb(0.12, 0.22, 0.20),
             Color::srgb(0.95, 1.0, 0.92),
-            19_500.0,
+            8_000.0,
         ),
     };
 
     // Blend seasonal atmosphere cleanly while preserving each stage's distinct architecture & layout.
     match season.season {
         SeasonId::Christmas => {
-            deck_rgb = lerp_srgb(deck_rgb, Color::srgb(0.92, 0.96, 1.0), 0.55);
-            terrain_rgb = lerp_srgb(terrain_rgb, Color::srgb(0.92, 0.95, 1.0), 0.65);
-            sky_rgb = lerp_srgb(sky_rgb, Color::srgb(0.16, 0.24, 0.42), 0.50);
+            deck_rgb = lerp_srgb(deck_rgb, Color::srgb(0.72, 0.78, 0.86), 0.55);
+            terrain_rgb = lerp_srgb(terrain_rgb, Color::srgb(0.68, 0.75, 0.84), 0.65);
+            sky_rgb = lerp_srgb(sky_rgb, Color::srgb(0.14, 0.22, 0.38), 0.50);
             rail_rgb = Color::srgb(0.95, 0.18, 0.24);
-            rail_emissive = LinearRgba::rgb(2.4, 0.28, 0.36);
+            rail_emissive = LinearRgba::rgb(1.4, 0.20, 0.26);
             sun_rgb = lerp_srgb(sun_rgb, Color::srgb(0.92, 0.96, 1.0), 0.45);
         }
         SeasonId::Halloween => {
-            deck_rgb = lerp_srgb(deck_rgb, Color::srgb(0.32, 0.22, 0.40), 0.45);
-            terrain_rgb = lerp_srgb(terrain_rgb, Color::srgb(0.22, 0.15, 0.28), 0.50);
-            sky_rgb = lerp_srgb(sky_rgb, Color::srgb(0.12, 0.05, 0.18), 0.65);
+            deck_rgb = lerp_srgb(deck_rgb, Color::srgb(0.30, 0.20, 0.36), 0.45);
+            terrain_rgb = lerp_srgb(terrain_rgb, Color::srgb(0.20, 0.14, 0.26), 0.50);
+            sky_rgb = lerp_srgb(sky_rgb, Color::srgb(0.10, 0.04, 0.16), 0.65);
             rail_rgb = Color::srgb(1.0, 0.46, 0.10);
-            rail_emissive = LinearRgba::rgb(2.8, 0.95, 0.14);
+            rail_emissive = LinearRgba::rgb(1.6, 0.58, 0.10);
             sun_rgb = lerp_srgb(sun_rgb, Color::srgb(1.0, 0.78, 0.58), 0.55);
             sun_lux *= 0.80;
         }
         SeasonId::Easter => {
-            deck_rgb = lerp_srgb(deck_rgb, Color::srgb(0.88, 0.94, 0.86), 0.35);
-            terrain_rgb = lerp_srgb(terrain_rgb, Color::srgb(0.50, 0.74, 0.46), 0.45);
-            sky_rgb = lerp_srgb(sky_rgb, Color::srgb(0.60, 0.80, 0.94), 0.45);
+            deck_rgb = lerp_srgb(deck_rgb, Color::srgb(0.72, 0.78, 0.70), 0.35);
+            terrain_rgb = lerp_srgb(terrain_rgb, Color::srgb(0.42, 0.62, 0.38), 0.45);
+            sky_rgb = lerp_srgb(sky_rgb, Color::srgb(0.44, 0.62, 0.78), 0.45);
             rail_rgb = Color::srgb(1.0, 0.72, 0.86);
-            rail_emissive = LinearRgba::rgb(2.0, 0.95, 1.45);
+            rail_emissive = LinearRgba::rgb(1.25, 0.60, 0.92);
             sun_rgb = Color::srgb(1.0, 0.98, 0.90);
-            sun_lux = sun_lux.max(20_000.0);
+            sun_lux = sun_lux.max(8_800.0);
         }
         SeasonId::NewYear => {
-            sky_rgb = lerp_srgb(sky_rgb, Color::srgb(0.05, 0.06, 0.18), 0.55);
+            sky_rgb = lerp_srgb(sky_rgb, Color::srgb(0.05, 0.06, 0.16), 0.55);
             rail_rgb = Color::srgb(1.0, 0.84, 0.24);
-            rail_emissive = LinearRgba::rgb(3.0, 2.2, 0.32);
+            rail_emissive = LinearRgba::rgb(1.8, 1.32, 0.22);
         }
         SeasonId::KernelDay => {
             rail_rgb = Color::srgb(1.0, 0.82, 0.18);
-            rail_emissive = LinearRgba::rgb(2.6, 1.95, 0.28);
+            rail_emissive = LinearRgba::rgb(1.6, 1.2, 0.20);
             sun_rgb = lerp_srgb(sun_rgb, Color::srgb(1.0, 0.96, 0.84), 0.40);
         }
         SeasonId::None => {}
@@ -1170,19 +1170,22 @@ pub fn sync_arena_theme(
 
     if let Some(mut mat) = materials.get_mut(&assets.mat_sky_orb) {
         let (orb_col, orb_em) = match season.season {
-            SeasonId::Christmas => (Color::srgb(0.84, 0.94, 1.0), LinearRgba::rgb(2.0, 2.8, 4.2)),
-            SeasonId::Easter => (Color::srgb(1.0, 0.88, 0.94), LinearRgba::rgb(2.8, 1.9, 2.6)),
+            SeasonId::Christmas => (Color::srgb(0.84, 0.94, 1.0), LinearRgba::rgb(1.0, 1.4, 2.0)),
+            SeasonId::Easter => (
+                Color::srgb(1.0, 0.88, 0.94),
+                LinearRgba::rgb(1.4, 0.95, 1.3),
+            ),
             SeasonId::Halloween => (
                 Color::srgb(1.0, 0.56, 0.16),
-                LinearRgba::rgb(3.6, 1.4, 0.25),
+                LinearRgba::rgb(1.8, 0.72, 0.14),
             ),
             SeasonId::NewYear | SeasonId::KernelDay => (
                 Color::srgb(1.0, 0.90, 0.44),
-                LinearRgba::rgb(3.6, 2.6, 0.85),
+                LinearRgba::rgb(1.8, 1.3, 0.42),
             ),
             SeasonId::None => (
                 sun_rgb,
-                rail_emissive * 0.9 + LinearRgba::rgb(0.8, 0.8, 0.8),
+                rail_emissive * 0.75 + LinearRgba::rgb(0.45, 0.45, 0.45),
             ),
         };
         mat.base_color = orb_col;
@@ -1190,24 +1193,28 @@ pub fn sync_arena_theme(
     }
     if let Some(mut mat) = materials.get_mut(&assets.mat_ambient_mote) {
         let (mote_col, mote_em) = match season.season {
-            SeasonId::Christmas => (Color::srgb(0.94, 0.98, 1.0), LinearRgba::rgb(2.4, 2.8, 3.4)),
+            SeasonId::Christmas => (
+                Color::srgb(0.88, 0.93, 0.98),
+                LinearRgba::rgb(1.0, 1.2, 1.5),
+            ),
             SeasonId::Halloween => (
                 Color::srgb(1.0, 0.62, 0.22),
-                LinearRgba::rgb(3.2, 1.4, 0.25),
+                LinearRgba::rgb(1.6, 0.70, 0.14),
             ),
             _ => match theme {
-                WorldTheme::SnowyStreet | WorldTheme::CryoGlacier => {
-                    (Color::srgb(0.94, 0.98, 1.0), LinearRgba::rgb(2.2, 2.6, 3.2))
-                }
+                WorldTheme::SnowyStreet | WorldTheme::CryoGlacier => (
+                    Color::srgb(0.88, 0.93, 0.98),
+                    LinearRgba::rgb(0.95, 1.15, 1.45),
+                ),
                 WorldTheme::LushForest => (
-                    Color::srgb(0.96, 0.98, 0.56),
-                    LinearRgba::rgb(2.2, 2.4, 0.6),
+                    Color::srgb(0.92, 0.94, 0.52),
+                    LinearRgba::rgb(1.05, 1.15, 0.30),
                 ),
                 WorldTheme::VolcanicFoundry => (
                     Color::srgb(1.0, 0.52, 0.16),
-                    LinearRgba::rgb(3.2, 1.2, 0.25),
+                    LinearRgba::rgb(1.65, 0.62, 0.14),
                 ),
-                _ => (rail_rgb, rail_emissive * 1.15),
+                _ => (rail_rgb, rail_emissive * 0.90),
             },
         };
         mat.base_color = mote_col;

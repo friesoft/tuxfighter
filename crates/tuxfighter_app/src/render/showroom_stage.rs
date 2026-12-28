@@ -77,7 +77,7 @@ pub fn sync_enemy_showroom_stage(
                 stage.spawn((
                     PointLight {
                         color: Color::srgb(1.0, 0.96, 0.92),
-                        intensity: 720_000.0,
+                        intensity: 260_000.0,
                         range: 28.0,
                         shadow_maps_enabled: false,
                         ..default()
@@ -87,7 +87,7 @@ pub fn sync_enemy_showroom_stage(
                 stage.spawn((
                     PointLight {
                         color: Color::srgb(0.28, 0.84, 1.0),
-                        intensity: 500_000.0,
+                        intensity: 180_000.0,
                         range: 24.0,
                         shadow_maps_enabled: false,
                         ..default()
@@ -97,7 +97,7 @@ pub fn sync_enemy_showroom_stage(
                 stage.spawn((
                     PointLight {
                         color: Color::srgb(0.95, 0.30, 0.86),
-                        intensity: 380_000.0,
+                        intensity: 140_000.0,
                         range: 22.0,
                         shadow_maps_enabled: false,
                         ..default()

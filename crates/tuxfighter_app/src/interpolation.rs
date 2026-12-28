@@ -136,12 +136,18 @@ pub fn interpolate_battle_transforms(
         }
     }
 
-    // 1. Interpolate glowing weapon shots & align them smoothly along their flight vector!
+    // 1. Interpolate glowing weapon shots with distinct per-weapon flight motion & silhouette scaling!
     for (bolt, sim_pos, vel, mut tf) in &mut projectiles_q {
+        use tuxfighter_sim::components::WeaponKind;
         let p = sim_pos.interpolated(alpha);
         tf.translation = Vec3::new(p.x, 0.88, p.y);
         let yaw = (-vel.0.x).atan2(-vel.0.y);
-        tf.rotation = Quat::from_rotation_y(yaw);
+        tf.rotation = match bolt.weapon {
+            WeaponKind::SystemdMinigun => {
+                Quat::from_rotation_y(yaw) * Quat::from_rotation_z(elapsed * 24.0 + p.x * 3.0)
+            }
+            _ => Quat::from_rotation_y(yaw),
+        };
         let giant_s = if bolt.giant { 1.38 } else { 1.0 };
         let oc_scale = if bolt.overclocked {
             Vec3::new(1.22, 1.22, 1.55)
@@ -149,18 +155,19 @@ pub fn interpolate_battle_transforms(
             Vec3::ONE
         };
         tf.scale = match bolt.weapon {
-            tuxfighter_sim::components::WeaponKind::GccRailgun => {
-                Vec3::new(1.0, 1.0, 1.45) * giant_s * oc_scale
-            }
-            tuxfighter_sim::components::WeaponKind::RmRfPlasma => {
+            WeaponKind::GccRailgun => Vec3::new(0.92, 0.92, 1.48) * giant_s * oc_scale,
+            WeaponKind::RmRfPlasma => {
                 let pulse = 1.0 + (elapsed * 18.0 + p.x).sin() * 0.14;
-                Vec3::splat(1.38 * pulse * giant_s) * oc_scale
+                Vec3::splat(1.36 * pulse * giant_s) * oc_scale
             }
-            tuxfighter_sim::components::WeaponKind::PingPistol => {
+            WeaponKind::PingPistol => {
                 let pulse = 1.0 + (elapsed * 22.0 + p.y).sin() * 0.16;
-                Vec3::splat(pulse * giant_s) * oc_scale
+                Vec3::new(pulse, 0.72, pulse) * giant_s * oc_scale
             }
-            _ => Vec3::splat(giant_s) * oc_scale,
+            WeaponKind::GrepTriSpread => Vec3::new(1.12, 0.95, 1.0) * giant_s * oc_scale,
+            WeaponKind::SystemdMinigun | WeaponKind::ShPeaShooter => {
+                Vec3::splat(giant_s) * oc_scale
+            }
         };
     }
 
