@@ -117,8 +117,6 @@ pub struct BattleRenderAssets {
     pub terrain_normal_cyber: Handle<Image>,
     pub terrain_normal_natural: Handle<Image>,
     pub terrain_uv_scale: f32,
-    pub deck_scroll_v: f32,
-    pub terrain_scroll_v: f32,
     pub speed_scroll_v: f32,
     pub gate_sign_cache: HashMap<String, Handle<StandardMaterial>>,
 }
@@ -135,14 +133,6 @@ pub struct LaneNeonRail;
 /// Translucent active energy shield dome wrapping the player squad while Shield is triggered.
 #[derive(Component)]
 pub struct SquadShieldDomeVisual;
-
-/// Vertical-scrolling roadside tower / speed arch that wraps continuously along Z.
-#[derive(Component)]
-pub struct ScrollingDecor {
-    pub speed: f32,
-    pub z_min: f32,
-    pub z_max: f32,
-}
 
 /// Lightweight ambient floating biome particle (snow, embers, spores, fireflies, stardust).
 #[derive(Component)]
@@ -827,8 +817,6 @@ pub fn setup_render_assets_and_arena(
         terrain_normal_cyber: terrain_normal_tex,
         terrain_normal_natural: terrain_normal_natural_tex,
         terrain_uv_scale: 6.0,
-        deck_scroll_v: 0.0,
-        terrain_scroll_v: 0.0,
         speed_scroll_v: 0.0,
         gate_sign_cache: HashMap::new(),
     };
@@ -924,7 +912,7 @@ pub fn setup_render_assets_and_arena(
                 base_x,
                 base_y,
                 phase: fi * 1.37,
-                speed: 2.2 + ((fi * 5.2).sin().abs()) * 3.4,
+                speed: 0.9 + ((fi * 5.2).sin().abs()) * 1.4,
                 drift_x: 0.45 + ((fi * 2.9).cos().abs()) * 0.85,
                 bob_y: 0.35 + ((fi * 4.1).sin().abs()) * 0.55,
             },

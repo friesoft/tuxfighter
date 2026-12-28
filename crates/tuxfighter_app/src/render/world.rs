@@ -14,7 +14,7 @@ use super::animations::GltfScenePending;
 use super::assets::{
     AmbientMote, BattleRenderAssets, BattleSceneVisual, BossHazardVisualAttached,
     DefenderShieldVisual, GatePaneVisual, GateSignVisual, LaneNeonRail, LauncherHatAnchor,
-    LowerTerrainPlane, MonolithHpFillVisual, RelayCoreVisual, RotatingOrnament, ScrollingDecor,
+    LowerTerrainPlane, MonolithHpFillVisual, RelayCoreVisual, RotatingOrnament,
 };
 use super::gltf_assets::GltfModelLibrary;
 use super::models::spawn_seasonal_tux_hat;
@@ -250,53 +250,53 @@ fn theme_far_props(
 ) -> [WorldPropSpec; 2] {
     let base = match theme {
         WorldTheme::SnowyStreet => [
-            (lib.env_snow_pine.clone(), "Sway", 1.9, true),
-            (lib.env_snow_house.clone(), "Idle", 1.65, false),
+            (lib.env_snow_pine.clone(), "Sway", 1.22, true),
+            (lib.env_snow_house.clone(), "Idle", 1.08, false),
         ],
         WorldTheme::LushForest => [
-            (lib.env_forest_tree.clone(), "Sway", 2.0, true),
-            (lib.env_easter_windmill.clone(), "Idle", 1.7, false),
+            (lib.env_forest_tree.clone(), "Sway", 1.32, true),
+            (lib.env_easter_windmill.clone(), "Idle", 1.18, false),
         ],
         WorldTheme::IndustrialWarehouse | WorldTheme::ShippingPort => [
-            (lib.env_port_crane.clone(), "Idle", 1.85, false),
-            (lib.vista_abyss.clone(), "", 1.75, false),
+            (lib.env_port_crane.clone(), "Idle", 1.42, false),
+            (lib.vista_abyss.clone(), "", 1.38, false),
         ],
         WorldTheme::HarborTown => [
-            (lib.env_town_house.clone(), "Idle", 1.65, false),
-            (lib.env_port_crane.clone(), "Idle", 1.75, false),
+            (lib.env_town_house.clone(), "Idle", 1.10, false),
+            (lib.env_port_crane.clone(), "Idle", 1.28, false),
         ],
         WorldTheme::CyberMetro => [
-            (lib.vista_valley.clone(), "", 1.85, false),
-            (lib.vista_foundry.clone(), "", 1.75, false),
+            (lib.vista_valley.clone(), "", 1.45, false),
+            (lib.vista_foundry.clone(), "", 1.38, false),
         ],
         WorldTheme::CryoGlacier => [
-            (lib.vista_cloud.clone(), "", 1.85, false),
-            (lib.env_snow_pine.clone(), "Sway", 1.9, true),
+            (lib.vista_cloud.clone(), "", 1.42, false),
+            (lib.env_snow_pine.clone(), "Sway", 1.26, true),
         ],
         WorldTheme::VolcanicFoundry => [
-            (lib.vista_foundry.clone(), "", 1.95, false),
-            (lib.vista_citadel.clone(), "", 1.75, false),
+            (lib.vista_foundry.clone(), "", 1.48, false),
+            (lib.vista_citadel.clone(), "", 1.38, false),
         ],
         WorldTheme::SolarCanyon => [
-            (lib.env_desert_turbine.clone(), "Idle", 2.0, false),
-            (lib.vista_valley.clone(), "", 1.8, false),
+            (lib.env_desert_turbine.clone(), "Idle", 1.42, false),
+            (lib.vista_valley.clone(), "", 1.38, false),
         ],
         WorldTheme::QuantumCitadel => [
-            (lib.vista_quantum.clone(), "", 1.9, false),
-            (lib.vista_citadel.clone(), "", 1.85, false),
+            (lib.vista_quantum.clone(), "", 1.45, false),
+            (lib.vista_citadel.clone(), "", 1.42, false),
         ],
     };
     match season {
         SeasonId::Christmas => [
-            (lib.env_snow_pine.clone(), "Sway", 2.0, true),
-            (lib.env_snow_house.clone(), "Idle", 1.7, false),
+            (lib.env_snow_pine.clone(), "Sway", 1.25, true),
+            (lib.env_snow_house.clone(), "Idle", 1.10, false),
         ],
         SeasonId::Halloween => [
-            (lib.env_halloween_decor.clone(), "Idle", 1.75, true),
+            (lib.env_halloween_decor.clone(), "Idle", 1.22, true),
             base[0].clone(),
         ],
         SeasonId::Easter => [
-            (lib.env_easter_windmill.clone(), "Idle", 1.8, false),
+            (lib.env_easter_windmill.clone(), "Idle", 1.18, false),
             base[0].clone(),
         ],
         SeasonId::NewYear | SeasonId::KernelDay | SeasonId::None => base,
@@ -356,23 +356,18 @@ pub fn sync_biome_vista_scenery(
         not(feature = "webgpu")
     ));
 
-    // 1. Modular scrolling side border segments framing the unobstructed combat lane.
+    // 1. Modular stationary side border segments seamlessly framing the unobstructed combat lane.
     let border_gltf = border_spec(theme, &gltf_lib);
     let (border_count, border_start, border_step) = if IS_PURE_WEBGL2 {
-        (8_usize, -52.0_f32, 10.5_f32)
+        (9_usize, -40.0_f32, 8.0_f32)
     } else {
-        (11_usize, -58.0_f32, 8.0_f32)
+        (11_usize, -54.0_f32, 8.0_f32)
     };
     for i in 0..border_count {
         let z = border_start + (i as f32) * border_step;
         commands.spawn((
             BattleSceneVisual,
             WorldEnvironmentDecor,
-            ScrollingDecor {
-                speed: 7.2,
-                z_min: -58.0,
-                z_max: 30.0,
-            },
             GltfScenePending {
                 gltf: border_gltf.clone(),
                 scale: Vec3::new(width_scale, 1.0, 1.0),
@@ -391,29 +386,28 @@ pub fn sync_biome_vista_scenery(
     // 3. Near scenery layer cycling distinct landmarks + seasonal heroes.
     let near_palette = theme_near_props(theme, season.season, &gltf_lib);
     let near_count = if IS_PURE_WEBGL2 { 4_usize } else { 6_usize };
-    let near_step = if IS_PURE_WEBGL2 { 14.5_f32 } else { 9.8_f32 };
+    let near_start = if IS_PURE_WEBGL2 { -34.0_f32 } else { -42.0_f32 };
+    let near_step = if IS_PURE_WEBGL2 { 16.5_f32 } else { 12.2_f32 };
     for i in 0..near_count {
-        let z = -34.0 + (i as f32) * near_step;
         for (side_idx, side) in [-1.0_f32, 1.0].into_iter().enumerate() {
+            let z = near_start + (i as f32) * near_step + (side_idx as f32) * 4.8;
             let pick = (i + side_idx + stage_variant) % near_palette.len();
             let (ref gltf, clip, scale_mult, gentle_sway) = near_palette[pick];
             let effective_clip = if IS_PURE_WEBGL2 { "" } else { clip };
-            let vx = side * (config.lane_half_width + 7.5 + ((i + side_idx) % 2) as f32 * 2.5);
+            let vx = side * (config.lane_half_width + 7.8 + ((i + side_idx) % 2) as f32 * 2.2);
             let scale = (0.88 + ((i * 7 + side_idx * 3) % 4) as f32 * 0.11) * scale_mult;
-            let yaw = if side > 0.0 {
-                -std::f32::consts::FRAC_PI_2 + (i as f32) * 0.24
+            let base_yaw = if side > 0.0 {
+                -std::f32::consts::FRAC_PI_2
             } else {
-                std::f32::consts::FRAC_PI_2 - (i as f32) * 0.24
+                std::f32::consts::FRAC_PI_2
             };
+            let yaw_jitter =
+                (((i * 5 + side_idx * 3) % 5) as f32 - 2.0) * if gentle_sway { 0.35 } else { 0.04 };
+            let yaw = base_yaw + yaw_jitter;
             let phase = (i as f32) * 1.17 + (side_idx as f32) * 2.1;
             let mut entity = commands.spawn((
                 BattleSceneVisual,
                 WorldEnvironmentDecor,
-                ScrollingDecor {
-                    speed: 6.2,
-                    z_min: -36.0,
-                    z_max: 24.0,
-                },
                 GltfScenePending {
                     gltf: gltf.clone(),
                     scale: Vec3::splat(scale),
@@ -429,7 +423,7 @@ pub fn sync_biome_vista_scenery(
                     base_y: near_y,
                     bob_amp: 0.0,
                     bob_speed: 0.0,
-                    sway_amp: 0.035,
+                    sway_amp: 0.028,
                     sway_speed: 1.45 + (i % 3) as f32 * 0.22,
                     phase,
                     base_yaw: yaw,
@@ -438,26 +432,28 @@ pub fn sync_biome_vista_scenery(
         }
     }
 
-    // 4. Far parallax backdrop layer (skipped on pure WebGL2 where narrow mobile viewports clip it).
+    // 4. Far backdrop layer (skipped on pure WebGL2 where narrow mobile viewports clip it).
     if !IS_PURE_WEBGL2 {
         let far_palette = theme_far_props(theme, season.season, &gltf_lib);
-        for i in 0..4_usize {
-            let z = -38.0 + (i as f32) * 15.0;
+        for i in 0..5_usize {
             for (side_idx, side) in [-1.0_f32, 1.0].into_iter().enumerate() {
+                let z = -46.0 + (i as f32) * 14.5 + (side_idx as f32) * 6.5;
                 let pick = (i + side_idx) % far_palette.len();
                 let (ref gltf, clip, scale_mult, gentle_sway) = far_palette[pick];
-                let vx = side * (config.lane_half_width + 17.8 + (i % 2) as f32 * 6.0);
+                let vx = side * (config.lane_half_width + 18.5 + ((i + side_idx) % 2) as f32 * 4.5);
                 let scale = (0.95 + ((i * 5 + side_idx * 2) % 3) as f32 * 0.12) * scale_mult;
-                let yaw = if side > 0.0 { -0.9 } else { 0.9 } + (i as f32) * 0.35;
+                let base_yaw = if side > 0.0 {
+                    -std::f32::consts::FRAC_PI_2
+                } else {
+                    std::f32::consts::FRAC_PI_2
+                };
+                let yaw_jitter = (((i * 7 + side_idx * 5) % 5) as f32 - 2.0)
+                    * if gentle_sway { 0.45 } else { 0.07 };
+                let yaw = base_yaw + yaw_jitter;
                 let phase = (i as f32) * 0.9 + (side_idx as f32) * 1.7;
                 let mut entity = commands.spawn((
                     BattleSceneVisual,
                     WorldEnvironmentDecor,
-                    ScrollingDecor {
-                        speed: 3.2,
-                        z_min: -42.0,
-                        z_max: 24.0,
-                    },
                     GltfScenePending {
                         gltf: gltf.clone(),
                         scale: Vec3::splat(scale),
@@ -473,7 +469,7 @@ pub fn sync_biome_vista_scenery(
                         base_y: far_y,
                         bob_amp: 0.0,
                         bob_speed: 0.0,
-                        sway_amp: 0.025,
+                        sway_amp: 0.020,
                         sway_speed: 1.15,
                         phase,
                         base_yaw: yaw,
@@ -572,14 +568,10 @@ pub fn sync_biome_vista_scenery(
 #[derive(SystemParam)]
 #[allow(clippy::type_complexity)]
 pub struct WorldAnimQueries<'w, 's> {
-    pub decor_q: Query<
+    pub sway_q: Query<
         'w,
         's,
-        (
-            &'static ScrollingDecor,
-            Option<&'static EnvBobSway>,
-            &'static mut Transform,
-        ),
+        (&'static EnvBobSway, &'static mut Transform),
         (
             Without<AmbientMote>,
             Without<EnvTraffic>,
@@ -591,7 +583,7 @@ pub struct WorldAnimQueries<'w, 's> {
         's,
         (&'static AmbientMote, &'static mut Transform),
         (
-            Without<ScrollingDecor>,
+            Without<EnvBobSway>,
             Without<EnvTraffic>,
             Without<EnvSkyFlier>,
         ),
@@ -601,7 +593,7 @@ pub struct WorldAnimQueries<'w, 's> {
         's,
         (&'static EnvTraffic, &'static mut Transform),
         (
-            Without<ScrollingDecor>,
+            Without<EnvBobSway>,
             Without<AmbientMote>,
             Without<EnvSkyFlier>,
         ),
@@ -611,15 +603,15 @@ pub struct WorldAnimQueries<'w, 's> {
         's,
         (&'static mut EnvSkyFlier, &'static mut Transform),
         (
-            Without<ScrollingDecor>,
+            Without<EnvBobSway>,
             Without<AmbientMote>,
             Without<EnvTraffic>,
         ),
     >,
 }
 
-/// Continuously scrolls the stage deck UVs, lower terrain parallax, flanking landmarks,
-/// ambient motes, cruising traffic, soaring sky fliers, and gentle living secondary sway.
+/// Drives living environmental animations on the grounded stationary battlefield:
+/// SpeedPad chevrons, gentle wind sway on foliage, ambient motes, cruising traffic, and sky fliers.
 pub fn animate_scrolling_world(
     time: Res<Time>,
     state: Res<State<MatchState>>,
@@ -633,27 +625,11 @@ pub fn animate_scrolling_world(
     }
     let speed_mult = match *state.get() {
         MatchState::Playing => 1.0,
-        MatchState::Title => 0.35,
+        MatchState::Title => 0.6,
         _ => return,
     };
     let dt = time.delta_secs() * speed_mult;
     let elapsed = time.elapsed_secs();
-
-    // Scroll stage floor texture smoothly toward the player (+Z / -V in texture space).
-    assets.deck_scroll_v = (assets.deck_scroll_v + dt * 0.56).rem_euclid(1.0);
-    if let Some(mut mat) = materials.get_mut(&assets.mat_deck) {
-        mat.uv_transform = Affine2::from_translation(Vec2::new(0.0, -assets.deck_scroll_v))
-            * Affine2::from_scale(Vec2::new(1.0, 5.76));
-    }
-
-    // Slower parallax scroll on the vast surrounding world terrain plane.
-    let t_scale = assets.terrain_uv_scale;
-    assets.terrain_scroll_v =
-        (assets.terrain_scroll_v + dt * 0.16 * (t_scale / 6.0)).rem_euclid(1.0);
-    if let Some(mut mat) = materials.get_mut(&assets.mat_lower_terrain) {
-        mat.uv_transform = Affine2::from_translation(Vec2::new(0.0, -assets.terrain_scroll_v))
-            * Affine2::from_scale(Vec2::new(t_scale, t_scale));
-    }
 
     // Stream cyan -O3 SpeedPad arrow chevrons briskly forward (-Z / +V in texture space).
     assets.speed_scroll_v = (assets.speed_scroll_v + dt * 1.35).rem_euclid(1.0);
@@ -661,22 +637,15 @@ pub fn animate_scrolling_world(
         mat.uv_transform = Affine2::from_translation(Vec2::new(0.0, assets.speed_scroll_v));
     }
 
-    // Scroll borders, arches & both depth layers of world landmarks with optional living sway.
-    for (decor, sway_opt, mut tf) in &mut q.decor_q {
-        tf.translation.z += decor.speed * dt;
-        if tf.translation.z > decor.z_max {
-            let span = decor.z_max - decor.z_min;
-            tf.translation.z -= span;
+    // Apply gentle wind sway / optional bob to foliage without translating props along Z.
+    for (sway, mut tf) in &mut q.sway_q {
+        let wave = (elapsed * sway.sway_speed + sway.phase).sin();
+        if sway.bob_amp > 0.0 {
+            tf.translation.y =
+                sway.base_y + (elapsed * sway.bob_speed + sway.phase).sin() * sway.bob_amp;
         }
-        if let Some(sway) = sway_opt {
-            let wave = (elapsed * sway.sway_speed + sway.phase).sin();
-            if sway.bob_amp > 0.0 {
-                tf.translation.y =
-                    sway.base_y + (elapsed * sway.bob_speed + sway.phase).sin() * sway.bob_amp;
-            }
-            tf.rotation =
-                Quat::from_rotation_y(sway.base_yaw) * Quat::from_rotation_z(wave * sway.sway_amp);
-        }
+        tf.rotation =
+            Quat::from_rotation_y(sway.base_yaw) * Quat::from_rotation_z(wave * sway.sway_amp);
     }
 
     // Drive cruising cars/forklifts along flanking side lanes with slight suspension bounce.
@@ -1108,6 +1077,7 @@ pub fn sync_arena_theme(
             mat.reflectance = 0.24;
             assets.terrain_uv_scale = 6.0;
         }
+        mat.uv_transform = Affine2::from_scale(Vec2::splat(assets.terrain_uv_scale));
     }
 
     let target_terrain_y = if ground_level { -0.36 } else { -7.8 };
