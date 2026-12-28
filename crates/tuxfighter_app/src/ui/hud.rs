@@ -522,6 +522,43 @@ pub fn spawn_hud(
         .with_children(|actions| {
             actions
                 .spawn((
+                    super::RescueCarButton,
+                    super::sliced_chrome_axes(ui_assets.chrome_btn_primary.clone(), 22.0, 14.0),
+                    Node {
+                        padding: UiRect::axes(Val::Px(15.0), Val::Px(10.0)),
+                        align_items: AlignItems::Center,
+                        column_gap: Val::Px(5.0),
+                        display: Display::None,
+                        ..default()
+                    },
+                ))
+                .observe(
+                    |_click: On<PointerClick>, mut input: ResMut<PlayerInputState>| {
+                        input.rescue_car = true;
+                    },
+                )
+                .with_children(|btn| {
+                    btn.spawn((
+                        ImageNode::new(ui_assets.icon_shield.clone()),
+                        Node {
+                            width: Val::Px(16.0),
+                            height: Val::Px(16.0),
+                            ..default()
+                        },
+                    ));
+                    btn.spawn((
+                        super::RescueCarButtonText,
+                        Text::new("RESCUE"),
+                        TextFont {
+                            font_size: FontSize::Px(12.5),
+                            ..default()
+                        },
+                        TextColor(Color::WHITE),
+                    ));
+                });
+
+            actions
+                .spawn((
                     super::ForkBombButton,
                     super::sliced_chrome_axes(ui_assets.chrome_btn_gold.clone(), 22.0, 14.0),
                     Node {
@@ -1046,6 +1083,41 @@ pub fn update_fork_bomb_button(
         } else {
             Color::srgb(0.56, 0.60, 0.68)
         };
+    }
+}
+
+/// Shows the dedicated Rescue button whenever an un-rescued civilian car is driving in a lane,
+/// highlighting the passenger count and pulsing subtly so players know to sideline it.
+pub fn update_rescue_button(
+    time: Res<Time>,
+    active_lang: Res<ActiveLanguage>,
+    cars_q: Query<&tuxfighter_sim::components::CivilianCar>,
+    mut btn_q: Query<(&mut Node, &mut ImageNode), With<super::RescueCarButton>>,
+    mut text_q: Query<&mut Text, With<super::RescueCarButtonText>>,
+) {
+    let mut passengers_waiting: Option<u8> = None;
+    for car in &cars_q {
+        if !car.rescuing {
+            passengers_waiting =
+                Some(passengers_waiting.map_or(car.passengers, |p| p.max(car.passengers)));
+        }
+    }
+
+    if let Ok((mut node, mut img)) = btn_q.single_mut() {
+        if passengers_waiting.is_some() {
+            node.display = Display::Flex;
+            let pulse = 0.88 + (time.elapsed_secs() * 7.0).sin().abs() * 0.12;
+            img.color = Color::srgb(0.35 * pulse, 1.0 * pulse, 0.68 * pulse);
+        } else {
+            node.display = Display::None;
+        }
+    }
+
+    if let Some(count) = passengers_waiting
+        && let Ok(mut text) = text_q.single_mut()
+    {
+        let label = tr(active_lang.lang, UiKey::RescueBtn);
+        **text = format!("{label} ({count})");
     }
 }
 

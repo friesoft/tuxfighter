@@ -364,6 +364,36 @@ pub struct EnemyProjectile {
     pub shield_breaker: bool,
 }
 
+/// Civilian car driving through an active road lane that shields BOTH enemies from player shots
+/// and heroes from enemy shots until the player sidelines/rescues it via the dedicated button.
+#[derive(Component, Debug, Clone)]
+pub struct CivilianCar {
+    pub half_extents: Vec2,
+    pub speed_z: f32,
+    pub rescuing: bool,
+    pub sideline_side: f32,
+    pub steer_progress: f32,
+    pub passengers: u8,
+    pub blocked_shots: u32,
+    pub hit_flash: f32,
+}
+
+/// Controls periodic civilian car rescue mini-missions during active combat stages.
+#[derive(Resource, Debug, Clone)]
+pub struct CivilianCarDirector {
+    pub spawn_timer: f32,
+    pub last_elapsed: f32,
+}
+
+impl Default for CivilianCarDirector {
+    fn default() -> Self {
+        Self {
+            spawn_timer: 10.0,
+            last_elapsed: 0.0,
+        }
+    }
+}
+
 impl SwarmUnit {
     pub fn spawn_stats(team: Team, kind: UnitKind, hardened: bool, anim_phase: f32) -> Self {
         let (hp, dps, speed, radius) = match kind {

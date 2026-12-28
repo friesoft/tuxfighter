@@ -187,6 +187,10 @@ pub enum UiKey {
     ShopSquadBtn,
     EnemiesBtn,
     CycleScarf,
+    TabScores,
+    NewGameBtn,
+    ClearNameBtn,
+    RescueBtn,
 }
 
 pub fn tr(lang: ResolvedLang, key: UiKey) -> &'static str {
@@ -291,6 +295,14 @@ pub fn tr(lang: ResolvedLang, key: UiKey) -> &'static str {
         (ResolvedLang::De, UiKey::ShopSquadBtn) => "SHOP & TEAM",
         (ResolvedLang::En, UiKey::CycleScarf) => "TUX SCARF STYLE",
         (ResolvedLang::De, UiKey::CycleScarf) => "TUX-SCHAL STIL",
+        (ResolvedLang::En, UiKey::TabScores) => "RANKING",
+        (ResolvedLang::De, UiKey::TabScores) => "RANGLISTE",
+        (ResolvedLang::En, UiKey::NewGameBtn) => "NEW GAME",
+        (ResolvedLang::De, UiKey::NewGameBtn) => "NEUES SPIEL",
+        (ResolvedLang::En, UiKey::ClearNameBtn) => "CLEAR",
+        (ResolvedLang::De, UiKey::ClearNameBtn) => "LEEREN",
+        (ResolvedLang::En, UiKey::RescueBtn) => "RESCUE",
+        (ResolvedLang::De, UiKey::RescueBtn) => "RETTEN",
     }
 }
 

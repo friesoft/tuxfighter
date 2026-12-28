@@ -1120,6 +1120,38 @@ pub fn spawn_feedback_vfx(
                     &mut budget,
                 );
             }
+            SimFeedback::CivilianCarRescued {
+                pos,
+                passengers,
+                commits,
+            } => {
+                shake.add_trauma(0.18 * shake_mult);
+                spawn_floating_popup(
+                    &mut commands,
+                    *pos,
+                    &format!("RESCUED x{passengers} +{commits}c"),
+                    Color::srgb(0.32, 1.0, 0.64),
+                    &mut popup_budget,
+                );
+                spawn_ring(
+                    &mut commands,
+                    &assets.ring_mesh,
+                    assets.mat_cyan.clone(),
+                    *pos,
+                    0.55,
+                    4.2,
+                    1.2,
+                );
+                spawn_burst(
+                    &mut commands,
+                    &assets.spark_mesh,
+                    assets.mat_gold.clone(),
+                    *pos,
+                    12,
+                    7.0,
+                    &mut budget,
+                );
+            }
         }
     }
 

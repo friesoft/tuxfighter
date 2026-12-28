@@ -270,3 +270,120 @@ pub fn sync_tux_commander_and_hats(
         }
     });
 }
+
+#[derive(Component)]
+pub struct CivilianCarVisualAttached;
+
+#[derive(Component)]
+pub struct CivilianCarBeacon;
+
+/// Attaches the Blender city car glTF model plus a pulsing overhead rescue beacon ring to
+/// in-lane `CivilianCar` entities, banking and rotating smoothly when sidelined to the shoulder.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn attach_and_sync_civilian_car_visuals(
+    mut commands: Commands,
+    time: Res<Time>,
+    assets: Res<BattleRenderAssets>,
+    gltf_lib: Res<GltfModelLibrary>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut beacon_mats: Local<Option<(Handle<StandardMaterial>, Handle<StandardMaterial>)>>,
+    new_cars: Query<
+        (
+            Entity,
+            &tuxfighter_sim::components::CivilianCar,
+            &SimPosition,
+        ),
+        Without<CivilianCarVisualAttached>,
+    >,
+    mut active_cars: Query<
+        (
+            &tuxfighter_sim::components::CivilianCar,
+            &SimPosition,
+            &tuxfighter_sim::components::SimVelocity,
+            &mut Transform,
+            &Children,
+        ),
+        With<CivilianCarVisualAttached>,
+    >,
+    mut beacons_q: Query<
+        (&mut MeshMaterial3d<StandardMaterial>, &mut Transform),
+        (With<CivilianCarBeacon>, Without<CivilianCarVisualAttached>),
+    >,
+) {
+    let (mat_alert, mat_safe) = beacon_mats.get_or_insert_with(|| {
+        let alert = materials.add(StandardMaterial {
+            base_color: Color::srgb(1.0, 0.72, 0.14),
+            emissive: LinearRgba::rgb(1.6, 0.85, 0.08),
+            unlit: true,
+            ..default()
+        });
+        let safe = materials.add(StandardMaterial {
+            base_color: Color::srgb(0.24, 0.96, 0.56),
+            emissive: LinearRgba::rgb(0.20, 1.4, 0.65),
+            unlit: true,
+            ..default()
+        });
+        (alert, safe)
+    });
+
+    for (ent, _car, pos) in &new_cars {
+        commands
+            .entity(ent)
+            .try_insert((
+                CivilianCarVisualAttached,
+                GltfScenePending {
+                    gltf: gltf_lib.env_city_car.clone(),
+                    scale: Vec3::splat(1.18),
+                    offset: Vec3::ZERO,
+                    initial_clip: "",
+                    initial_speed: 1.0,
+                },
+                Transform::from_xyz(pos.current.x, 0.02, pos.current.y),
+                Visibility::default(),
+            ))
+            .with_children(|p| {
+                p.spawn((
+                    CivilianCarBeacon,
+                    Mesh3d(assets.halo_torus_mesh.clone()),
+                    MeshMaterial3d(mat_alert.clone()),
+                    Transform::from_xyz(0.0, 2.35, 0.0).with_scale(Vec3::new(1.5, 1.0, 1.5)),
+                ));
+            });
+    }
+
+    let elapsed = time.elapsed_secs();
+    let pulse = 1.0 + (elapsed * 7.5).sin() * 0.18;
+    for (car, pos, vel, mut tf, children) in &mut active_cars {
+        let yaw = vel.0.x.atan2(vel.0.y.max(0.5));
+        let bank = if car.rescuing {
+            -(vel.0.x / 13.5).clamp(-1.0, 1.0) * 0.16
+        } else {
+            0.0
+        };
+        let flash_scale = if car.hit_flash > 0.0 { 1.05 } else { 1.0 };
+        let bounce = if car.rescuing {
+            (elapsed * 14.0).sin().abs() * 0.08
+        } else {
+            (elapsed * 5.0).sin().abs() * 0.03
+        };
+        tf.translation = Vec3::new(pos.current.x, 0.02 + bounce, pos.current.y);
+        tf.rotation = Quat::from_rotation_y(yaw) * Quat::from_rotation_z(bank);
+        tf.scale = Vec3::splat(flash_scale);
+
+        for child in children.iter() {
+            if let Ok((mut mat, mut btf)) = beacons_q.get_mut(child) {
+                mat.0 = if car.rescuing {
+                    mat_safe.clone()
+                } else {
+                    mat_alert.clone()
+                };
+                btf.scale = if car.rescuing {
+                    Vec3::new(1.25, 1.0, 1.25)
+                } else {
+                    Vec3::new(1.55 * pulse, 1.0, 1.55 * pulse)
+                };
+                btf.translation.y = 2.35 + (elapsed * 5.0).sin() * 0.12;
+            }
+        }
+    }
+}

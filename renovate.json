@@ -21,8 +21,52 @@
   },
   "packageRules": [
     {
-      "description": "Auto-merge bugfix (patch), pin, and digest Cargo updates",
-      "groupName": "cargo-patch",
+      "description": "Group tightly coupled Rust rand crates together",
+      "groupName": "rust-rand",
+      "matchManagers": [
+        "cargo"
+      ],
+      "matchPackageNames": [
+        "rand",
+        "rand_chacha",
+        "rand_core"
+      ]
+    },
+    {
+      "description": "Group tightly coupled Rust serde crates together",
+      "groupName": "rust-serde",
+      "matchManagers": [
+        "cargo"
+      ],
+      "matchPackageNames": [
+        "serde",
+        "serde_json"
+      ]
+    },
+    {
+      "description": "Group tightly coupled Rust wasm-bindgen crates together",
+      "groupName": "rust-wasm-bindgen",
+      "matchManagers": [
+        "cargo"
+      ],
+      "matchPackageNames": [
+        "wasm-bindgen",
+        "js-sys",
+        "web-sys"
+      ]
+    },
+    {
+      "description": "Group tightly coupled AndroidX Lifecycle artifacts together",
+      "groupName": "androidx-lifecycle",
+      "matchManagers": [
+        "gradle"
+      ],
+      "matchPackageNames": [
+        "/^androidx\\.lifecycle:/"
+      ]
+    },
+    {
+      "description": "Auto-merge bugfix (patch), pin, and digest Cargo updates per dependency",
       "matchManagers": [
         "cargo"
       ],
@@ -34,19 +78,7 @@
       "automerge": true
     },
     {
-      "description": "Group minor Cargo updates for manual review",
-      "groupName": "cargo-minor",
-      "matchManagers": [
-        "cargo"
-      ],
-      "matchUpdateTypes": [
-        "minor"
-      ],
-      "automerge": false
-    },
-    {
-      "description": "Auto-merge bugfix (patch) Android Gradle updates",
-      "groupName": "gradle-patch",
+      "description": "Auto-merge bugfix (patch) Android Gradle updates per dependency",
       "matchManagers": [
         "gradle"
       ],
@@ -56,19 +88,7 @@
       "automerge": true
     },
     {
-      "description": "Group minor Android Gradle updates for manual review",
-      "groupName": "gradle-minor",
-      "matchManagers": [
-        "gradle"
-      ],
-      "matchUpdateTypes": [
-        "minor"
-      ],
-      "automerge": false
-    },
-    {
-      "description": "Group and auto-merge non-major GitHub Actions updates",
-      "groupName": "github-actions",
+      "description": "Auto-merge non-major GitHub Actions updates per action",
       "matchManagers": [
         "github-actions"
       ],

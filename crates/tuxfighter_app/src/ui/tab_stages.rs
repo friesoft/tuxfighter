@@ -20,42 +20,94 @@ pub(crate) fn spawn_tab_stages(scroll: &mut ChildSpawnerCommands, ui_assets: &Ui
             },
         ))
         .with_children(|col| {
-            // Primary button to jump right into the active campaign stage
-            col.spawn((
-                super::sliced_chrome_axes(ui_assets.chrome_btn_primary.clone(), 24.0, 16.0),
-                Node {
-                    width: Val::Percent(100.0),
-                    height: Val::Px(52.0),
-                    padding: UiRect::axes(Val::Px(22.0), Val::Px(10.0)),
-                    align_items: AlignItems::Center,
-                    justify_content: JustifyContent::Center,
-                    column_gap: Val::Px(8.0),
-                    ..default()
-                },
-            ))
-            .observe(
-                |_click: On<PointerClick>, mut queue: ResMut<StageActionQueue>| {
-                    queue.start_match = true;
-                },
-            )
-            .with_children(|btn| {
-                btn.spawn((
-                    ImageNode::new(ui_assets.icon_bolt.clone()),
-                    Node {
-                        width: Val::Px(18.0),
-                        height: Val::Px(18.0),
-                        ..default()
-                    },
-                ));
-                btn.spawn((
-                    CurrentStagePlayBtnText,
-                    Text::new("PLAY STAGE 01"),
-                    TextFont {
-                        font_size: FontSize::Px(15.0),
-                        ..default()
-                    },
-                    TextColor(Color::WHITE),
-                ));
+            // Primary row: jump into the active campaign stage or start a fresh New Game
+            col.spawn(Node {
+                width: Val::Percent(100.0),
+                flex_wrap: FlexWrap::Wrap,
+                column_gap: Val::Px(8.0),
+                row_gap: Val::Px(8.0),
+                ..default()
+            })
+            .with_children(|top_row| {
+                top_row
+                    .spawn((
+                        super::sliced_chrome_axes(ui_assets.chrome_btn_primary.clone(), 24.0, 16.0),
+                        Node {
+                            flex_grow: 2.0,
+                            flex_basis: Val::Px(220.0),
+                            height: Val::Px(52.0),
+                            padding: UiRect::axes(Val::Px(22.0), Val::Px(10.0)),
+                            align_items: AlignItems::Center,
+                            justify_content: JustifyContent::Center,
+                            column_gap: Val::Px(8.0),
+                            ..default()
+                        },
+                    ))
+                    .observe(
+                        |_click: On<PointerClick>,
+                         profile: Res<SaveProfile>,
+                         mut repo_open: ResMut<super::RepositoryMenuOpen>,
+                         mut queue: ResMut<StageActionQueue>| {
+                            repo_open.0 = false;
+                            queue.load_stage = Some(profile.current_stage);
+                        },
+                    )
+                    .with_children(|btn| {
+                        btn.spawn((
+                            ImageNode::new(ui_assets.icon_bolt.clone()),
+                            Node {
+                                width: Val::Px(18.0),
+                                height: Val::Px(18.0),
+                                ..default()
+                            },
+                        ));
+                        btn.spawn((
+                            CurrentStagePlayBtnText,
+                            Text::new("PLAY STAGE 01"),
+                            TextFont {
+                                font_size: FontSize::Px(15.0),
+                                ..default()
+                            },
+                            TextColor(Color::WHITE),
+                        ));
+                    });
+
+                top_row
+                    .spawn((
+                        super::sliced_chrome_axes(ui_assets.chrome_btn_danger.clone(), 24.0, 16.0),
+                        Node {
+                            flex_grow: 1.0,
+                            flex_basis: Val::Px(150.0),
+                            height: Val::Px(52.0),
+                            padding: UiRect::axes(Val::Px(18.0), Val::Px(10.0)),
+                            align_items: AlignItems::Center,
+                            justify_content: JustifyContent::Center,
+                            ..default()
+                        },
+                    ))
+                    .observe(
+                        |_click: On<PointerClick>,
+                         mut confirm: ResMut<super::NewGameConfirmState>,
+                         mut queue: ResMut<StageActionQueue>| {
+                            if confirm.0 {
+                                confirm.0 = false;
+                                queue.start_new_game = true;
+                            } else {
+                                confirm.0 = true;
+                            }
+                        },
+                    )
+                    .with_children(|btn| {
+                        btn.spawn((
+                            NewGameStageBtnText,
+                            Text::new("NEW GAME"),
+                            TextFont {
+                                font_size: FontSize::Px(14.0),
+                                ..default()
+                            },
+                            TextColor(Color::WHITE),
+                        ));
+                    });
             });
 
             col.spawn(Node {
@@ -402,6 +454,9 @@ pub(crate) fn spawn_tab_dev(scroll: &mut ChildSpawnerCommands, ui_assets: &UiAss
 #[derive(Component)]
 pub struct CurrentStagePlayBtnText;
 
+#[derive(Component)]
+pub struct NewGameStageBtnText;
+
 #[derive(Component, Clone, Copy)]
 pub struct StageStarLabel(pub usize);
 
@@ -409,13 +464,51 @@ pub struct StageStarLabel(pub usize);
 pub struct StageStarIcon(pub usize, pub u8);
 
 /// Keeps every 6-Sector World Map stage button updated with its persistent 3-Star PNG icons!
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn sync_world_map_stars(
     profile: Res<SaveProfile>,
+    active_lang: Res<crate::i18n::ActiveLanguage>,
+    confirm: Res<super::NewGameConfirmState>,
     ui_assets: Res<UiAssets>,
-    mut q: Query<(&StageStarLabel, &mut Text), Without<CurrentStagePlayBtnText>>,
-    mut play_q: Query<&mut Text, (With<CurrentStagePlayBtnText>, Without<StageStarLabel>)>,
+    mut q: Query<
+        (&StageStarLabel, &mut Text),
+        (
+            Without<CurrentStagePlayBtnText>,
+            Without<NewGameStageBtnText>,
+        ),
+    >,
+    mut play_q: Query<
+        &mut Text,
+        (
+            With<CurrentStagePlayBtnText>,
+            Without<StageStarLabel>,
+            Without<NewGameStageBtnText>,
+        ),
+    >,
+    mut new_game_q: Query<
+        &mut Text,
+        (
+            With<NewGameStageBtnText>,
+            Without<StageStarLabel>,
+            Without<CurrentStagePlayBtnText>,
+        ),
+    >,
     mut star_icon_q: Query<(&StageStarIcon, &mut ImageNode)>,
 ) {
+    let is_de = active_lang.is_de();
+    if let Ok(mut t) = new_game_q.single_mut() {
+        **t = if confirm.0 {
+            if is_de {
+                "NOCHMAL TIPPEN!".to_string()
+            } else {
+                "TAP AGAIN!".to_string()
+            }
+        } else if is_de {
+            "NEUES SPIEL".to_string()
+        } else {
+            "NEW GAME".to_string()
+        };
+    }
     if !profile.is_changed() {
         return;
     }

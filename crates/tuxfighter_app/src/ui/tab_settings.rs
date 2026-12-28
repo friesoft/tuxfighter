@@ -218,6 +218,23 @@ pub(crate) fn spawn_tab_settings(scroll: &mut ChildSpawnerCommands, ui_assets: &
                     save_profile(&profile);
                 },
             );
+            spawn_setting_tile(
+                row,
+                12,
+                UiKey::NewGameBtn,
+                Color::srgb(0.92, 0.28, 0.32),
+                card_chrome.clone(),
+                |_click: On<PointerClick>,
+                 mut confirm: ResMut<super::NewGameConfirmState>,
+                 mut queue: ResMut<super::StageActionQueue>| {
+                    if confirm.0 {
+                        confirm.0 = false;
+                        queue.start_new_game = true;
+                    } else {
+                        confirm.0 = true;
+                    }
+                },
+            );
         });
 }
 
@@ -232,6 +249,7 @@ pub fn sync_visual_upgrades_and_settings(
     settings: Res<AppSettings>,
     season: Res<ActiveSeason>,
     active_lang: Res<ActiveLanguage>,
+    new_game_confirm: Res<super::NewGameConfirmState>,
     mut upg_card_q: Query<(&UpgradeCard, &mut ImageNode)>,
     mut upg_bar_q: Query<(&UpgradeBarFill, &mut Node)>,
     mut upg_meta_q: Query<
@@ -359,7 +377,18 @@ pub fn sync_visual_upgrades_and_settings(
                 8 => on_off(settings.master_volume > 0.01).to_string(),
                 9 => on_off(settings.music_enabled).to_string(),
                 10 => on_off(settings.haptics_enabled).to_string(),
-                _ => on_off(settings.dev_mode).to_string(),
+                11 => on_off(settings.dev_mode).to_string(),
+                _ => {
+                    if new_game_confirm.0 {
+                        if is_de {
+                            "NOCHMAL!".to_string()
+                        } else {
+                            "TAP AGAIN!".to_string()
+                        }
+                    } else {
+                        "STAGE 01".to_string()
+                    }
+                }
             };
         }
     }

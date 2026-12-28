@@ -341,7 +341,8 @@ pub fn play_sim_feedback_audio(
             | SimFeedback::WeaponEquipped { .. }
             | SimFeedback::RelayCaptured { .. }
             | SimFeedback::CveNeutralized { .. }
-            | SimFeedback::ShieldActivated { .. } => {
+            | SimFeedback::ShieldActivated { .. }
+            | SimFeedback::CivilianCarRescued { .. } => {
                 spawn_sfx_pitched(&mut commands, sfx.powerup_chime.clone(), vol * 0.85, 1.0);
                 trigger_haptic(HapticKind::MediumThump, haptics);
             }

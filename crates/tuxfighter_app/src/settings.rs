@@ -155,6 +155,31 @@ pub fn current_calendar_ymd() -> (i32, u32, u32) {
     tuxfighter_sim::seasons::ymd_from_unix_secs(secs)
 }
 
+/// Returns a human-readable `(timestamp, unix_secs)` pair for match history & ranking entries.
+#[cfg(target_arch = "wasm32")]
+pub fn current_timestamp_ymd_hm() -> (String, i64) {
+    let now = js_sys::Date::new_0();
+    let y = now.get_full_year() as i32;
+    let m = now.get_month() + 1;
+    let d = now.get_date();
+    let h = now.get_hours();
+    let min = now.get_minutes();
+    let unix_secs = (now.get_time() / 1000.0) as i64;
+    (format!("{y:04}-{m:02}-{d:02} {h:02}:{min:02}"), unix_secs)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn current_timestamp_ymd_hm() -> (String, i64) {
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(1_797_897_600);
+    let (y, m, d) = tuxfighter_sim::seasons::ymd_from_unix_secs(secs);
+    let hour = (secs.rem_euclid(86_400) / 3600) as u32;
+    let min = (secs.rem_euclid(3600) / 60) as u32;
+    (format!("{y:04}-{m:02}-{d:02} {hour:02}:{min:02} UTC"), secs)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum FoldPosture {
     #[default]

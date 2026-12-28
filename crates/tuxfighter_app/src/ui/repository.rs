@@ -8,7 +8,7 @@ use super::{
     RepoTabPanel, RepositoryActiveTab, RepositoryDrawer, RepositoryHeaderText, RepositoryMenuOpen,
     RepositoryTabInfoText, StageActionQueue, UiAssets, spawn_localized_btn,
 };
-use super::{tab_heroes, tab_settings, tab_stages, tab_trophies, tab_upgrades};
+use super::{tab_heroes, tab_scores, tab_settings, tab_stages, tab_trophies, tab_upgrades};
 use crate::achievements::platform_achievements_available;
 use crate::i18n::{ActiveLanguage, ResolvedLang, UiKey, tr};
 use crate::save::{SaveProfile, TuxHatStyle};
@@ -221,6 +221,11 @@ pub(crate) fn spawn_repository_drawer(commands: &mut Commands, ui_assets: &UiAss
                                     ui_assets.icon_trophy.clone(),
                                 ),
                                 (
+                                    RepoTab::Scores,
+                                    UiKey::TabScores,
+                                    ui_assets.icon_star.clone(),
+                                ),
+                                (
                                     RepoTab::Settings,
                                     UiKey::TabSettings,
                                     ui_assets.icon_gear.clone(),
@@ -335,6 +340,7 @@ pub(crate) fn spawn_repository_drawer(commands: &mut Commands, ui_assets: &UiAss
                             tab_heroes::spawn_tab_heroes(scroll, ui_assets);
                             tab_stages::spawn_tab_stages(scroll, ui_assets);
                             tab_trophies::spawn_tab_trophies(scroll, ui_assets);
+                            tab_scores::spawn_tab_scores(scroll, ui_assets);
                             tab_settings::spawn_tab_settings(scroll, ui_assets);
                             tab_stages::spawn_tab_dev(scroll, ui_assets);
                         });
@@ -351,6 +357,7 @@ pub fn handle_menu_scrolling(
     mut wheel: MessageReader<bevy::input::mouse::MouseWheel>,
     repo_open: Res<RepositoryMenuOpen>,
     active_tab: Res<RepositoryActiveTab>,
+    name_input: Res<super::NameInputState>,
     mut momentum: ResMut<super::MenuScrollMomentum>,
     mut scroll_q: Query<(&mut ScrollPosition, &ComputedNode), With<super::ScrollableMenuViewport>>,
 ) {
@@ -374,17 +381,19 @@ pub fn handle_menu_scrolling(
     }
 
     let mut key_scroll = 0.0_f32;
-    if keys.pressed(KeyCode::ArrowDown) {
-        key_scroll += 460.0 * dt;
-    }
-    if keys.pressed(KeyCode::ArrowUp) {
-        key_scroll -= 460.0 * dt;
-    }
-    if keys.just_pressed(KeyCode::PageDown) {
-        key_scroll += 320.0;
-    }
-    if keys.just_pressed(KeyCode::PageUp) {
-        key_scroll -= 320.0;
+    if !name_input.editing {
+        if keys.pressed(KeyCode::ArrowDown) {
+            key_scroll += 460.0 * dt;
+        }
+        if keys.pressed(KeyCode::ArrowUp) {
+            key_scroll -= 460.0 * dt;
+        }
+        if keys.just_pressed(KeyCode::PageDown) {
+            key_scroll += 320.0;
+        }
+        if keys.just_pressed(KeyCode::PageUp) {
+            key_scroll -= 320.0;
+        }
     }
 
     for (mut sp, computed) in &mut scroll_q {
@@ -416,6 +425,7 @@ pub fn update_repository_drawer(
     active_lang: Res<ActiveLanguage>,
     repo_open: Res<RepositoryMenuOpen>,
     active_tab: Res<RepositoryActiveTab>,
+    mut new_game_confirm: ResMut<super::NewGameConfirmState>,
     mut drawer_q: Query<
         &mut Node,
         (
@@ -495,6 +505,7 @@ pub fn update_repository_drawer(
         };
     }
     if !repo_open.0 {
+        new_game_confirm.0 = false;
         return;
     }
 
@@ -505,6 +516,9 @@ pub fn update_repository_drawer(
     } else {
         active_tab.0
     };
+    if !matches!(current, RepoTab::Settings | RepoTab::Stages) {
+        new_game_confirm.0 = false;
+    }
 
     if let Ok(mut hdr) = header_text_q.single_mut() {
         let key = match current {
@@ -512,6 +526,7 @@ pub fn update_repository_drawer(
             RepoTab::Heroes => UiKey::TabHeroes,
             RepoTab::Stages => UiKey::TabStages,
             RepoTab::Trophies => UiKey::TrophiesBtn,
+            RepoTab::Scores => UiKey::TabScores,
             RepoTab::Settings => UiKey::TabSettings,
             RepoTab::Dev => UiKey::TabDev,
         };
@@ -585,6 +600,14 @@ pub fn update_repository_drawer(
             }
             (RepoTab::Trophies, false) => {
                 "Unlock Trophies to earn bonus Coins and new Hats for Tux!".to_string()
+            }
+            (RepoTab::Scores, true) => {
+                "Bestenliste & Verlauf aller Siege/Niederlagen mit Datum, Uhrzeit & optionalem Namen."
+                    .to_string()
+            }
+            (RepoTab::Scores, false) => {
+                "Top scores and history of every win/loss with date, time & optional player name."
+                    .to_string()
             }
             (RepoTab::Settings, true) => {
                 "Tippe auf eine Kachel, um die Einstellung sofort zu ändern.".to_string()

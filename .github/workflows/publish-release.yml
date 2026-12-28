@@ -207,7 +207,11 @@ jobs:
 
       - name: Build Web (WebGPU + WebGL2) Release
         if: matrix.target == 'webgpu'
+        env:
+          RELEASE_VERSION: ${{ needs.build-android-release.outputs.tag }}
         run: |
+          RELEASE_DATE="$(date -u +%Y-%m-%d)"
+          export RELEASE_DATE
           (cd platforms/web && ./build_web.sh)
           mkdir -p dist
           tar -czf "dist/tuxfighter-webgpu-${{ needs.build-android-release.outputs.tag }}.tar.gz" -C platforms/web/dist .

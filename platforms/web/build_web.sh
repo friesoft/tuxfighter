@@ -34,8 +34,16 @@ fi
 # Remove unused stub HTML emitted by Trunk for the sub-bundles.
 rm -f dist/webgpu/index.html dist/webgl2/index.html
 
+CARGO_VER="$(grep '^version = ' ../../Cargo.toml | head -n1 | cut -d'"' -f2)"
+VERSION="${RELEASE_VERSION:-v${CARGO_VER}}"
+RELEASE_DATE="${RELEASE_DATE:-$(date -u +%Y-%m-%d)}"
+COMMIT_SHA="$(git rev-parse --short HEAD 2>/dev/null || echo "")"
+
 cat > dist/manifest.json <<EOF
 {
+  "version": "${VERSION}",
+  "releaseDate": "${RELEASE_DATE}",
+  "commit": "${COMMIT_SHA}",
   "webgpu": {
     "js": "webgpu/${WEBGPU_JS}",
     "wasm": "webgpu/${WEBGPU_WASM}"

@@ -55,6 +55,7 @@ impl Plugin for TuxFighterSimPlugin {
             .init_resource::<ActivePowerUps>()
             .init_resource::<DefenseGarrison>()
             .init_resource::<WaveDirector>()
+            .init_resource::<crate::components::CivilianCarDirector>()
             .init_resource::<ShowcasePause>()
             .init_resource::<RunPerks>()
             .init_resource::<WavePerkDraft>()
@@ -71,6 +72,7 @@ impl Plugin for TuxFighterSimPlugin {
                         powerups::tick_powerups,
                         powerups::step_active_shield,
                         powerups::step_tactical_fork_bombs,
+                        powerups::step_civilian_cars,
                         crowd::update_launcher,
                         heroes::handle_ultimate_trigger,
                         tutorial::run_tutorial_director,

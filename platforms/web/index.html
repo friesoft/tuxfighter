@@ -270,6 +270,7 @@
         </div>
       </div>
       <div class="actions">
+        <span id="version-badge" class="pill" style="align-self:center;" hidden></span>
         <span id="backend-badge" class="pill" style="align-self:center;">Detecting 3D…</span>
         <button id="btn-lang" class="btn" type="button">DE / EN</button>
         <button id="btn-fullscreen" class="btn primary" type="button" data-i18n="fullscreen">Fullscreen</button>
@@ -326,6 +327,7 @@
           <span class="pill">Linux x86_64</span>
           <span class="pill">Windows x86_64</span>
           <span class="pill">Android APK &amp; AAB (Foldable)</span>
+          <span class="pill">iOS / iPadOS (IPA)</span>
         </div>
       </article>
     </section>
@@ -333,6 +335,7 @@
     <footer>
       <span>GPL-3.0 Open Source · </span>
       <a href="https://github.com/friesoft/tuxfighter" target="_blank" rel="noopener noreferrer">friesoft/tuxfighter</a>
+      <span id="footer-release" hidden> · <span id="footer-version"></span> (<time id="footer-date"></time>)</span>
     </footer>
   </main>
 
@@ -383,6 +386,56 @@
     };
 
     let currentLang = (navigator.language || "en").toLowerCase().startsWith("de") ? "de" : "en";
+    let releaseMeta = null;
+
+    function formatReleaseDate(isoDate, lang) {
+      if (!isoDate || typeof isoDate !== "string") {
+        return "";
+      }
+      const locale = lang === "de" ? "de-DE" : "en-US";
+      try {
+        if (typeof globalThis.Temporal !== "undefined" && typeof globalThis.Temporal.PlainDate?.from === "function") {
+          const plain = globalThis.Temporal.PlainDate.from(isoDate);
+          return plain.toLocaleString(locale, { dateStyle: "medium" });
+        }
+      } catch (_) {
+        // Fall through to Intl.DateTimeFormat below
+      }
+      const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate);
+      if (!match) {
+        return isoDate;
+      }
+      const utcMs = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+      return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" }).format(utcMs);
+    }
+
+    function renderReleaseMeta() {
+      if (!releaseMeta?.version) {
+        return;
+      }
+      const versionBadge = document.getElementById("version-badge");
+      const footerRelease = document.getElementById("footer-release");
+      const footerVersion = document.getElementById("footer-version");
+      const footerDate = document.getElementById("footer-date");
+      const formattedDate = formatReleaseDate(releaseMeta.releaseDate, currentLang);
+
+      if (versionBadge) {
+        versionBadge.textContent = formattedDate
+          ? `${releaseMeta.version} · ${formattedDate}`
+          : releaseMeta.version;
+        versionBadge.hidden = false;
+      }
+      if (footerVersion) {
+        footerVersion.textContent = releaseMeta.version;
+      }
+      if (footerDate && releaseMeta.releaseDate) {
+        footerDate.setAttribute("datetime", releaseMeta.releaseDate);
+        footerDate.textContent = formattedDate || releaseMeta.releaseDate;
+      }
+      if (footerRelease) {
+        footerRelease.hidden = false;
+      }
+    }
 
     function applyLang(lang) {
       currentLang = lang;
@@ -395,6 +448,7 @@
         }
       }
       document.getElementById("btn-lang").textContent = lang === "de" ? "Sprache: DE" : "Lang: EN";
+      renderReleaseMeta();
     }
 
     applyLang(currentLang);
@@ -542,6 +596,8 @@
           throw new Error(`HTTP ${resp.status} loading manifest.json`);
         }
         manifest = await resp.json();
+        releaseMeta = manifest;
+        renderReleaseMeta();
       } catch (err) {
         console.error("[TuxFighter] Failed to fetch manifest.json:", err);
         badge.textContent = "Load Error";

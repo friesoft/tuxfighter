@@ -505,11 +505,9 @@ pub fn sync_biome_vista_scenery(
         }
     }
 
-    // 5. Cruising animated side traffic (cars or forklifts) on ground-level service lanes.
+    // 5. Cruising animated side traffic (forklifts on concrete warehouse/port aprons only;
+    // SnowyStreet and HarborTown keep cars off the snowdrifts and coastal sidelines).
     let traffic_spec = match theme {
-        WorldTheme::SnowyStreet | WorldTheme::HarborTown => {
-            Some((gltf_lib.env_city_car.clone(), 6_usize, 1.0_f32))
-        }
         WorldTheme::IndustrialWarehouse | WorldTheme::ShippingPort => {
             Some((gltf_lib.env_forklift.clone(), 4_usize, 0.96_f32))
         }

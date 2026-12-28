@@ -16,6 +16,7 @@ pub mod modals;
 pub mod repository;
 pub mod showroom;
 pub mod tab_heroes;
+pub mod tab_scores;
 pub mod tab_settings;
 pub mod tab_stages;
 pub mod tab_trophies;
@@ -24,8 +25,8 @@ pub mod title;
 
 pub use hud::{
     apply_predictive_back_visuals, apply_safe_area_insets, spawn_hud, update_defender_badge,
-    update_fork_bomb_button, update_hud_status, update_shield_button, update_tutorial_banner,
-    update_ultimate_button, update_weapon_and_title_ui,
+    update_fork_bomb_button, update_hud_status, update_rescue_button, update_shield_button,
+    update_tutorial_banner, update_ultimate_button, update_weapon_and_title_ui,
 };
 pub use modals::{
     BuildWheelRes, ShowcaseRes, update_intro_and_distro_wheel, update_overlay_and_toasts,
@@ -34,6 +35,7 @@ pub use modals::{
 pub use repository::{handle_menu_scrolling, update_repository_drawer};
 pub use showroom::update_showroom_ui;
 pub use tab_heroes::sync_visual_heroes_and_cosmetics;
+pub use tab_scores::{handle_player_name_input, sync_visual_scores_tab};
 pub use tab_settings::sync_visual_upgrades_and_settings;
 pub use tab_stages::{StageStarLabel, sync_world_map_stars};
 pub use tab_trophies::sync_visual_achievements_hall;
@@ -283,6 +285,7 @@ pub struct StageActionQueue {
     pub pick_draft_module: Option<usize>,
     pub restart_current: bool,
     pub toggle_repository: bool,
+    pub start_new_game: bool,
 }
 
 #[derive(Component)]
@@ -485,9 +488,55 @@ pub enum RepoTab {
     Heroes,
     Stages,
     Trophies,
+    Scores,
     Settings,
     Dev,
 }
+
+#[derive(Resource, Default, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScoreBoardView {
+    #[default]
+    TopScores,
+    History,
+}
+
+#[derive(Resource, Default)]
+pub struct NameInputState {
+    pub editing: bool,
+}
+
+#[derive(Resource, Default)]
+pub struct LastRecordedRun(pub Option<usize>);
+
+#[derive(Resource, Default)]
+pub struct NewGameConfirmState(pub bool);
+
+#[derive(Component, Clone, Copy)]
+pub struct ScoreViewBtn(pub ScoreBoardView);
+
+#[derive(Component, Clone, Copy)]
+pub struct ScoreRowCard(pub usize);
+
+#[derive(Component, Clone, Copy)]
+pub struct ScoreRowRankText(pub usize);
+
+#[derive(Component, Clone, Copy)]
+pub struct ScoreRowMainText(pub usize);
+
+#[derive(Component, Clone, Copy)]
+pub struct ScoreRowMetaText(pub usize);
+
+#[derive(Component)]
+pub struct ScoreEmptyText;
+
+#[derive(Component)]
+pub struct PlayerNameFieldBox;
+
+#[derive(Component)]
+pub struct PlayerNameFieldText;
+
+#[derive(Component)]
+pub struct MatchRunScoreText;
 
 #[derive(Resource, Default)]
 pub struct RepositoryActiveTab(pub RepoTab);
@@ -542,6 +591,12 @@ pub struct WeaponBadgeText;
 
 #[derive(Component)]
 pub struct HudBottomActions;
+
+#[derive(Component)]
+pub struct RescueCarButton;
+
+#[derive(Component)]
+pub struct RescueCarButtonText;
 
 #[derive(Component)]
 pub struct ShieldButton;

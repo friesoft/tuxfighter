@@ -60,6 +60,8 @@ pub struct PlayerInputState {
     pub throw_bomb_target: Option<Vec2>,
     /// One-shot trigger to auto-throw a Fork-Bomb at the densest enemy cluster.
     pub throw_bomb_auto: bool,
+    /// One-shot trigger to sideline and rescue an in-lane civilian car.
+    pub rescue_car: bool,
 }
 
 /// Unlockable Package Manager Launchers with distinct firing profiles.
@@ -530,6 +532,7 @@ pub struct MatchStats {
     pub friendly_spawned: u32,
     pub enemies_defeated: u32,
     pub cves_neutralized: u32,
+    pub civilians_rescued: u32,
     pub relays_captured: u32,
     pub crates_opened: u32,
     pub peak_friendly_swarm: u32,
@@ -670,6 +673,11 @@ pub enum SimFeedback {
     },
     BoltOverclocked {
         pos: Vec2,
+    },
+    CivilianCarRescued {
+        pos: Vec2,
+        passengers: u8,
+        commits: u32,
     },
 }
 

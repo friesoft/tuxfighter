@@ -15,7 +15,9 @@ pub use assets::*;
 pub use gltf_assets::{
     CachedAnimGraphs, GltfModelLibrary, is_flying_unit, setup_gltf_model_library,
 };
-pub use hazards::{attach_and_sync_fun_visuals, sync_tux_commander_and_hats};
+pub use hazards::{
+    attach_and_sync_civilian_car_visuals, attach_and_sync_fun_visuals, sync_tux_commander_and_hats,
+};
 pub use showroom_stage::{ShowroomModelRoot, ShowroomStageRoot, sync_enemy_showroom_stage};
 pub use units::{
     attach_and_sync_fork_bomb_visuals, attach_pickup_visuals, attach_projectile_visuals,

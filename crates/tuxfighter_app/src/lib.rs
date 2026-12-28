@@ -69,6 +69,10 @@ impl Plugin for TuxFighterAppPlugin {
             .init_resource::<AchievementToastQueue>()
             .init_resource::<CameraShake>()
             .init_resource::<ui::MenuScrollMomentum>()
+            .init_resource::<ui::ScoreBoardView>()
+            .init_resource::<ui::NameInputState>()
+            .init_resource::<ui::LastRecordedRun>()
+            .init_resource::<ui::NewGameConfirmState>()
             .init_resource::<render::CachedAnimGraphs>()
             .add_systems(
                 Startup,
@@ -89,7 +93,7 @@ impl Plugin for TuxFighterAppPlugin {
             )
             .add_systems(
                 OnEnter(MatchState::KernelPanic),
-                audio::play_match_end_audio,
+                (record_loss_history, audio::play_match_end_audio),
             )
             .add_systems(
                 Update,
@@ -104,6 +108,7 @@ impl Plugin for TuxFighterAppPlugin {
                     render::attach_projectile_visuals,
                     render::attach_pickup_visuals,
                     render::attach_and_sync_fun_visuals,
+                    render::attach_and_sync_civilian_car_visuals,
                     render::attach_and_sync_fork_bomb_visuals,
                 ),
             )
@@ -163,11 +168,14 @@ impl Plugin for TuxFighterAppPlugin {
                     ui::update_showcase_popup,
                     ui::update_perk_draft_and_fun_ui,
                     ui::update_showroom_ui,
+                    ui::update_rescue_button,
                     ui::update_fork_bomb_button,
                     ui::update_shield_button,
                     ui::update_ultimate_button,
                     ui::update_repository_drawer,
                     ui::handle_menu_scrolling,
+                    ui::handle_player_name_input,
+                    ui::sync_visual_scores_tab,
                     ui::sync_visual_upgrades_and_settings,
                     ui::sync_visual_heroes_and_cosmetics,
                     ui::sync_visual_achievements_hall,
@@ -196,8 +204,18 @@ fn handle_back_navigation(
     mut showcase: ResMut<ShowcasePause>,
     mut repo_open: ResMut<RepositoryMenuOpen>,
     mut active_tab: ResMut<RepositoryActiveTab>,
+    mut name_input: ResMut<ui::NameInputState>,
     mut queue: ResMut<StageActionQueue>,
 ) {
+    if name_input.editing {
+        if keys.just_pressed(KeyCode::Escape) {
+            name_input.editing = false;
+        }
+        let _ = settings::take_platform_back_pressed();
+        settings::set_at_root_title(false);
+        return;
+    }
+
     let gamepad_back = gamepads
         .iter()
         .any(|gp| gp.just_pressed(GamepadButton::East));
@@ -287,11 +305,34 @@ fn award_victory_progression(
     catalog: Res<CampaignCatalog>,
     loadout: Res<HeroLoadout>,
     season: Res<ActiveSeason>,
+    tutorial: Res<TutorialState>,
     mut endless: ResMut<EndlessRunState>,
     mut profile: ResMut<SaveProfile>,
+    mut last_run: ResMut<ui::LastRecordedRun>,
     mut toasts: ResMut<AchievementToastQueue>,
 ) {
     profile.total_commits = profile.total_commits.saturating_add(stats.commits_earned);
+
+    if !tutorial.active {
+        let (timestamp, unix_secs) = settings::current_timestamp_ymd_hm();
+        let entry = save::RunHistoryEntry {
+            player_name: profile.player_name.clone(),
+            victory: true,
+            stage_index: stats.level_index.max(1),
+            stage_name: stats.stage_name.clone(),
+            endless: endless.active,
+            daily: endless.daily_mode,
+            score: save::compute_run_score(&stats, true, endless.active),
+            stars: stats.stars_earned.clamp(1, 3),
+            enemies_defeated: stats.enemies_defeated,
+            commits_earned: stats.commits_earned,
+            duration_secs: stats.elapsed_secs.round().max(0.0) as u32,
+            timestamp,
+            unix_secs,
+        };
+        let idx = profile.record_run(entry);
+        last_run.0 = Some(idx);
+    }
 
     if endless.active {
         if stats.level_index > profile.highest_endless_stage {
@@ -327,11 +368,43 @@ fn award_victory_progression(
     save_profile(&profile);
 }
 
+fn record_loss_history(
+    stats: Res<MatchStats>,
+    endless: Res<EndlessRunState>,
+    tutorial: Res<TutorialState>,
+    mut profile: ResMut<SaveProfile>,
+    mut last_run: ResMut<ui::LastRecordedRun>,
+) {
+    if tutorial.active {
+        return;
+    }
+    let (timestamp, unix_secs) = settings::current_timestamp_ymd_hm();
+    let entry = save::RunHistoryEntry {
+        player_name: profile.player_name.clone(),
+        victory: false,
+        stage_index: stats.level_index.max(1),
+        stage_name: stats.stage_name.clone(),
+        endless: endless.active,
+        daily: endless.daily_mode,
+        score: save::compute_run_score(&stats, false, endless.active),
+        stars: 0,
+        enemies_defeated: stats.enemies_defeated,
+        commits_earned: stats.commits_earned,
+        duration_secs: stats.elapsed_secs.round().max(0.0) as u32,
+        timestamp,
+        unix_secs,
+    };
+    let idx = profile.record_run(entry);
+    last_run.0 = Some(idx);
+    save_profile(&profile);
+}
+
 #[derive(bevy::ecs::system::SystemParam)]
 struct StageSpawnRes<'w> {
     catalog: Res<'w, CampaignCatalog>,
     season: Res<'w, ActiveSeason>,
-    upgrades: Res<'w, RepositoryUpgrades>,
+    upgrades: ResMut<'w, RepositoryUpgrades>,
+    loadout: ResMut<'w, HeroLoadout>,
     config: Res<'w, SimConfig>,
     garrison: ResMut<'w, DefenseGarrison>,
     director: ResMut<'w, WaveDirector>,
@@ -343,6 +416,8 @@ struct StageSpawnRes<'w> {
     endless: ResMut<'w, EndlessRunState>,
     stats: ResMut<'w, MatchStats>,
     powerups: ResMut<'w, ActivePowerUps>,
+    last_run: ResMut<'w, ui::LastRecordedRun>,
+    new_game_confirm: ResMut<'w, ui::NewGameConfirmState>,
 }
 
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
@@ -353,6 +428,7 @@ fn handle_stage_and_menu_actions(
     mut repo_open: ResMut<RepositoryMenuOpen>,
     intro_open: Res<IntroModalOpen>,
     wheel: Res<DistroWheelModal>,
+    name_input: Res<ui::NameInputState>,
     mut active_tab: ResMut<RepositoryActiveTab>,
     mut profile: ResMut<SaveProfile>,
     state: Res<State<MatchState>>,
@@ -384,13 +460,15 @@ fn handle_stage_and_menu_actions(
                 With<tuxfighter_sim::components::ThrownForkBomb>,
                 With<render::ForkBombTargetRing>,
                 With<tuxfighter_sim::components::EnemyProjectile>,
+                With<tuxfighter_sim::components::CivilianCar>,
             )>,
         )>,
     >,
 ) {
     let catalog = &spawn_res.catalog;
     let season = &spawn_res.season;
-    let upgrades = &spawn_res.upgrades;
+    let upgrades = &mut spawn_res.upgrades;
+    let loadout = &mut spawn_res.loadout;
     let config = &spawn_res.config;
     let garrison = &mut spawn_res.garrison;
     let director = &mut spawn_res.director;
@@ -402,6 +480,8 @@ fn handle_stage_and_menu_actions(
     let endless = &mut spawn_res.endless;
     let stats = &mut spawn_res.stats;
     let powerups = &mut spawn_res.powerups;
+    let last_run = &mut spawn_res.last_run;
+    let new_game_confirm = &mut spawn_res.new_game_confirm;
 
     if queue.return_to_title
         || queue.restart_current
@@ -409,9 +489,49 @@ fn handle_stage_and_menu_actions(
         || queue.start_endless
         || queue.start_daily
         || queue.start_tutorial
+        || queue.start_new_game
     {
         perks.reset();
         perk_draft.close();
+        last_run.0 = None;
+    }
+
+    // Fresh New Game reset (preserves settings, player name, achievements, daily records, and run history).
+    if queue.start_new_game {
+        queue.start_new_game = false;
+        new_game_confirm.0 = false;
+        last_run.0 = None;
+        profile.reset_campaign_for_new_game();
+        **upgrades = profile.upgrades.clone();
+        **loadout = HeroLoadout {
+            primary: profile.primary_hero,
+            partner: profile.partner_hero,
+            unlocked_heroes: profile.unlocked_heroes.clone(),
+        };
+        save_profile(&profile);
+        repo_open.0 = false;
+        active_tab.0 = RepoTab::Upgrades;
+        showcase.dismiss();
+        tutorial.stop();
+        juice.reset();
+        for entity in &cleanup_q {
+            commands.entity(entity).despawn();
+        }
+        endless.reset_campaign(1);
+        let level = catalog.stage(0);
+        spawn_level(
+            &mut commands,
+            1,
+            level,
+            config,
+            upgrades,
+            garrison,
+            director,
+            stats,
+            powerups,
+        );
+        next_state.set(MatchState::Playing);
+        return;
     }
 
     // Tutorial completion or SKIP -> mark intro_seen and launch Stage 1 cleanly!
@@ -485,15 +605,16 @@ fn handle_stage_and_menu_actions(
     // Start playing from the Title screen when tapping PLAY or pressing Enter/Space!
     // On a player's very first run (!profile.intro_seen), launches the 45s interactive Warm-Up
     // automatically so anyone can learn by playing in seconds (with a 1-tap SKIP button)!
+    let start_hotkey = !name_input.editing
+        && (keys.just_pressed(KeyCode::Enter) || keys.just_pressed(KeyCode::Space));
     if *state.get() == MatchState::Title
         && !repo_open.0
         && !intro_open.0
         && !wheel.open
-        && (queue.start_match
-            || keys.just_pressed(KeyCode::Enter)
-            || keys.just_pressed(KeyCode::Space))
+        && (queue.start_match || start_hotkey)
     {
         queue.start_match = false;
+        last_run.0 = None;
         juice.reset();
         for entity in &cleanup_q {
             commands.entity(entity).despawn();
@@ -533,7 +654,8 @@ fn handle_stage_and_menu_actions(
     }
     queue.start_match = false;
 
-    if keys.just_pressed(KeyCode::Tab) || queue.toggle_repository {
+    let toggle_repo_key = !name_input.editing && keys.just_pressed(KeyCode::Tab);
+    if toggle_repo_key || queue.toggle_repository {
         queue.toggle_repository = false;
         repo_open.0 = !repo_open.0;
         if !repo_open.0 {
@@ -569,10 +691,10 @@ fn handle_stage_and_menu_actions(
         spawn_endless_now = true;
     }
 
-    if queue.restart_current
-        || (keys.just_pressed(KeyCode::KeyR)
-            && !matches!(*state.get(), MatchState::Playing | MatchState::Title))
-    {
+    let restart_hotkey = !name_input.editing
+        && keys.just_pressed(KeyCode::KeyR)
+        && !matches!(*state.get(), MatchState::Playing | MatchState::Title);
+    if queue.restart_current || restart_hotkey {
         queue.restart_current = false;
         if endless.active {
             let daily = endless.daily_mode;

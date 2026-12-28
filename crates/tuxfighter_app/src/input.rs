@@ -21,6 +21,7 @@ pub struct InputModalGuards<'w> {
     intro_open: Res<'w, IntroModalOpen>,
     wheel_modal: Res<'w, DistroWheelModal>,
     showroom: Res<'w, ShowroomModal>,
+    name_input: Res<'w, crate::ui::NameInputState>,
 }
 
 impl<'w> InputModalGuards<'w> {
@@ -31,6 +32,7 @@ impl<'w> InputModalGuards<'w> {
             || self.intro_open.0
             || self.wheel_modal.open
             || self.showroom.open
+            || self.name_input.editing
     }
 }
 
@@ -55,8 +57,10 @@ pub fn gather_player_input(
     mut tap_start: Local<Option<(Vec2, f32)>>,
     mut post_modal_grace: Local<f32>,
 ) {
+    let editing_name = guards.name_input.editing;
+
     // Quick keyboard shortcuts for testing/ergonomics on Desktop & Web.
-    if keys.just_pressed(KeyCode::KeyF) {
+    if !editing_name && keys.just_pressed(KeyCode::KeyF) {
         settings.frame_rate_mode = settings.frame_rate_mode.next();
     }
 
@@ -93,7 +97,7 @@ pub fn gather_player_input(
         }
     }
 
-    if keys.just_pressed(KeyCode::KeyP) || gamepad_pause {
+    if (!editing_name && keys.just_pressed(KeyCode::KeyP)) || gamepad_pause {
         match *state.get() {
             MatchState::Playing => next_state.set(MatchState::Paused),
             MatchState::Paused => next_state.set(MatchState::Playing),
@@ -102,7 +106,7 @@ pub fn gather_player_input(
     }
 
     // Cycle Primary Hero (`H`) or Partner Team-Up (`T`) on the fly!
-    if keys.just_pressed(KeyCode::KeyH) {
+    if !editing_name && keys.just_pressed(KeyCode::KeyH) {
         let idx = HeroId::ALL
             .iter()
             .position(|&h| h == loadout.primary)
@@ -113,7 +117,7 @@ pub fn gather_player_input(
             loadout.partner = Some(HeroId::ALL[(idx + 2) % HeroId::ALL.len()]);
         }
     }
-    if keys.just_pressed(KeyCode::KeyT) {
+    if !editing_name && keys.just_pressed(KeyCode::KeyT) {
         let current = loadout.partner.unwrap_or(HeroId::CuteTux);
         let idx = HeroId::ALL.iter().position(|&h| h == current).unwrap_or(0);
         let mut next = HeroId::ALL[(idx + 1) % HeroId::ALL.len()];
@@ -125,11 +129,13 @@ pub fn gather_player_input(
 
     // Horizontal keyboard + analog gamepad axis.
     let mut axis = gamepad_axis;
-    if keys.pressed(KeyCode::KeyA) || keys.pressed(KeyCode::ArrowLeft) {
-        axis -= 1.0;
-    }
-    if keys.pressed(KeyCode::KeyD) || keys.pressed(KeyCode::ArrowRight) {
-        axis += 1.0;
+    if !editing_name {
+        if keys.pressed(KeyCode::KeyA) || keys.pressed(KeyCode::ArrowLeft) {
+            axis -= 1.0;
+        }
+        if keys.pressed(KeyCode::KeyD) || keys.pressed(KeyCode::ArrowRight) {
+            axis += 1.0;
+        }
     }
     input.move_axis = axis.clamp(-1.0, 1.0);
 
@@ -268,6 +274,10 @@ pub fn gather_player_input(
             || keys.just_pressed(KeyCode::ArrowUp))
     {
         input.throw_bomb_auto = true;
+    }
+
+    if active_gameplay && keys.just_pressed(KeyCode::KeyC) {
+        input.rescue_car = true;
     }
 }
 

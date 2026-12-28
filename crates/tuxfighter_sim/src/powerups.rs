@@ -745,3 +745,122 @@ fn roll_midrun_weapon(rng: &mut rand_chacha::ChaCha8Rng, current: WeaponKind) ->
     }
     WeaponKind::GrepTriSpread
 }
+
+/// Spawns periodic civilian cars in active road lanes and handles the dedicated rescue button
+/// that safely sidelines them to the road shoulder for bonus Coins, Ultimate charge, and a Tux.
+#[allow(clippy::too_many_arguments)]
+pub fn step_civilian_cars(
+    mut commands: Commands,
+    time: Res<Time<Fixed>>,
+    config: Res<SimConfig>,
+    tutorial: Res<crate::components::TutorialState>,
+    mut input: ResMut<crate::components::PlayerInputState>,
+    mut rng: ResMut<SimRng>,
+    mut director: ResMut<crate::components::CivilianCarDirector>,
+    mut garrison: ResMut<DefenseGarrison>,
+    mut launcher_q: Query<&mut crate::components::PlayerLauncher>,
+    mut stats: ResMut<MatchStats>,
+    mut cars_q: Query<(
+        Entity,
+        &mut crate::components::CivilianCar,
+        &mut SimPosition,
+        &mut crate::components::SimVelocity,
+    )>,
+    mut feedback: MessageWriter<SimFeedback>,
+) {
+    let dt = time.delta_secs();
+    if stats.elapsed_secs + 0.25 < director.last_elapsed || stats.elapsed_secs < 0.05 {
+        director.spawn_timer = 10.0;
+    }
+    director.last_elapsed = stats.elapsed_secs;
+
+    if tutorial.active {
+        input.rescue_car = false;
+        return;
+    }
+
+    if input.rescue_car {
+        input.rescue_car = false;
+        let mut target: Option<(Entity, f32)> = None;
+        for (ent, car, pos, _) in &cars_q {
+            if car.rescuing {
+                continue;
+            }
+            if target.is_none_or(|(_, best_y)| pos.current.y > best_y) {
+                target = Some((ent, pos.current.y));
+            }
+        }
+        if let Some((ent, _)) = target
+            && let Ok((_, mut car, pos, _)) = cars_q.get_mut(ent)
+        {
+            car.rescuing = true;
+            car.sideline_side = if pos.current.x < 0.0 { -1.0 } else { 1.0 };
+            car.steer_progress = 0.0;
+            let commits = 25 + u32::from(car.passengers) * 10;
+            stats.commits_earned = stats.commits_earned.saturating_add(commits);
+            stats.civilians_rescued = stats
+                .civilians_rescued
+                .saturating_add(u32::from(car.passengers));
+            if let Ok(mut launcher) = launcher_q.single_mut() {
+                launcher.ultimate_charge =
+                    (launcher.ultimate_charge + 18.0).min(launcher.ultimate_max);
+            }
+            if garrison.active_count < garrison.max_slots {
+                garrison.active_count += 1;
+            }
+            feedback.write(SimFeedback::CivilianCarRescued {
+                pos: pos.current,
+                passengers: car.passengers,
+                commits,
+            });
+        }
+    }
+
+    let mut has_active_lane_car = false;
+    for (ent, mut car, mut pos, mut vel) in &mut cars_q {
+        pos.snapshot();
+        car.hit_flash = (car.hit_flash - dt).max(0.0);
+        if car.rescuing {
+            car.steer_progress = (car.steer_progress + dt * 1.45).min(1.0);
+            let target_x = car.sideline_side * (config.lane_half_width + 3.0);
+            let vx = ((target_x - pos.current.x) * 4.5).clamp(-13.5, 13.5);
+            let vz = car.speed_z + 5.5;
+            vel.0 = Vec2::new(vx, vz);
+            pos.current += vel.0 * dt;
+        } else {
+            has_active_lane_car = true;
+            vel.0 = Vec2::new(0.0, car.speed_z);
+            pos.current += vel.0 * dt;
+        }
+
+        if pos.current.y > config.player_z + 4.5 {
+            commands.entity(ent).despawn();
+        }
+    }
+
+    if !has_active_lane_car {
+        director.spawn_timer -= dt;
+        if director.spawn_timer <= 0.0 {
+            director.spawn_timer = 15.0 + rng.0.random_range(0.0..6.0);
+            let max_lane_x = (config.lane_half_width - 2.0).max(1.0);
+            let lane_options = [-3.6_f32, 0.0_f32, 3.6_f32];
+            let lane_x = lane_options[rng.0.random_range(0..lane_options.len())]
+                .clamp(-max_lane_x, max_lane_x);
+            let passengers = rng.0.random_range(1_u8..=3_u8);
+            commands.spawn((
+                crate::components::CivilianCar {
+                    half_extents: Vec2::new(1.15, 2.05),
+                    speed_z: 4.5,
+                    rescuing: false,
+                    sideline_side: 1.0,
+                    steer_progress: 0.0,
+                    passengers,
+                    blocked_shots: 0,
+                    hit_flash: 0.0,
+                },
+                SimPosition::new(Vec2::new(lane_x, config.enemy_base_z + 1.5)),
+                crate::components::SimVelocity(Vec2::new(0.0, 4.5)),
+            ));
+        }
+    }
+}

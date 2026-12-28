@@ -1437,3 +1437,156 @@ fn stage_weapons_tracks_dedups_and_resets_and_simultaneous_fork_bombs_do_not_pan
         "stage_weapons must start empty on a fresh stage"
     );
 }
+
+#[test]
+fn civilian_car_blocks_both_teams_shots_and_rescue_sidelines_it() {
+    use crate::components::{CivilianCar, EnemyAttackKind, EnemyProjectile};
+
+    let mut app = test_app();
+    let config = app.world().resource::<SimConfig>().clone();
+    app.world_mut().spawn(PlayerLauncher::default());
+    app.world_mut()
+        .resource_mut::<DefenseGarrison>()
+        .active_count = 4;
+
+    let car = app
+        .world_mut()
+        .spawn((
+            CivilianCar {
+                half_extents: Vec2::new(1.15, 2.05),
+                speed_z: 0.0,
+                rescuing: false,
+                sideline_side: 1.0,
+                steer_progress: 0.0,
+                passengers: 2,
+                blocked_shots: 0,
+                hit_flash: 0.0,
+            },
+            SimPosition::new(Vec2::new(0.0, 2.0)),
+            SimVelocity(Vec2::ZERO),
+        ))
+        .id();
+
+    let enemy = app
+        .world_mut()
+        .spawn((
+            SwarmUnit::spawn_stats(Team::Enemy, UnitKind::KernelOgre, false, 0.0),
+            SimPosition::new(Vec2::new(0.0, -2.0)),
+            SimVelocity(Vec2::ZERO),
+        ))
+        .id();
+    let enemy_start_hp = app.world().get::<SwarmUnit>(enemy).unwrap().hp;
+
+    // 1. Player shot traveling toward enemy is BLOCKED by the civilian car.
+    app.world_mut().spawn((
+        Projectile {
+            weapon: WeaponKind::ShPeaShooter,
+            damage: 30.0,
+            radius: 0.28,
+            speed: 32.0,
+            hardened: false,
+            memory_safe: false,
+            giant: false,
+            ferris_bolt: false,
+            pierce_left: 0,
+            splash_radius: 0.0,
+            hit_entities: Vec::new(),
+            lifetime: 1.0,
+            from_teamup: false,
+            bounces_left: 0,
+            cryo: false,
+            chain_lightning: false,
+            overdrive_rainbow: false,
+            overclocked: false,
+        },
+        SimPosition::new(Vec2::new(0.0, 4.2)),
+        SimVelocity(Vec2::new(0.0, -32.0)),
+    ));
+    step_fixed(&mut app);
+
+    assert!(
+        app.world().get::<CivilianCar>(car).unwrap().blocked_shots >= 1,
+        "Civilian car must absorb and count blocked player shots"
+    );
+    assert_eq!(
+        app.world().get::<SwarmUnit>(enemy).unwrap().hp,
+        enemy_start_hp,
+        "Civilian car must protect enemies behind it from player shots"
+    );
+
+    // 2. Enemy shot traveling toward the player's squad is also BLOCKED by the civilian car.
+    let ebolt = app
+        .world_mut()
+        .spawn((
+            EnemyProjectile {
+                radius: 0.3,
+                lifetime: 2.0,
+                is_boss_shot: false,
+                attack_kind: EnemyAttackKind::DroneLaser,
+                shield_breaker: false,
+            },
+            SimPosition::new(Vec2::new(0.0, -0.1)),
+            SimVelocity(Vec2::new(0.0, 18.0)),
+        ))
+        .id();
+    step_fixed(&mut app);
+
+    assert!(
+        app.world().get_entity(ebolt).is_err(),
+        "Enemy bolt hitting the civilian car must despawn"
+    );
+    assert_eq!(
+        app.world().resource::<DefenseGarrison>().active_count,
+        4,
+        "Civilian car must protect the player's squad from blocked enemy shots"
+    );
+
+    // 3. Dedicated rescue trigger sidelines the car and awards Coins, Ultimate charge & rescued count.
+    let before_commits = app.world().resource::<MatchStats>().commits_earned;
+    app.world_mut()
+        .resource_mut::<crate::components::PlayerInputState>()
+        .rescue_car = true;
+    step_fixed(&mut app);
+
+    let car_after = app.world().get::<CivilianCar>(car).unwrap();
+    assert!(car_after.rescuing, "Rescue input must sideline the car");
+    assert_eq!(app.world().resource::<MatchStats>().civilians_rescued, 2);
+    assert!(
+        app.world().resource::<MatchStats>().commits_earned >= before_commits + 25,
+        "Rescuing civilians must grant bonus Coins"
+    );
+    assert_eq!(app.world().resource::<DefenseGarrison>().active_count, 5);
+
+    // 4. While rescuing, player shots pass cleanly through to hit the enemy.
+    app.world_mut().spawn((
+        Projectile {
+            weapon: WeaponKind::ShPeaShooter,
+            damage: 30.0,
+            radius: 0.28,
+            speed: 32.0,
+            hardened: false,
+            memory_safe: false,
+            giant: false,
+            ferris_bolt: false,
+            pierce_left: 0,
+            splash_radius: 0.0,
+            hit_entities: Vec::new(),
+            lifetime: 1.0,
+            from_teamup: false,
+            bounces_left: 0,
+            cryo: false,
+            chain_lightning: false,
+            overdrive_rainbow: false,
+            overclocked: false,
+        },
+        SimPosition::new(Vec2::new(0.0, -1.5)),
+        SimVelocity(Vec2::new(0.0, -32.0)),
+    ));
+    let _ = config;
+    step_fixed(&mut app);
+
+    assert!(
+        app.world().get::<SwarmUnit>(enemy).unwrap().hp < enemy_start_hp,
+        "Once sidelined/rescuing, the car must no longer block player shots"
+    );
+}

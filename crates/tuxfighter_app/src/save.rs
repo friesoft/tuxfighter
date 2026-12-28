@@ -649,6 +649,50 @@ pub fn enemy_showroom_info(kind: UnitKind) -> EnemyShowroomInfo {
     }
 }
 
+pub const MAX_RUN_HISTORY: usize = 100;
+pub const MAX_PLAYER_NAME_LEN: usize = 20;
+
+/// Recorded outcome of a single completed or lost run for the Ranking & Game History screen.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct RunHistoryEntry {
+    #[serde(default)]
+    pub player_name: String,
+    pub victory: bool,
+    pub stage_index: usize,
+    #[serde(default)]
+    pub stage_name: String,
+    #[serde(default)]
+    pub endless: bool,
+    #[serde(default)]
+    pub daily: bool,
+    pub score: u32,
+    pub stars: u8,
+    pub enemies_defeated: u32,
+    pub commits_earned: u32,
+    pub duration_secs: u32,
+    pub timestamp: String,
+    #[serde(default)]
+    pub unix_secs: i64,
+}
+
+/// Deterministic run score combining combat performance, stars, stage depth, victory, and mode bonus.
+pub fn compute_run_score(
+    stats: &tuxfighter_sim::components::MatchStats,
+    victory: bool,
+    endless: bool,
+) -> u32 {
+    stats
+        .enemies_defeated
+        .saturating_mul(15)
+        .saturating_add(stats.cves_neutralized.saturating_mul(25))
+        .saturating_add(stats.civilians_rescued.saturating_mul(150))
+        .saturating_add(stats.commits_earned.saturating_mul(5))
+        .saturating_add(u32::from(stats.stars_earned).saturating_mul(350))
+        .saturating_add((stats.level_index as u32).saturating_mul(120))
+        .saturating_add(if victory { 600 } else { 0 })
+        .saturating_add(if endless { 250 } else { 0 })
+}
+
 #[derive(Resource, Debug, Clone, Serialize, Deserialize)]
 pub struct SaveProfile {
     pub schema_version: u32,
@@ -682,10 +726,76 @@ pub struct SaveProfile {
     pub encountered_enemies: Vec<UnitKind>,
     #[serde(default)]
     pub intro_seen: bool,
+    #[serde(default)]
+    pub player_name: String,
+    #[serde(default)]
+    pub run_history: Vec<RunHistoryEntry>,
     pub settings: AppSettings,
 }
 
 impl SaveProfile {
+    pub fn record_run(&mut self, entry: RunHistoryEntry) -> usize {
+        self.run_history.push(entry);
+        if self.run_history.len() > MAX_RUN_HISTORY {
+            let excess = self.run_history.len() - MAX_RUN_HISTORY;
+            self.run_history.drain(0..excess);
+        }
+        self.run_history.len() - 1
+    }
+
+    pub fn set_player_name(&mut self, name: &str, update_run_idx: Option<usize>) {
+        let clamped: String = name.chars().take(MAX_PLAYER_NAME_LEN).collect();
+        self.player_name = clamped.clone();
+        if let Some(idx) = update_run_idx
+            && let Some(entry) = self.run_history.get_mut(idx)
+        {
+            entry.player_name = clamped;
+        }
+    }
+
+    pub fn ranked_runs(&self, limit: usize) -> Vec<&RunHistoryEntry> {
+        let mut entries: Vec<&RunHistoryEntry> = self.run_history.iter().collect();
+        entries.sort_by(|a, b| {
+            b.score
+                .cmp(&a.score)
+                .then_with(|| b.victory.cmp(&a.victory))
+                .then_with(|| b.unix_secs.cmp(&a.unix_secs))
+        });
+        entries.truncate(limit);
+        entries
+    }
+
+    pub fn recent_runs(&self, limit: usize) -> Vec<&RunHistoryEntry> {
+        let mut entries: Vec<(usize, &RunHistoryEntry)> =
+            self.run_history.iter().enumerate().collect();
+        entries.sort_by(|(ia, a), (ib, b)| b.unix_secs.cmp(&a.unix_secs).then_with(|| ib.cmp(ia)));
+        entries.into_iter().take(limit).map(|(_, e)| e).collect()
+    }
+
+    /// Resets campaign progress for a fresh New Game while preserving settings, player name,
+    /// achievements, daily records, and full run history/rankings.
+    pub fn reset_campaign_for_new_game(&mut self) {
+        let preserved_difficulty = self.upgrades.difficulty;
+        self.total_commits = 0;
+        self.current_stage = 0;
+        self.highest_unlocked_stage = 0;
+        self.highest_endless_stage = 15;
+        self.stage_stars.clear();
+        self.unlocked_heroes = vec![HeroId::CuteTux, HeroId::Ferris];
+        self.primary_hero = HeroId::CuteTux;
+        self.partner_hero = Some(HeroId::Ferris);
+        self.active_scarf = TuxScarfStyle::CyberCyan;
+        self.active_hat = TuxHatStyle::None;
+        self.unlocked_hats.clear();
+        self.lifetime_enemies_defeated = 0;
+        self.encountered_enemies.clear();
+        self.intro_seen = true;
+        self.upgrades = RepositoryUpgrades {
+            difficulty: preserved_difficulty,
+            ..RepositoryUpgrades::default()
+        };
+    }
+
     pub fn record_enemy_encounter(&mut self, kind: UnitKind) -> bool {
         if SHOWROOM_ENEMIES.contains(&kind) && !self.encountered_enemies.contains(&kind) {
             self.encountered_enemies.push(kind);
@@ -816,6 +926,8 @@ impl Default for SaveProfile {
             lifetime_enemies_defeated: 0,
             encountered_enemies: Vec::new(),
             intro_seen: false,
+            player_name: String::new(),
+            run_history: Vec::new(),
             settings: AppSettings::default(),
         }
     }
@@ -1109,5 +1221,125 @@ pub fn weapon_showroom_info(kind: tuxfighter_sim::components::WeaponKind) -> Wea
             accent: Color::srgb(1.0, 0.34, 0.62),
             showroom_scale: 1.28,
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tuxfighter_sim::components::MatchStats;
+
+    fn sample_stats(level: usize, kills: u32, cves: u32, commits: u32, stars: u8) -> MatchStats {
+        MatchStats {
+            level_index: level,
+            stage_name: format!("Stage {level:02}"),
+            enemies_defeated: kills,
+            cves_neutralized: cves,
+            commits_earned: commits,
+            stars_earned: stars,
+            ..MatchStats::default()
+        }
+    }
+
+    #[test]
+    fn compute_run_score_rewards_victory_stars_and_endless() {
+        let loss_stats = sample_stats(2, 10, 1, 20, 0);
+        let win_stats = sample_stats(2, 10, 1, 20, 3);
+        let loss_score = compute_run_score(&loss_stats, false, false);
+        let win_score = compute_run_score(&win_stats, true, false);
+        let endless_score = compute_run_score(&win_stats, true, true);
+        assert_eq!(loss_score, 10 * 15 + 25 + 20 * 5 + 2 * 120);
+        assert_eq!(win_score, loss_score + 3 * 350 + 600);
+        assert_eq!(endless_score, win_score + 250);
+    }
+
+    #[test]
+    fn record_run_caps_history_and_sorts_ranked_and_recent() {
+        let mut profile = SaveProfile::default();
+        for i in 0..(MAX_RUN_HISTORY + 5) {
+            profile.record_run(RunHistoryEntry {
+                player_name: format!("P{i}"),
+                victory: i % 2 == 0,
+                stage_index: 1 + (i % 10),
+                stage_name: "Test".to_string(),
+                endless: false,
+                daily: false,
+                score: (i as u32) * 10,
+                stars: 1,
+                enemies_defeated: i as u32,
+                commits_earned: 5,
+                duration_secs: 60,
+                timestamp: format!("2026-12-27 12:{:02}", i % 60),
+                unix_secs: 1000 + i as i64,
+            });
+        }
+        assert_eq!(profile.run_history.len(), MAX_RUN_HISTORY);
+        let top = profile.ranked_runs(3);
+        assert_eq!(top.len(), 3);
+        assert!(top[0].score >= top[1].score && top[1].score >= top[2].score);
+        let recent = profile.recent_runs(2);
+        assert_eq!(recent[0].unix_secs, 1000 + (MAX_RUN_HISTORY + 4) as i64);
+        assert_eq!(recent[1].unix_secs, 1000 + (MAX_RUN_HISTORY + 3) as i64);
+    }
+
+    #[test]
+    fn reset_campaign_preserves_history_name_and_settings() {
+        let mut profile = SaveProfile {
+            total_commits: 999,
+            current_stage: 5,
+            highest_unlocked_stage: 6,
+            stage_stars: vec![3, 2, 1],
+            lifetime_enemies_defeated: 123,
+            ..SaveProfile::default()
+        };
+        profile.unlocked_heroes.push(HeroId::Konqi);
+        profile.upgrades.fire_rate_level = 4;
+        profile.settings.show_fps = true;
+        profile.set_player_name("Alice", None);
+        let idx = profile.record_run(RunHistoryEntry {
+            player_name: "Alice".to_string(),
+            victory: true,
+            stage_index: 5,
+            stage_name: "Optic Spine".to_string(),
+            endless: false,
+            daily: false,
+            score: 2400,
+            stars: 3,
+            enemies_defeated: 40,
+            commits_earned: 80,
+            duration_secs: 95,
+            timestamp: "2026-12-27 20:00 UTC".to_string(),
+            unix_secs: 1_798_401_600,
+        });
+        profile.set_player_name("Bob", Some(idx));
+        profile.reset_campaign_for_new_game();
+
+        assert_eq!(profile.total_commits, 0);
+        assert_eq!(profile.current_stage, 0);
+        assert_eq!(profile.highest_unlocked_stage, 0);
+        assert!(profile.stage_stars.is_empty());
+        assert_eq!(profile.lifetime_enemies_defeated, 0);
+        assert_eq!(profile.upgrades.fire_rate_level, 1);
+        assert_eq!(
+            profile.unlocked_heroes,
+            vec![HeroId::CuteTux, HeroId::Ferris]
+        );
+        assert!(profile.intro_seen);
+        assert!(profile.settings.show_fps);
+        assert_eq!(profile.player_name, "Bob");
+        assert_eq!(profile.run_history.len(), 1);
+        assert_eq!(profile.run_history[0].player_name, "Bob");
+    }
+
+    #[test]
+    fn old_save_json_defaults_player_name_and_run_history() {
+        let base = SaveProfile::default();
+        let mut val = serde_json::to_value(&base).expect("serialize profile");
+        let obj = val.as_object_mut().expect("object");
+        obj.remove("player_name");
+        obj.remove("run_history");
+        let parsed: SaveProfile = serde_json::from_value(val).expect("deserialize legacy");
+        assert!(parsed.player_name.is_empty());
+        assert!(parsed.run_history.is_empty());
     }
 }

@@ -476,6 +476,10 @@ pub fn step_enemy_projectiles(
     mut garrison: ResMut<DefenseGarrison>,
     launcher_q: Query<&PlayerLauncher>,
     mut bolts_q: Query<(Entity, &mut EnemyProjectile, &mut SimPosition, &SimVelocity)>,
+    mut cars_q: Query<
+        (&mut crate::components::CivilianCar, &SimPosition),
+        Without<EnemyProjectile>,
+    >,
     mut next_state: ResMut<NextState<MatchState>>,
     mut feedback: MessageWriter<SimFeedback>,
 ) {
@@ -493,6 +497,33 @@ pub fn step_enemy_projectiles(
 
         if bolt.lifetime <= 0.0 || pos.current.y > config.player_z + 2.5 {
             commands.entity(ent).despawn();
+            continue;
+        }
+
+        let mut blocked_by_car = false;
+        for (mut car, cpos) in &mut cars_q {
+            if car.rescuing {
+                continue;
+            }
+            if crate::combat::segment_aabb_hit(
+                pos.previous,
+                pos.current,
+                cpos.current,
+                car.half_extents,
+                bolt.radius,
+            ) {
+                car.hit_flash = 0.18;
+                car.blocked_shots = car.blocked_shots.saturating_add(1);
+                feedback.write(SimFeedback::ProjectileHit {
+                    pos: pos.current,
+                    positive: true,
+                });
+                commands.entity(ent).despawn();
+                blocked_by_car = true;
+                break;
+            }
+        }
+        if blocked_by_car {
             continue;
         }
 

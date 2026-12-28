@@ -44,13 +44,30 @@ pub fn resolve_combat_and_victory(
     mut projectiles_q: Query<(Entity, &mut Projectile, &SimPosition, &mut SimVelocity)>,
     mut units_q: Query<
         (Entity, &mut SwarmUnit, &mut SimPosition),
-        (Without<Projectile>, Without<LaneObstacle>),
+        (
+            Without<Projectile>,
+            Without<LaneObstacle>,
+            Without<crate::components::CivilianCar>,
+        ),
     >,
     mut obstacles_q: Query<
         (Entity, &mut LaneObstacle, &SimPosition),
         (
             Without<SwarmUnit>,
             Without<Projectile>,
+            Without<DefenderSentinel>,
+            Without<CaptureRelay>,
+            Without<EnemyBase>,
+            Without<Gate>,
+            Without<crate::components::CivilianCar>,
+        ),
+    >,
+    mut cars_q: Query<
+        (&mut crate::components::CivilianCar, &SimPosition),
+        (
+            Without<SwarmUnit>,
+            Without<Projectile>,
+            Without<LaneObstacle>,
             Without<DefenderSentinel>,
             Without<CaptureRelay>,
             Without<EnemyBase>,
@@ -155,6 +172,25 @@ pub fn resolve_combat_and_victory(
                 }
                 consumed = true;
                 break;
+            }
+        }
+
+        // 1.0b Check active in-lane `CivilianCar` — protects enemies behind it until rescued/sidelined!
+        if !consumed {
+            for (mut car, cpos) in &mut cars_q {
+                if car.rescuing {
+                    continue;
+                }
+                if segment_aabb_hit(p0, p1, cpos.current, car.half_extents, bolt.radius) {
+                    car.blocked_shots = car.blocked_shots.saturating_add(1);
+                    car.hit_flash = 0.14;
+                    feedback.write(SimFeedback::ProjectileHit {
+                        pos: Vec2::new(p1.x, cpos.current.y + car.half_extents.y),
+                        positive: false,
+                    });
+                    consumed = true;
+                    break;
+                }
             }
         }
 

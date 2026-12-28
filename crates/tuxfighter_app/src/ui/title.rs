@@ -331,33 +331,83 @@ pub(crate) fn spawn_title_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                         });
                     });
 
-                    // Row 4: Compact HOW TO PLAY button (Warm-Up now lives neatly inside How To Play)
-                    col.spawn((
-                        super::sliced_chrome(ui_assets.chrome_card_frame.clone(), 22.0),
-                        Node {
-                            width: Val::Percent(100.0),
-                            height: Val::Px(46.0),
-                            padding: UiRect::axes(Val::Px(18.0), Val::Px(10.0)),
-                            justify_content: JustifyContent::Center,
-                            align_items: AlignItems::Center,
-                            ..default()
-                        },
-                    ))
-                    .observe(
-                        |_click: On<PointerClick>, mut intro: ResMut<IntroModalOpen>| {
-                            intro.0 = true;
-                        },
-                    )
-                    .with_children(|btn| {
-                        btn.spawn((
-                            LocalizedLabel(UiKey::HowToPlayBtn),
-                            Text::new("HOW TO PLAY"),
-                            TextFont {
-                                font_size: FontSize::Px(13.0),
+                    // Row 4: Compact RANKING + HOW TO PLAY buttons (preserves PLAY dead-center at y = 0.48)
+                    col.spawn(Node {
+                        width: Val::Percent(100.0),
+                        column_gap: Val::Px(10.0),
+                        ..default()
+                    })
+                    .with_children(|row| {
+                        row.spawn((
+                            super::sliced_chrome(ui_assets.chrome_card_frame.clone(), 22.0),
+                            Node {
+                                flex_grow: 1.0,
+                                flex_basis: Val::Px(0.0),
+                                height: Val::Px(46.0),
+                                padding: UiRect::axes(Val::Px(12.0), Val::Px(10.0)),
+                                justify_content: JustifyContent::Center,
+                                align_items: AlignItems::Center,
+                                column_gap: Val::Px(6.0),
                                 ..default()
                             },
-                            TextColor(Color::srgb(0.92, 0.94, 0.98)),
-                        ));
+                        ))
+                        .observe(
+                            |_click: On<PointerClick>,
+                             mut active_tab: ResMut<RepositoryActiveTab>,
+                             mut repo_open: ResMut<RepositoryMenuOpen>| {
+                                active_tab.0 = RepoTab::Scores;
+                                repo_open.0 = true;
+                            },
+                        )
+                        .with_children(|btn| {
+                            btn.spawn((
+                                ImageNode::new(ui_assets.icon_star.clone()),
+                                Node {
+                                    width: Val::Px(15.0),
+                                    height: Val::Px(15.0),
+                                    flex_shrink: 0.0,
+                                    ..default()
+                                },
+                            ));
+                            btn.spawn((
+                                LocalizedLabel(UiKey::TabScores),
+                                Text::new("RANKING"),
+                                TextFont {
+                                    font_size: FontSize::Px(12.0),
+                                    ..default()
+                                },
+                                TextColor(Color::srgb(1.0, 0.90, 0.44)),
+                            ));
+                        });
+
+                        row.spawn((
+                            super::sliced_chrome(ui_assets.chrome_card_frame.clone(), 22.0),
+                            Node {
+                                flex_grow: 1.0,
+                                flex_basis: Val::Px(0.0),
+                                height: Val::Px(46.0),
+                                padding: UiRect::axes(Val::Px(12.0), Val::Px(10.0)),
+                                justify_content: JustifyContent::Center,
+                                align_items: AlignItems::Center,
+                                ..default()
+                            },
+                        ))
+                        .observe(
+                            |_click: On<PointerClick>, mut intro: ResMut<IntroModalOpen>| {
+                                intro.0 = true;
+                            },
+                        )
+                        .with_children(|btn| {
+                            btn.spawn((
+                                LocalizedLabel(UiKey::HowToPlayBtn),
+                                Text::new("HOW TO PLAY"),
+                                TextFont {
+                                    font_size: FontSize::Px(12.0),
+                                    ..default()
+                                },
+                                TextColor(Color::srgb(0.92, 0.94, 0.98)),
+                            ));
+                        });
                     });
                 });
         });

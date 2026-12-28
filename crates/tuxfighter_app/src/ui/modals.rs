@@ -11,11 +11,12 @@ use super::{
     AchievementToastBox, AchievementToastText, DistroWheelGraphic, DistroWheelModal,
     DistroWheelOverlay, DistroWheelResultText, DraftModuleBtnText, DraftModuleIcon, DraftModuleRow,
     EditorPathBonusText, EditorPathBtn, IntroBodyText, IntroModalOpen, IntroOverlay,
-    LocalizedLabel, MatchCoinsText, MatchKillsText, MatchOverlay, MatchOverlayTitle,
-    MatchStatsSummaryBar, MatchTeamUpDmgText, MatchTeamUpKillsText, MatchTeamUpPill,
-    NextStageButton, NextStageButtonText, PerkCardDescText, PerkCardIcon, PerkCardSlot,
-    PerkCardTitleText, PerkDraftHeaderText, PerkDraftOverlay, RepositoryMenuOpen,
-    ShowcaseBadgeText, ShowcaseCard, ShowcaseContinueText, ShowcaseDescText,
+    LastRecordedRun, LocalizedLabel, MatchCoinsText, MatchKillsText, MatchOverlay,
+    MatchOverlayTitle, MatchRunScoreText, MatchStatsSummaryBar, MatchTeamUpDmgText,
+    MatchTeamUpKillsText, MatchTeamUpPill, NameInputState, NextStageButton, NextStageButtonText,
+    PerkCardDescText, PerkCardIcon, PerkCardSlot, PerkCardTitleText, PerkDraftHeaderText,
+    PerkDraftOverlay, PlayerNameFieldBox, PlayerNameFieldText, RepoTab, RepositoryActiveTab,
+    RepositoryMenuOpen, ShowcaseBadgeText, ShowcaseCard, ShowcaseContinueText, ShowcaseDescText,
     ShowcaseInspectBtnText, ShowcaseOverlay, ShowcasePortraitImage, ShowcaseRolePill,
     ShowcaseRoleText, ShowcaseTitleText, ShowroomModal, ShowroomMode, StageActionQueue,
     StageMiniEnemyCard, StageMiniEnemyName, StageMiniEnemyPortrait, StageMiniShowroomBox,
@@ -26,7 +27,9 @@ use super::{
 };
 use crate::achievements::AchievementToastQueue;
 use crate::i18n::{ActiveLanguage, UiKey, tr, tr_kernel_module_desc, tr_stage_debrief};
-use crate::save::{SaveProfile, enemy_showroom_info, save_profile, weapon_showroom_info};
+use crate::save::{
+    SaveProfile, compute_run_score, enemy_showroom_info, save_profile, weapon_showroom_info,
+};
 
 pub(crate) fn spawn_perk_draft_overlay(commands: &mut Commands, ui_assets: &UiAssets) {
     // Between-wave visual Perk Draft modal (3 to 5 cards scaling with campaign stage!).
@@ -617,6 +620,118 @@ pub(crate) fn spawn_match_overlay(commands: &mut Commands, ui_assets: &UiAssets)
                                         ..default()
                                     },
                                     TextColor(Color::srgb(1.0, 0.80, 0.44)),
+                                ));
+                            });
+                    });
+
+                    // Compact Score + Timestamp + optional Player Name + Ranking shortcut row
+                    bar.spawn(Node {
+                        flex_direction: FlexDirection::Row,
+                        flex_wrap: FlexWrap::Wrap,
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        column_gap: Val::Px(8.0),
+                        row_gap: Val::Px(8.0),
+                        ..default()
+                    })
+                    .with_children(|meta_row| {
+                        meta_row
+                            .spawn((
+                                super::sliced_chrome_axes(
+                                    ui_assets.chrome_pill_badge.clone(),
+                                    22.0,
+                                    12.0,
+                                ),
+                                Node {
+                                    padding: UiRect::axes(Val::Px(16.0), Val::Px(8.0)),
+                                    align_items: AlignItems::Center,
+                                    ..default()
+                                },
+                            ))
+                            .with_children(|p| {
+                                p.spawn((
+                                    MatchRunScoreText,
+                                    Text::new("SCORE: 0"),
+                                    TextFont {
+                                        font_size: FontSize::Px(13.0),
+                                        ..default()
+                                    },
+                                    TextColor(Color::srgb(0.96, 0.90, 0.44)),
+                                ));
+                            });
+
+                        meta_row
+                            .spawn((
+                                PlayerNameFieldBox,
+                                super::sliced_chrome_axes(
+                                    ui_assets.chrome_card_frame.clone(),
+                                    20.0,
+                                    12.0,
+                                ),
+                                Node {
+                                    min_width: Val::Px(190.0),
+                                    padding: UiRect::axes(Val::Px(16.0), Val::Px(8.0)),
+                                    align_items: AlignItems::Center,
+                                    ..default()
+                                },
+                            ))
+                            .observe(
+                                |_click: On<PointerClick>,
+                                 mut name_input: ResMut<NameInputState>| {
+                                    name_input.editing = !name_input.editing;
+                                },
+                            )
+                            .with_children(|field| {
+                                field.spawn((
+                                    PlayerNameFieldText,
+                                    Text::new("Name (optional): tap to edit"),
+                                    TextFont {
+                                        font_size: FontSize::Px(12.5),
+                                        ..default()
+                                    },
+                                    TextColor(Color::srgb(0.90, 0.95, 1.0)),
+                                ));
+                            });
+
+                        meta_row
+                            .spawn((
+                                super::sliced_chrome_axes(
+                                    ui_assets.chrome_btn_gold.clone(),
+                                    22.0,
+                                    14.0,
+                                ),
+                                Node {
+                                    padding: UiRect::axes(Val::Px(16.0), Val::Px(8.0)),
+                                    align_items: AlignItems::Center,
+                                    column_gap: Val::Px(5.0),
+                                    ..default()
+                                },
+                            ))
+                            .observe(
+                                |_click: On<PointerClick>,
+                                 mut active_tab: ResMut<RepositoryActiveTab>,
+                                 mut repo_open: ResMut<RepositoryMenuOpen>| {
+                                    active_tab.0 = RepoTab::Scores;
+                                    repo_open.0 = true;
+                                },
+                            )
+                            .with_children(|btn| {
+                                btn.spawn((
+                                    ImageNode::new(ui_assets.icon_star.clone()),
+                                    Node {
+                                        width: Val::Px(14.0),
+                                        height: Val::Px(14.0),
+                                        ..default()
+                                    },
+                                ));
+                                btn.spawn((
+                                    LocalizedLabel(UiKey::TabScores),
+                                    Text::new("RANKING"),
+                                    TextFont {
+                                        font_size: FontSize::Px(12.5),
+                                        ..default()
+                                    },
+                                    TextColor(Color::srgb(0.16, 0.08, 0.02)),
                                 ));
                             });
                     });
@@ -2193,15 +2308,23 @@ pub fn update_showcase_popup(
     }
 }
 
+#[derive(bevy::ecs::system::SystemParam)]
+pub struct DebriefRes<'w> {
+    state: Res<'w, State<MatchState>>,
+    stats: Res<'w, MatchStats>,
+    endless: Res<'w, EndlessRunState>,
+    profile: Res<'w, SaveProfile>,
+    last_run: Res<'w, LastRecordedRun>,
+    active_lang: Res<'w, ActiveLanguage>,
+    ui_assets: Res<'w, UiAssets>,
+    repo_open: Res<'w, RepositoryMenuOpen>,
+    showroom: Res<'w, ShowroomModal>,
+}
+
 /// Populates the post-stage visual stars/kills/coins/team-up summary bar and the Victory field notes box.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_victory_debrief(
-    state: Res<State<MatchState>>,
-    stats: Res<MatchStats>,
-    active_lang: Res<ActiveLanguage>,
-    ui_assets: Res<UiAssets>,
-    repo_open: Res<RepositoryMenuOpen>,
-    showroom: Res<ShowroomModal>,
+    res: DebriefRes,
     mut summary_bar_q: Query<
         &mut Node,
         (
@@ -2229,6 +2352,7 @@ pub fn update_victory_debrief(
             Without<MatchTeamUpDmgText>,
             Without<MatchTeamUpKillsText>,
             Without<VictoryDebriefText>,
+            Without<MatchRunScoreText>,
         ),
     >,
     mut coins_q: Query<
@@ -2239,6 +2363,7 @@ pub fn update_victory_debrief(
             Without<MatchTeamUpDmgText>,
             Without<MatchTeamUpKillsText>,
             Without<VictoryDebriefText>,
+            Without<MatchRunScoreText>,
         ),
     >,
     mut teamup_pill_q: Query<
@@ -2258,6 +2383,7 @@ pub fn update_victory_debrief(
             Without<MatchCoinsText>,
             Without<MatchTeamUpKillsText>,
             Without<VictoryDebriefText>,
+            Without<MatchRunScoreText>,
         ),
     >,
     mut teamup_kills_q: Query<
@@ -2267,6 +2393,18 @@ pub fn update_victory_debrief(
             Without<MatchKillsText>,
             Without<MatchCoinsText>,
             Without<MatchTeamUpDmgText>,
+            Without<VictoryDebriefText>,
+            Without<MatchRunScoreText>,
+        ),
+    >,
+    mut score_q: Query<
+        &mut Text,
+        (
+            With<MatchRunScoreText>,
+            Without<MatchKillsText>,
+            Without<MatchCoinsText>,
+            Without<MatchTeamUpDmgText>,
+            Without<MatchTeamUpKillsText>,
             Without<VictoryDebriefText>,
         ),
     >,
@@ -2287,11 +2425,12 @@ pub fn update_victory_debrief(
             Without<MatchCoinsText>,
             Without<MatchTeamUpDmgText>,
             Without<MatchTeamUpKillsText>,
+            Without<MatchRunScoreText>,
         ),
     >,
 ) {
-    let cur = *state.get();
-    let visible = !repo_open.0 && !showroom.open;
+    let cur = *res.state.get();
+    let visible = !res.repo_open.0 && !res.showroom.open;
     let show_summary = visible && matches!(cur, MatchState::Victory | MatchState::KernelPanic);
     let show_victory = visible && cur == MatchState::Victory;
 
@@ -2310,24 +2449,39 @@ pub fn update_victory_debrief(
         };
     }
     if show_victory {
-        let stars = stats.stars_earned.clamp(1, 3);
+        let stars = res.stats.stars_earned.clamp(1, 3);
         for (icon, mut img) in &mut star_icon_q {
             img.image = if icon.0 < stars {
-                ui_assets.icon_star_filled.clone()
+                res.ui_assets.icon_star_filled.clone()
             } else {
-                ui_assets.icon_star_empty.clone()
+                res.ui_assets.icon_star_empty.clone()
             };
         }
     }
     if show_summary {
         if let Ok(mut t) = kills_q.single_mut() {
-            **t = format!("{}", stats.enemies_defeated);
+            **t = format!("{}", res.stats.enemies_defeated);
         }
         if let Ok(mut t) = coins_q.single_mut() {
-            **t = format!("+{}", stats.commits_earned);
+            **t = format!("+{}", res.stats.commits_earned);
         }
-        let teamup_dmg = stats.teamup_damage_dealt.round() as u32;
-        let has_teamup = teamup_dmg > 0 || stats.teamup_kills > 0 || stats.teamup_activations > 0;
+        if let Ok(mut t) = score_q.single_mut() {
+            let label = if res.active_lang.is_de() {
+                "PUNKTE"
+            } else {
+                "SCORE"
+            };
+            if let Some(entry) = res.last_run.0.and_then(|i| res.profile.run_history.get(i)) {
+                **t = format!("{label}: {}  ·  {}", entry.score, entry.timestamp);
+            } else {
+                let fallback =
+                    compute_run_score(&res.stats, cur == MatchState::Victory, res.endless.active);
+                **t = format!("{label}: {fallback}");
+            }
+        }
+        let teamup_dmg = res.stats.teamup_damage_dealt.round() as u32;
+        let has_teamup =
+            teamup_dmg > 0 || res.stats.teamup_kills > 0 || res.stats.teamup_activations > 0;
         if let Ok(mut pill) = teamup_pill_q.single_mut() {
             pill.display = if has_teamup {
                 Display::Flex
@@ -2340,7 +2494,7 @@ pub fn update_victory_debrief(
                 **t = format!("{teamup_dmg}");
             }
             if let Ok(mut t) = teamup_kills_q.single_mut() {
-                **t = format!("{}", stats.teamup_kills);
+                **t = format!("{}", res.stats.teamup_kills);
             }
         }
     }
@@ -2353,7 +2507,7 @@ pub fn update_victory_debrief(
         };
     }
     if show_victory && let Ok(mut text) = text_q.single_mut() {
-        **text = tr_stage_debrief(active_lang.lang, stats.level_index.max(1)).to_string();
+        **text = tr_stage_debrief(res.active_lang.lang, res.stats.level_index.max(1)).to_string();
     }
 }
 
