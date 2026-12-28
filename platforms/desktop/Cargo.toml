@@ -14,4 +14,6 @@ dynamic_linking = ["tuxfighter_app/dynamic_linking"]
 
 [dependencies]
 tuxfighter_app = { workspace = true }
-bevy = { workspace = true, features = ["3d", "ui", "audio"] }
+bevy = { workspace = true, features = ["3d", "ui", "audio", "bevy_winit"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+winit = "0.30"

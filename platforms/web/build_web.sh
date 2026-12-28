@@ -57,7 +57,7 @@ cat > dist/manifest.json <<EOF
 }
 EOF
 
-cp index.html dist/index.html
+cp index.html icon-64.png icon-192.png apple-touch-icon.png dist/
 cp -r ../../assets dist/assets
 touch dist/.nojekyll
 

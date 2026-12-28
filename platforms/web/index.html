@@ -6,7 +6,9 @@
   <meta name="color-scheme" content="dark" />
   <meta name="description" content="TuxFighter — 3D Linux & Open-Source Swarm Siege built in Rust + Bevy with WebGPU and WebGL2 fallback, high-refresh FPS, seasonal events, Endless Rolling Release, and Achievements." />
   <title>TuxFighter — Open-Source 3D Swarm Siege</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230ea5e9'/%3E%3Cellipse cx='32' cy='36' rx='18' ry='21' fill='%230f172a'/%3E%3Cellipse cx='32' cy='40' rx='11' ry='14' fill='%23f8fafc'/%3E%3Ccircle cx='26' cy='25' r='3' fill='%23ffffff'/%3E%3Ccircle cx='38' cy='25' r='3' fill='%23ffffff'/%3E%3Ccircle cx='26.5' cy='25' r='1.5' fill='%230f172a'/%3E%3Ccircle cx='38.5' cy='25' r='1.5' fill='%230f172a'/%3E%3Cpolygon points='27,31 37,31 32,37' fill='%23f59e0b'/%3E%3C/svg%3E" />
+  <link rel="icon" type="image/png" sizes="64x64" href="./icon-64.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
   <style>
     :root {
       color-scheme: dark;
@@ -67,16 +69,12 @@
     }
 
     .brand-badge {
-      display: grid;
-      place-items: center;
-      width: 2.4rem;
-      height: 2.4rem;
+      display: block;
+      width: 2.5rem;
+      height: 2.5rem;
       border-radius: 10px;
-      background: linear-gradient(135deg, #0ea5e9, #6366f1);
-      font-weight: 800;
-      font-size: 1.1rem;
-      color: #fff;
-      letter-spacing: -0.02em;
+      object-fit: cover;
+      border: 1px solid rgba(56, 189, 248, 0.45);
     }
 
     .brand h1 {
@@ -269,7 +267,7 @@
   <main class="shell">
     <header class="topbar">
       <div class="brand">
-        <div class="brand-badge" aria-hidden="true">TX</div>
+        <img class="brand-badge" src="./icon-192.png" alt="" aria-hidden="true" width="40" height="40" />
         <div>
           <h1>TuxFighter</h1>
           <p data-i18n="subtitle">3D Linux &amp; Open-Source Swarm Siege — Rust + Bevy (WebGPU / WebGL2)</p>

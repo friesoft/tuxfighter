@@ -5543,7 +5543,9 @@ name = "tuxfighter_desktop"
 version = "0.5.0"
 dependencies = [
  "bevy",
+ "image",
  "tuxfighter_app",
+ "winit",
 ]
 
 [[package]]

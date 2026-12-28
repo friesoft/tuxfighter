@@ -21,7 +21,11 @@ modules:
       - cp -r assets /app/share/tuxfighter/assets
       - install -Dm644 org.friesoft.tuxfighter.desktop /app/share/applications/org.friesoft.tuxfighter.desktop
       - install -Dm644 org.friesoft.tuxfighter.metainfo.xml /app/share/metainfo/org.friesoft.tuxfighter.metainfo.xml
-      - install -Dm644 org.friesoft.tuxfighter.svg /app/share/icons/hicolor/scalable/apps/org.friesoft.tuxfighter.svg
+      - install -Dm644 org.friesoft.tuxfighter-512.png /app/share/icons/hicolor/512x512/apps/org.friesoft.tuxfighter.png
+      - install -Dm644 org.friesoft.tuxfighter-256.png /app/share/icons/hicolor/256x256/apps/org.friesoft.tuxfighter.png
+      - install -Dm644 org.friesoft.tuxfighter-128.png /app/share/icons/hicolor/128x128/apps/org.friesoft.tuxfighter.png
+      - install -Dm644 org.friesoft.tuxfighter-64.png /app/share/icons/hicolor/64x64/apps/org.friesoft.tuxfighter.png
+      - install -Dm644 org.friesoft.tuxfighter-48.png /app/share/icons/hicolor/48x48/apps/org.friesoft.tuxfighter.png
     sources:
       - type: file
         path: ../../../target/release/tuxfighter
@@ -35,4 +39,17 @@ modules:
       - type: file
         path: org.friesoft.tuxfighter.metainfo.xml
       - type: file
-        path: org.friesoft.tuxfighter.svg
+        path: icons/512x512/org.friesoft.tuxfighter.png
+        dest-filename: org.friesoft.tuxfighter-512.png
+      - type: file
+        path: icons/256x256/org.friesoft.tuxfighter.png
+        dest-filename: org.friesoft.tuxfighter-256.png
+      - type: file
+        path: icons/128x128/org.friesoft.tuxfighter.png
+        dest-filename: org.friesoft.tuxfighter-128.png
+      - type: file
+        path: icons/64x64/org.friesoft.tuxfighter.png
+        dest-filename: org.friesoft.tuxfighter-64.png
+      - type: file
+        path: icons/48x48/org.friesoft.tuxfighter.png
+        dest-filename: org.friesoft.tuxfighter-48.png
