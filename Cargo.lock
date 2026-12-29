@@ -5519,7 +5519,7 @@ name = "tuxfighter_android"
 version = "0.5.0"
 dependencies = [
  "bevy",
- "jni 0.21.1",
+ "jni 0.22.5",
  "tuxfighter_app",
 ]
 
