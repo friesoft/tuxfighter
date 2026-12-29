@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.6.0](https://github.com/friesoft/tuxfighter/compare/v0.5.0...v0.6.0) (2026-12-29)
+
+
+### Features
+
+* add clear campaign mission progression and enemy level-up scaling ([f45dff3](https://github.com/friesoft/tuxfighter/commit/f45dff3baa4f24ec1a45a3ad0400cf066c761052))
+* add web release metadata, new game reset, ranking/history, in-lane rescue cars, and split renovate PRs ([19d189b](https://github.com/friesoft/tuxfighter/commit/19d189b8fa7ca61a34df0d8c14d3bcd229cf9299))
+* **icons:** unify Android, Flatpak, Desktop, and Web icons with iOS AppIcon ([c56ba7c](https://github.com/friesoft/tuxfighter/commit/c56ba7c13d8d999b018e96c2b98de9611659b05a))
+* **ios:** add universal iOS/iPadOS implementation and unsigned sideload IPA CI build ([bd8253d](https://github.com/friesoft/tuxfighter/commit/bd8253d10a428c607b2bad9d1b321531a505162a))
+* upgrade SpeedPad overclock visuals and CaptureRelay auto-turret/supply drops ([96d542a](https://github.com/friesoft/tuxfighter/commit/96d542aa01be052172d481d88ab95aca127623a7))
+* **visuals:** distinct 3D weapon munitions and balanced scene lighting ([b565476](https://github.com/friesoft/tuxfighter/commit/b565476f53fda142fcc795c329a5f5064e0d4dc7))
+
+
+### Bug Fixes
+
+* **android,ui,world:** fix Android text input, declutter battlefield, and simplify menus ([cbb83e8](https://github.com/friesoft/tuxfighter/commit/cbb83e89b1994a0954a0436969fbf29ce8f41766))
+* **ci:** decouple GitHub Pages release deploy and prevent Android versionCode collision ([1fe759a](https://github.com/friesoft/tuxfighter/commit/1fe759ab0be2014b6d686c5fbbb51fba83ddc8e4))
+* **input:** open native/mobile keyboard for player name field ([6a7ada7](https://github.com/friesoft/tuxfighter/commit/6a7ada74e94b28df24e07aa074f5c42e12400c70))
+* **ios:** use borderless fullscreen and sync UIWindow bounds to prevent zoomed/cropped viewport ([309323f](https://github.com/friesoft/tuxfighter/commit/309323fe0282b8e4f00106b18a434dffabacd7e3))
+* **world:** anchor street, terrain, trees, and houses cleanly to a stationary battlefield ([ddf254a](https://github.com/friesoft/tuxfighter/commit/ddf254aa911cb6e287263e99263e81a800dd0d1b))
+
+
+### Performance Improvements
+
+* **web:** optimize iOS Safari WebGL2 high-stage frame rate ([066b2c3](https://github.com/friesoft/tuxfighter/commit/066b2c30c1bdc159b6b51314d1a29466560422ed))
+
 ## [0.5.0](https://github.com/friesoft/tuxfighter/compare/v0.4.0...v0.5.0) (2026-12-27)
 
 
